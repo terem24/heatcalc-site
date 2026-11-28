@@ -170,7 +170,10 @@
   }
   // нужного кадра спереди нет (ROMMER, редкие комплектации) — берём ближайший готовый: сначала без «_rm», затем отрезая хвосты ключа
   function pickKey(idx, key) {
-    var c = [key, String(key).replace(/_rm/, '')], i, k;
+    // Сначала теряем признак каскада «_c» (обратный клапан), а не признаки состава «_nf/_ns»: срезание хвоста
+    // с конца дарило котлу фильтр и сепаратор воздуха, которых в смете нет (status_n_c_nf_ns → «status» с красным фильтром).
+    var c = [key, String(key).replace(/_rm/, ''), String(key).replace(/_c(?=_|$)/, ''), String(key).replace(/_rm/, '').replace(/_c(?=_|$)/, '')], i, k;
+    for (i = 0; i < c.length; i++) if (idx[c[i]]) return c[i];      // точное совпадение раньше любого срезания хвоста
     for (i = 0; i < c.length; i++) {
       k = c[i];
       while (k) { if (idx[k]) return k; var n = k.lastIndexOf('_'); if (n < 1) break; k = k.slice(0, n); }
@@ -924,7 +927,7 @@
     if (DATA || loading) return;
     loading = true;
     var j = function (u) { return fetch(u).then(function (r) { return r.ok ? r.json() : null; }); };
-    Promise.all([j('img/room_ports.json?v=9'), j('img/boiler_node_front/boiler.json?v=2'), j('img/hydro_node_front/hydro.json?v=4'), j('img/dhw_node_front/dhw.json?v=5'), j('img/ufhmix_node_front/ufhmix.json?v=4').catch(function () { return null; })])
+    Promise.all([j('img/room_ports.json?v=9'), j('img/boiler_node_front/boiler.json?v=3'), j('img/hydro_node_front/hydro.json?v=4'), j('img/dhw_node_front/dhw.json?v=5'), j('img/ufhmix_node_front/ufhmix.json?v=4').catch(function () { return null; })])
       .then(function (r) { if (r[0] && r[1] && r[2] && r[3]) { DATA = { PB: r[0].PB, PH: r[0].PH, BI: r[1], HI: r[2], DI: r[3], UI: r[4] || {} }; app.render(); } loading = false; })
       .catch(function () { loading = false; });
   }
