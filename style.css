@@ -22872,7 +22872,9 @@ body.dark-mode .est-rail-dot::after { background: #e5e7eb; color: #111827; }
 .acl-text:focus, .acl-input:focus { border-color: var(--primary); }
 .acl-btn { width: 100%; padding: 13px 14px; font-size: 14px; font-weight: 700; border-radius: 12px; border: 1px solid transparent; cursor: pointer; }
 .acl-btn:active { transform: scale(.98); }
-.acl-btn-main { color: #fff; background: var(--primary); }
+.acl-btn-main, .acl-btn-main:hover, .acl-btn-main:focus, .acl-btn-main:focus-visible, .acl-btn-main:active { color: #fff !important; background: #2563EB !important; border-color: #2563EB !important; }
+.acl-btn-main:hover { background: #1D4ED8 !important; border-color: #1D4ED8 !important; }
+.acl-btn-main:focus-visible { outline: 2px solid #93C5FD; outline-offset: 2px; }
 .acl-hint { margin: 8px 0 12px; font-size: 12px; line-height: 1.4; color: var(--text-sec); }
 .acl-hint-ok { color: var(--c-ok); }
 .acl-row { display: flex; gap: 8px; }
