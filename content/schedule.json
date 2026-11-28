@@ -655,9 +655,9 @@
    "freq": 1143,
    "audience": "owner",
    "data_block": "что тянет замена",
-   "status": "queued",
+   "status": "published",
    "date": "2026-11-28",
-   "published_at": null,
+   "published_at": "2026-11-28",
    "words": 650
   },
   {
