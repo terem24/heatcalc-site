@@ -792,7 +792,7 @@
     R.forEach(function (r) {
       var W = r.W, col = FLOWCOL[r.role], c = col;
       if (scheme) {
-        if (r.role !== 'ld' && r.role !== 'lr') { g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = W + 16; pathOf(g, r.pp); g.stroke(); }
+        g.strokeStyle = isDark() ? 'rgba(36,39,44,.92)' : 'rgba(255,255,255,.9)'; g.lineWidth = W + 16; pathOf(g, r.pp); g.stroke();       // кайма одинаковая у всех труб: на пересечениях линия читается, цвет каймы - фон темы
         g.strokeStyle = c; g.lineWidth = W; pathOf(g, r.pp); g.stroke();
         g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = 6; pathOf(g, shift(r.pp, -6, -6)); g.stroke();
         return;
