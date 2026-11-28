@@ -783,7 +783,7 @@
         if (r.ext1) pp[pp.length - 1] = [pp[pp.length - 1][0] + r.ext1[0], pp[pp.length - 1][1] + r.ext1[1]];
       }
       if (r.jog && pp.length >= 2) { var t0 = pp[0], yj = t0[1] + r.jog[1], yl2 = pp[pp.length - 1][1]; pp = [t0, [t0[0], yj], [t0[0] + r.jog[0], yj], [t0[0] + r.jog[0], yl2]]; }
-      return { role: r.role, pp: pp, od: r.od || PS.od, W: (r.od || PS.od) * PXM / 1000 };
+      return { role: r.role, sz: r.sz, d0: r.d0, d1: r.d1, pp: pp, od: r.od || PS.od, W: (r.od || PS.od) * PXM / 1000 };
     }).sort(function (a, b) { return order[a.role] - order[b.role]; });
     g.lineJoin = 'round'; g.lineCap = 'butt';
     var flow = [];
@@ -813,7 +813,7 @@
         }
       });
       var fp = r.role === 'ret' ? r.pp.slice().reverse() : r.pp;
-      flow.push({ role: r.role, col: col, pp: fp, W: W });
+      flow.push({ role: r.role, col: col, pp: fp, W: W, pieces: flowPieces(r, R) });
     });
     if (scheme) {
       R.forEach(function (r) {
@@ -846,11 +846,72 @@
         });
         if (FP && FP.done[ri + ':' + i]) return;
         if (kind) fitting(g, pt, Math.max(W, kod * PXM / 1000), kind, PAL);
-        else { var nb = i === 0 ? r.pp[1] : r.pp[n - 2]; collar(g, pt, W, Math.abs(nb[0] - pt[0]) < 2, PAL); }
+        else {
+          var nb = i === 0 ? r.pp[1] : r.pp[n - 2], vert = Math.abs(nb[0] - pt[0]) < 2;
+          var devEnd = (i === 0 && r.d0 != null) || (i === n - 1 && r.d1 != null) || (r.sz === 'tank' && r.role !== 'cw');
+          if (devEnd) collar(g, pt, W, vert, PAL);
+          else endCap(g, pt, nb, W, vert, PAL, r.role === 'cw' ? 'к линии ХВС' : (r.sz === 'main' ? 'к потребителям' : ''));
+        }
       });
     });
-    if (style === 'flow') flow.forEach(function (f) { chevrons(g, f, 0, f.W || W); });
     return flow;
+  }
+  // длина ломаной и срез по длине [s0, s1]
+  function plen(pp) { var t = 0; for (var i = 0; i < pp.length - 1; i++) t += Math.hypot(pp[i + 1][0] - pp[i][0], pp[i + 1][1] - pp[i][1]); return t; }
+  function pslice(pp, s0, s1) {
+    var out = [], acc = 0, i;
+    for (i = 0; i < pp.length - 1; i++) {
+      var a = pp[i], b = pp[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), e = acc + L;
+      if (e > s0 && acc < s1 && L > 0) {
+        var t0 = Math.max(0, (s0 - acc) / L), t1 = Math.min(1, (s1 - acc) / L);
+        if (!out.length) out.push([a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0]);
+        out.push([a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1]);
+      }
+      acc = e;
+    }
+    return out;
+  }
+  // положение точки на ломаной (длина от начала) или -1
+  function sOn(pt, pp) {
+    var acc = 0;
+    for (var i = 0; i < pp.length - 1; i++) {
+      var a = pp[i], b = pp[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (Math.hypot(pt[0] - a[0], pt[1] - a[1]) < 3) return acc;
+      if (Math.hypot(pt[0] - b[0], pt[1] - b[1]) < 3) return acc + L;
+      if (onSeg(pt, a, b)) return acc + Math.hypot(pt[0] - a[0], pt[1] - a[1]);
+      acc += L;
+    }
+    return -1;
+  }
+  // куски трубы с направлением течения (каждый кусок ориентирован по потоку): подача и змеевик - от котла, обратка - к котлу.
+  // Магистраль обратки питается с обоих концов (коллектор и возврат змеевика), поэтому делится у первого от начала отвода к котлу.
+  // Расширительный бак и линия ХВС - без течения.
+  function flowPieces(r, R) {
+    if (r.sz === 'tank' || r.role === 'cw') return [];
+    if (r.role !== 'ret') return [r.pp];
+    var rev = r.pp.slice().reverse();
+    if (r.sz !== 'main') return [rev];
+    var taps = [];
+    R.forEach(function (o) { if (o !== r && o.role === 'ret' && o.sz === 'per') { var s = sOn(o.pp[o.pp.length - 1], r.pp); if (s >= 0) taps.push(s); } });
+    if (!taps.length) return [rev];
+    var tot = plen(r.pp), lo = Math.min.apply(null, taps), pcs = [];
+    if (lo > 6) pcs.push(pslice(r.pp, 0, lo));
+    if (tot - lo > 6) pcs.push(pslice(r.pp, lo, tot).reverse());
+    return pcs;
+  }
+  // конец трубы без подключения: заглушка с подписью, куда труба должна идти
+  function endCap(g, pt, nb, W, vert, pal, label) {
+    var ux = vert ? 0 : Math.sign(pt[0] - nb[0]), uy = vert ? Math.sign(pt[1] - nb[1]) : 0, R0 = W * 0.82;
+    g.save(); g.translate(pt[0], pt[1]); g.rotate(Math.atan2(uy, ux));
+    g.fillStyle = pal.edge; g.strokeStyle = pal.ring; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(-4, -R0 * 0.8); g.lineTo(R0 * 0.55, -R0 * 0.8); g.quadraticCurveTo(R0 * 1.1, -R0 * 0.5, R0 * 1.1, 0); g.quadraticCurveTo(R0 * 1.1, R0 * 0.5, R0 * 0.55, R0 * 0.8); g.lineTo(-4, R0 * 0.8); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, -R0 * 0.62, R0 * 0.5, R0 * 0.22);
+    g.restore();
+    if (!label) return;
+    var fs = Math.max(22, Math.round(W * 0.95));
+    g.save(); g.font = '600 ' + fs + 'px Inter,system-ui,Arial,sans-serif'; g.fillStyle = isDark() ? '#E5E7EB' : '#334155'; g.textBaseline = 'middle';
+    var tw = g.measureText(label).width, lx = vert ? pt[0] - tw / 2 : (ux > 0 ? pt[0] + R0 * 1.4 : pt[0] - R0 * 1.4 - tw), ly = vert ? pt[1] + uy * (R0 * 1.4 + fs * 0.6) : pt[1];
+    g.fillText(label, lx, ly); g.restore();
   }
   // стрелки потока по ломаной, смещение off (пикселей) двигает их вдоль трубы
   function chevrons(g, f, off, W) {
@@ -1247,7 +1308,7 @@
       '.rv-title{font:600 15px/1.2 system-ui,Arial,sans-serif;letter-spacing:.01em;opacity:.85}' +
       '.rv-stage{position:relative;border-radius:14px;overflow:hidden;box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 6px 24px rgba(0,0,0,.18)}' +
       '.rv-stage.zoomable{cursor:zoom-in}' +
-      '.rv-dims{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}' +
+      '.rv-dims{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;color:#111827}body.dark-mode .rv-dims{color:#fff}' +
       '.rv-hr{display:flex;gap:8px;align-items:center}.rv-wall{font:600 12px/1 system-ui,Arial,sans-serif;padding:6px 8px;border-radius:999px;border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;cursor:pointer;max-width:190px}' +
       '.rv-dimbtn{font:600 12px/1 system-ui,Arial,sans-serif;padding:7px 12px;border-radius:999px;border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;cursor:pointer}.rv-dimbtn.on{background:#1D4ED8;border-color:#1D4ED8;color:#fff}' +
       '.rv-dimnote{margin:8px 0 0;font:13px/1.45 system-ui,Arial,sans-serif;opacity:.85}' +
@@ -1289,6 +1350,11 @@
       '.rvm-bar button:hover{background:rgba(37,99,235,.1);color:#1D4ED8}.rvm-bar button.on{background:#2563EB;color:#fff}' +
       '.rvm-bar .sep{width:1px;height:22px;margin:0 5px;background:rgba(15,23,42,.14)}' +
       '.rvm-bar button[data-a=close]:hover{background:rgba(220,38,38,.12);color:#B91C1C}' +
+      'body.dark-mode .rvm-bar{background:rgba(36,39,44,.94);border-color:rgba(255,255,255,.1);box-shadow:0 4px 18px rgba(0,0,0,.55)}' +
+      'body.dark-mode .rvm-bar button{color:#CBD5E1}body.dark-mode .rvm-bar button:hover{background:rgba(96,165,250,.16);color:#93C5FD}body.dark-mode .rvm-bar button.on{background:#2563EB;color:#fff}' +
+      'body.dark-mode .rvm-bar .sep{background:rgba(255,255,255,.16)}body.dark-mode .rvm-bar button[data-a=close]:hover{background:rgba(248,113,113,.18);color:#FCA5A5}' +
+      'body.dark-mode .rvm-bar [data-tip]:hover::after{background:#E5E7EB;color:#111827}' +
+      'body.dark-mode .rvm-wait-ico{background:rgba(36,39,44,.92);color:#CBD5E1}body.dark-mode .rvm-load{color:#94A3B8}' +
       '.rvm-bar [data-tip]:hover::after{content:attr(data-tip);position:absolute;top:calc(100% + 9px);left:50%;transform:translateX(-50%);white-space:nowrap;background:#0F172A;color:#fff;font:12px system-ui,Arial,sans-serif;padding:5px 9px;border-radius:7px;pointer-events:none;box-shadow:0 4px 12px rgba(0,0,0,.3)}' +
       '.rvm-move{position:absolute;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:6;width:236px;padding:10px 12px 12px;border-radius:14px;background:rgba(255,255,255,.96);box-shadow:0 6px 24px rgba(15,23,42,.18);color:#1F2937;font:13px/1.35 system-ui,Arial,sans-serif}' +
       '.rvm-move .mv-t{font-weight:600;margin:0 0 6px}.rvm-move select{width:100%;margin:0 0 8px;padding:5px 6px;border:1px solid #CBD5E1;border-radius:8px;background:#fff;color:inherit;font:inherit}' +
@@ -1461,7 +1527,7 @@
   function dimsOn(app) { return !!(app && app.state && app.state.roomViewDims); }
   function dimsSvg(c) {
     var d = c && c.dims; if (!d) return '';
-    var W = c.w, H = c.h, fs = Math.round(Math.max(24, W / 60)), col = '#111827', ay = Math.min(H - fs * 0.6, d.floor + fs * 1.9), ax = Math.max(fs * 0.9, d.l - fs * 2.2), a = fs * 0.45;
+    var W = c.w, H = c.h, fs = Math.round(Math.max(24, W / 60)), col = 'currentColor', ay = Math.min(H - fs * 0.6, d.floor + fs * 1.9), ax = Math.max(fs * 0.9, d.l - fs * 2.2), a = fs * 0.45;
     var arrow = function (x, y, dx, dy) { return '<path d="M' + x + ' ' + y + 'l' + (dx * a * 1.6 + dy * a * 0.5) + ' ' + (dy * a * 1.6 + dx * a * 0.5) + 'M' + x + ' ' + y + 'l' + (dx * a * 1.6 - dy * a * 0.5) + ' ' + (dy * a * 1.6 - dx * a * 0.5) + '"/>'; };
     var tx = function (x, y, str, rot) { return '<text x="' + x + '" y="' + y + '" text-anchor="middle"' + (rot ? ' transform="rotate(-90 ' + x + ' ' + y + ')"' : '') + '>' + str + '</text>'; };
     return '<svg class="rv-dims" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">' +
@@ -1469,7 +1535,7 @@
       '<path stroke-dasharray="' + fs / 3 + ' ' + fs / 4 + '" opacity=".55" d="M' + d.l + ' ' + d.floor + 'V' + (ay + a) + 'M' + d.r + ' ' + d.floor + 'V' + (ay + a) + 'M' + d.l + ' ' + d.t + 'H' + (ax - a) + 'M' + d.l + ' ' + d.floor + 'H' + (ax - a) + '"/>' +
       '<path d="M' + d.l + ' ' + ay + 'H' + d.r + 'M' + ax + ' ' + d.t + 'V' + d.floor + '"/>' +
       arrow(d.l, ay, 1, 0) + arrow(d.r, ay, -1, 0) + arrow(ax, d.t, 0, 1) + arrow(ax, d.floor, 0, -1) + '</g>' +
-      '<g font-family="Inter,system-ui,Arial,sans-serif" font-weight="600" font-size="' + fs + '" fill="' + col + '" stroke="#fff" stroke-width="' + fs / 6 + '" paint-order="stroke" stroke-linejoin="round">' +
+      '<g font-family="Inter,system-ui,Arial,sans-serif" font-weight="600" font-size="' + fs + '" fill="' + col + '">' +
       tx((d.l + d.r) / 2, ay - fs * 0.35, 'Ширина ' + mmTxt(d.mW)) + tx(ax - fs * 0.35, (d.t + d.floor) / 2, 'Высота ' + mmTxt(d.mH), true) + '</g></svg>';
   }
   function dimsNote(c) {
@@ -1757,18 +1823,25 @@
   }
   // бегущие стрелки потока по трубам (стиль «Поток»): один цикл анимации на страницу, останавливается, когда холста нет в документе
   function chev(g, f, off, Wd) {
-    var step = 120, pp = f.pp, tot = 0, i;
-    for (i = 0; i < pp.length - 1; i++) tot += Math.hypot(pp[i + 1][0] - pp[i][0], pp[i + 1][1] - pp[i][1]);
-    for (var d = (off % step); d < tot; d += step) {
-      var dd = d, k = 0;
-      while (k < pp.length - 2 && dd > Math.hypot(pp[k + 1][0] - pp[k][0], pp[k + 1][1] - pp[k][1])) { dd -= Math.hypot(pp[k + 1][0] - pp[k][0], pp[k + 1][1] - pp[k][1]); k++; }
-      var a1 = pp[k], b1 = pp[k + 1], L = Math.hypot(b1[0] - a1[0], b1[1] - a1[1]); if (L < 1) continue;
-      var ux = (b1[0] - a1[0]) / L, uy = (b1[1] - a1[1]) / L, h = Wd * 0.55;
-      g.save(); g.translate(a1[0] + ux * dd, a1[1] + uy * dd); g.rotate(Math.atan2(uy, ux));
-      g.fillStyle = '#fff'; g.strokeStyle = f.col; g.lineWidth = 3; g.beginPath(); g.moveTo(h, 0); g.lineTo(-h * 0.7, -h); g.lineTo(-h * 0.3, 0); g.lineTo(-h * 0.7, h); g.closePath(); g.fill(); g.stroke();
-      g.restore();
-    }
+    var pcs = f.pieces || [f.pp], step = Math.max(120, Wd * 4.6), h = Wd * 0.66;
+    pcs.forEach(function (pp) {
+      var tot = plen(pp), d, k, dd;
+      if (tot < 30) return;
+      g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([Wd * 0.45, Wd * 1.35]); g.lineDashOffset = -off * 0.5;   // бегущий пунктир по оси трубы: поток читается и между стрелками
+      g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = Math.max(3, Wd * 0.13); pathOf(g, pp); g.stroke(); g.restore();
+      for (d = (off % step); d < tot; d += step) {
+        dd = d; k = 0;
+        while (k < pp.length - 2 && dd > Math.hypot(pp[k + 1][0] - pp[k][0], pp[k + 1][1] - pp[k][1])) { dd -= Math.hypot(pp[k + 1][0] - pp[k][0], pp[k + 1][1] - pp[k][1]); k++; }
+        var a1 = pp[k], b1 = pp[k + 1], L = Math.hypot(b1[0] - a1[0], b1[1] - a1[1]); if (L < 1) continue;
+        var ux = (b1[0] - a1[0]) / L, uy = (b1[1] - a1[1]) / L, al = Math.max(0, Math.min(1, d / 36, (tot - d) / 36));   // плавное появление и угасание на концах куска
+        g.save(); g.globalAlpha = al; g.translate(a1[0] + ux * dd, a1[1] + uy * dd); g.rotate(Math.atan2(uy, ux));
+        g.shadowColor = f.col; g.shadowBlur = 16; g.fillStyle = f.col; g.strokeStyle = '#fff'; g.lineWidth = 3; g.lineJoin = 'round';
+        g.beginPath(); g.moveTo(h, 0); g.lineTo(-h * 0.6, -h); g.lineTo(-h * 0.2, 0); g.lineTo(-h * 0.6, h); g.closePath(); g.fill(); g.shadowBlur = 0; g.stroke();
+        g.restore();
+      }
+    });
   }
+
   var animOn = false, flowData = null;
   function animate() {
     if (animOn) return; animOn = true;
@@ -1777,7 +1850,7 @@
       var cv = document.querySelector('canvas.rv-flow');
       if (!cv || !flowData) { animOn = false; return; }
       var g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
-      flowData.forEach(function (f) { chev(g, f, (t - t0) / 1000 * 70, f.W || (window.RoomPipe && A ? window.RoomPipe.sys(A.boilerPipeSystem()).od : 22) * PXM / 1000); });
+      flowData.forEach(function (f) { chev(g, f, (t - t0) / 1000 * 90, f.W || (window.RoomPipe && A ? window.RoomPipe.sys(A.boilerPipeSystem()).od : 22) * PXM / 1000); });
       requestAnimationFrame(loop);
     })(t0);
   }
