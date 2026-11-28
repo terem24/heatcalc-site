@@ -22921,3 +22921,20 @@ body.dark-mode .est-rail-dot::after { background: #e5e7eb; color: #111827; }
     .rcm-bar-act { justify-content: space-between; flex-direction: column-reverse; align-items: stretch; text-align: center; }
 }
 @media print { .rcm-bar-row { display: none !important; } }
+
+/* ===== Текст на заливке цветом темы (28.11.2026) =====
+   В тёмных темах STOUT, ROMMER и Яндекса --primary светлый (#E4E4E7), а у многих кнопок цвет текста
+   был зашит белым: надпись пропадала. --on-primary задан в тех же темах (тёмный текст); в остальных
+   его нет, и действует прежний белый, поэтому правило ничего не меняет там, где всё читалось. */
+.bughunt-go, .rec-seg button.on, .onb-step.done .onb-dot, .onb-btn-primary,
+#profile_modal_overlay .profile-activity .reg-activity-chip input:checked + span,
+.bp-day.bp-sel, .onb-step.current .onb-dot,
+#profile_modal_overlay.onb-mode #profile_tab_prefs .pref-chips .ad-chip.active,
+.wm-tab.on, .scheme-glow-btn.on, .ol-btn, .ol-stage.on, .ol-fchip.on, .cs-go,
+.calc-dialog-btn-confirm {
+    color: var(--on-primary, #fff) !important;
+}
+/* То же для кнопок с заливкой и белым текстом прямо в атрибуте style (собираются в app.js и index.html) */
+:is([style*="background:var(--primary"], [style*="background: var(--primary"], [style*="background-color:var(--primary"], [style*="background-color: var(--primary"]):is([style*="color:#fff"], [style*="color: #fff"], [style*="color:white"], [style*="color: white"]) {
+    color: var(--on-primary, #fff) !important;
+}
