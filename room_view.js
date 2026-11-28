@@ -1355,13 +1355,21 @@
     });
     return out;
   }
+  window.__rvGapOff = function (ev, el) {
+    ev.preventDefault(); ev.stopPropagation();
+    try { localStorage.setItem('rvGapAdmOff', '1'); } catch (e) { }
+    var d = el.closest('details'); if (d) d.style.display = 'none';
+  };
   function adminGapHtml(app) {
     var a = [];
     try { if (app.wmPreviewOn && app.wmPreviewOn()) a = adminGapList(app); } catch (e) { a = []; }
     if (!a.length) return '';
     css();
-    return '<div class="rv-gap"><b>Только для админа: есть в смете (раздел 2), не показано на виде.</b> Проверка по составу сметы, часть позиций может быть внутри кадра котла: ' +
-      a.map(function (x) { return esc(x.name); }).join('; ') + '.</div>';
+    try { if (localStorage.getItem('rvGapAdmOff') === '1') return ''; } catch (e) { }
+    // Свёрнуто в одну строку: подробности по клику, крестик прячет плашку насовсем (только в этом браузере)
+    return '<details class="rv-gap rv-gap-adm" style="padding:6px 10px;font-size:12px"><summary style="cursor:pointer;list-style:none;display:flex;gap:8px;align-items:center"><b style="font-weight:600">Админ: ' + a.length + ' поз. из сметы не на виде</b>' +
+      '<span style="margin-left:auto;opacity:.6" onclick="window.__rvGapOff(event,this)" title="Скрыть плашку">✕</span></summary>' +
+      '<div style="margin-top:6px">Часть позиций может быть внутри кадра котла: ' + a.map(function (x) { return esc(x.name); }).join('; ') + '.</div></details>';
   }
   function pubGapHtml(app) {
     var g;
