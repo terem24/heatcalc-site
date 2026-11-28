@@ -22792,3 +22792,63 @@ body.dark-mode .est-rail-dot::after { background: #e5e7eb; color: #111827; }
     #payment_modal_overlay .auth-modal-content { overflow-y: auto !important; max-height: calc(100vh - 24px) !important; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
     #payment_modal_overlay .auth-modal-content > * { flex-shrink: 0; }
 }
+
+/* ===== Рекомендации по обвязке (28.11.2026) =====
+   Позиция, которую админ пометил рекомендацией, в смету не входит: приглушённая строка,
+   тонкая линия слева, маленькая кнопка «В смету». В печать, PDF и Excel не идёт
+   (у строки класс row-opt-out). Префикс rcm- — чтобы не пересечься с rec-* распознавания. */
+.inv-table tr.rcm-row > td { color: var(--text-sec); border-bottom: 1px dashed var(--border); }
+.inv-table tr.rcm-row > td:first-child { box-shadow: inset 2px 0 0 var(--primary); }
+.inv-table tr.rcm-row .col-img img,
+.inv-table tr.rcm-row .col-img .img-wrap { opacity: .5; filter: grayscale(.6); transition: opacity .2s, filter .2s; }
+.inv-table tr.rcm-row:hover .col-img img { opacity: 1; filter: none; }
+.inv-table tr.rcm-row .col-name { color: var(--text-sec); }
+.inv-table tr.rcm-row .col-price { opacity: .5; }
+.inv-table tr.rcm-row .col-sum.rcm-sum { color: var(--primary); font-weight: 600; }
+.rcm-sum-plus { margin-right: 1px; }
+.rcm-badge {
+    display: inline-block; margin-left: 6px; vertical-align: 1px;
+    font-size: 9px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase;
+    color: var(--primary); border: 1px solid currentColor; border-radius: 8px; padding: 0 6px; opacity: .85;
+}
+.rcm-from {
+    display: inline-block; margin-left: 6px; font-size: 10px; font-weight: 700;
+    color: var(--c-ok, #059669); border: 1px solid currentColor; border-radius: 8px; padding: 0 6px; opacity: .85;
+}
+.rcm-wrap { gap: 4px; }
+.rcm-add {
+    display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+    font: inherit; font-size: 11px; font-weight: 700; white-space: nowrap;
+    color: var(--primary); background: transparent; border: 1px solid var(--primary); border-radius: 12px; padding: 2px 9px 2px 5px;
+    transition: background .15s, color .15s, transform .15s;
+}
+.rcm-add .rcm-plus { font-size: 14px; line-height: 1; font-weight: 600; transition: transform .25s; }
+.rcm-add:hover { background: var(--primary); color: #fff; }
+.rcm-add:hover .rcm-plus { transform: rotate(90deg); }
+.rcm-add:active { transform: scale(.94); }
+.rcm-unflag { display: inline-flex; cursor: pointer; color: #f59e0b; opacity: .6; }
+.rcm-unflag:hover { opacity: 1; }
+.opt-btn.rcm-flag { display: inline-flex; align-items: center; color: var(--text-muted, #94a3b8); }
+.opt-btn.rcm-flag.is-on { opacity: 1; color: #f59e0b; }
+.opt-btn.rcm-flag:hover { color: #f59e0b; }
+.rcm-chip { float: left; display: inline-flex; align-items: center; gap: 8px; font-style: normal; font-size: 11px; font-weight: 600; color: var(--primary); }
+.rcm-all {
+    cursor: pointer; font: inherit; font-size: 11px; font-weight: 700; color: var(--primary);
+    background: transparent; border: 1px solid var(--primary); border-radius: 10px; padding: 0 9px; transition: background .15s, color .15s;
+}
+.rcm-all:hover { background: var(--primary); color: #fff; }
+/* Строка «влетела» в смету: вспышка по строке, пружинка у суммы */
+.inv-table tr.rcm-just > td { animation: rcmFlash 1.5s ease-out 1; }
+.inv-table tr.rcm-just .col-sum { animation: rcmPop .6s cubic-bezier(.34,1.56,.64,1) 1; }
+.inv-table tr.rcm-just { animation: rcmDrop .45s cubic-bezier(.2,.9,.3,1.2) 1; }
+@keyframes rcmFlash {
+    0% { background-color: rgba(5,150,105,.45); box-shadow: inset 4px 0 0 var(--c-ok, #059669); }
+    100% { background-color: transparent; box-shadow: inset 0 0 0 transparent; }
+}
+@keyframes rcmPop { 0% { transform: scale(.7); } 100% { transform: scale(1); } }
+@keyframes rcmDrop { 0% { transform: translateY(-10px); opacity: .3; } 100% { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+    .inv-table tr.rcm-just, .inv-table tr.rcm-just > td, .inv-table tr.rcm-just .col-sum { animation: none !important; }
+}
+@media print { .rcm-chip, .rcm-from, .rcm-badge { display: none !important; } }
+@media screen and (max-width: 768px) { .rcm-chip { float: none; display: flex; margin-bottom: 4px; } }
