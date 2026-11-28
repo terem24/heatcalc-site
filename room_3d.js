@@ -134,6 +134,18 @@
       '.r3-tip{position:absolute;pointer-events:none;z-index:3;max-width:280px;padding:8px 11px;border-radius:10px;background:rgba(17,24,39,.94);color:#fff;font:12px/1.35 system-ui,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35);opacity:0;transition:opacity .1s}' +
       '.r3-tip.on{opacity:1}.r3-tip b{display:block;font-weight:600;font-size:13px;margin-bottom:2px}.r3-tip span{opacity:.72}' +
       '.r3-load{position:absolute;inset:0;z-index:7;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;font:500 14px system-ui,Arial,sans-serif;color:#475569;background:#fff}' +
+      /* заставка: мягкие размытые пятна света под логотипом и стекло поверх них, чтобы первый экран не был пустым; в ночной теме тёмная */
+      '.r3-load{overflow:hidden;background:linear-gradient(160deg,#F8FAFC,#E2E8F0);transition:opacity .4s ease-out}' +
+      '.r3-load:before,.r3-load:after{content:"";position:absolute;width:55%;aspect-ratio:1;border-radius:50%;filter:blur(60px);opacity:.55;animation:r3drift 7s ease-in-out infinite alternate;pointer-events:none}' +
+      '.r3-load:before{left:-8%;top:-12%;background:#FDBA74}.r3-load:after{right:-10%;bottom:-18%;background:#7DD3FC;animation-delay:-3s}' +
+      '.r3-load>*{position:relative;z-index:1}' +
+      '.r3-load img{filter:drop-shadow(0 4px 18px rgba(255,255,255,.7))}' +
+      'body.dark-mode .r3-load{background:linear-gradient(160deg,#1B1E23,#24272C);color:#CBD5E1}' +
+      'body.dark-mode .r3-load:before,body.dark-mode .r3-load:after{opacity:.28}' +
+      'body.dark-mode .r3-load:before{background:#C2410C}body.dark-mode .r3-load:after{background:#0369A1}' +
+      'body.dark-mode .r3-load img{filter:drop-shadow(0 4px 18px rgba(0,0,0,.5))}' +
+      '.r3-load.out{opacity:0;pointer-events:none}' +
+      '@keyframes r3drift{from{transform:translate(0,0) scale(1)}to{transform:translate(12%,8%) scale(1.15)}}' +
       '.r3-load img,.r3-busy img{width:44px;height:44px;object-fit:contain;animation:r3pulse 1.6s ease-in-out infinite}' +
       '@keyframes r3pulse{0%,100%{transform:scale(.88);opacity:.55}50%{transform:scale(1);opacity:1}}' +
       /* пересборка сцены (замена оборудования, поворот бойлера): прежний кадр остаётся на экране, поверх — маленький значок загрузки, без мигания */
@@ -248,7 +260,7 @@
     }).then(function () {
       var miss = S.miss;
       split(); applyTankRot(); pipes(); wall(); fit(true); bindUi(); S.ready = true; applyPumps(); applyMixPumps();
-      var ld = S.wrap.querySelector('.r3-load'); if (ld) ld.remove();
+      var ld = S.wrap.querySelector('.r3-load'); if (ld) { ld.classList.add('out'); setTimeout(function () { if (ld.parentNode) ld.remove(); }, 450); }
       if (miss.length) { msg('Нет 3D-модели: ' + miss.join(', ')); failBanner(miss.length === S.spec.layers.length ? 'Оборудование не загрузилось' : 'Часть оборудования не загрузилась'); }
       loop();
       if (spec.side === 'l') {
