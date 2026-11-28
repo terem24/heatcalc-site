@@ -22823,7 +22823,7 @@ body.dark-mode .est-rail-dot::after { background: #e5e7eb; color: #111827; }
     transition: background .15s, color .15s, transform .15s;
 }
 .rcm-add .rcm-plus { font-size: 14px; line-height: 1; font-weight: 600; transition: transform .25s; }
-.rcm-add:hover { background: var(--primary); color: #fff; }
+.rcm-add:hover { background: var(--primary); color: var(--on-primary, #fff); }
 .rcm-add:hover .rcm-plus { transform: rotate(90deg); }
 .rcm-add:active { transform: scale(.94); }
 .rcm-unflag { display: inline-flex; cursor: pointer; color: #f59e0b; opacity: .6; }
@@ -22837,7 +22837,7 @@ body.dark-mode .est-rail-dot::after { background: #e5e7eb; color: #111827; }
     cursor: pointer; font: inherit; font-size: 11px; font-weight: 700; color: var(--primary);
     background: transparent; border: 1px solid var(--primary); border-radius: 10px; padding: 0 9px; transition: background .15s, color .15s;
 }
-.rcm-all:hover { background: var(--primary); color: #fff; }
+.rcm-all:hover { background: var(--primary); color: var(--on-primary, #fff); }
 /* Строка «влетела» в смету: вспышка по строке, пружинка у суммы */
 .inv-table tr.rcm-just > td { animation: rcmFlash 1.5s ease-out 1; }
 .inv-table tr.rcm-just .col-sum { animation: rcmPop .6s cubic-bezier(.34,1.56,.64,1) 1; }
@@ -22907,7 +22907,7 @@ body.dark-mode .est-rail-dot::after { background: #e5e7eb; color: #111827; }
 .rcm-bar-txt span b { color: var(--primary); font-size: 12px; }
 .rcm-bar-act { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .rcm-bar-btn {
-    cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; color: #fff; background: var(--primary);
+    cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; color: var(--on-primary, #fff); background: var(--primary);
     border: 0; border-radius: 18px; padding: 8px 18px; transition: filter .15s, transform .15s;
 }
 .rcm-bar-btn:hover { filter: brightness(1.1); }
