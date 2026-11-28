@@ -22895,3 +22895,29 @@ body.dark-mode .est-rail-dot::after { background: #e5e7eb; color: #111827; }
     .rcm-chip { gap: 6px; font-size: 12px; }
 }
 @media print { .rcm-add-m { display: none !important; } }
+
+/* Нижняя панель рекомендаций: сколько можно добавить и во что выйдет смета */
+.rcm-bar-row > td { padding: 8px 0 !important; border: 0 !important; background: transparent !important; }
+.rcm-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 10px 14px; border-radius: 12px; border: 1px dashed rgba(37,99,235,.5); background: rgba(37,99,235,.06);
+}
+.rcm-bar-txt { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text-sec); }
+.rcm-bar-txt b { color: var(--text-main); font-size: 13px; }
+.rcm-bar-txt span b { color: var(--primary); font-size: 12px; }
+.rcm-bar-act { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rcm-bar-btn {
+    cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; color: #fff; background: var(--primary);
+    border: 0; border-radius: 18px; padding: 8px 18px; transition: filter .15s, transform .15s;
+}
+.rcm-bar-btn:hover { filter: brightness(1.1); }
+.rcm-bar-btn:active { transform: scale(.96); }
+.rcm-bar-link { cursor: pointer; font: inherit; font-size: 12px; color: var(--text-sec); background: none; border: 0; text-decoration: underline; padding: 0; }
+.rcm-bar-link:hover { color: var(--c-bad, #ef4444); }
+.rcm-bar-done { border-style: solid; border-color: var(--border); background: transparent; }
+@media screen and (max-width: 768px) {
+    .rcm-bar { flex-direction: column; align-items: stretch; margin: 0 8px; }
+    .rcm-bar-btn { width: 100%; padding: 11px 16px; }
+    .rcm-bar-act { justify-content: space-between; flex-direction: column-reverse; align-items: stretch; text-align: center; }
+}
+@media print { .rcm-bar-row { display: none !important; } }
