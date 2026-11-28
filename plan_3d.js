@@ -61,6 +61,30 @@
       '.p3d-panel button{border:0;background:transparent;color:#1e293b;border-radius:8px;padding:5px 8px;cursor:pointer;font:600 12px system-ui,sans-serif}' +
       '.p3d-panel label{display:flex;align-items:center;gap:6px}' +
       '.p3d-panel input[type=range]{width:100%}' +
+      '.p3d-walls{padding:6px 2px 2px;border-top:1px solid #e1e8f4;max-height:46vh;overflow:auto;font:12px system-ui,sans-serif;width:250px}' +
+      '.pw-chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}' +
+      '.p3d-panel .pw-chips button{border:1px solid #cfdaf0;background:#fff;padding:4px 8px;border-radius:999px;font-weight:600;font-size:11px}' +
+      '.p3d-panel .pw-chips button.on{background:#2f6fed;border-color:#2f6fed;color:#fff}' +
+      '.pw-sec{display:flex;align-items:center;gap:4px;font-size:10px;color:#64748b;margin:4px 0 6px}' +
+      '.pw-sec div{display:flex;flex:1;height:18px;border:1px solid #94a3b8;border-radius:3px;overflow:hidden}' +
+      '.pw-sec i{display:block;min-width:3px;border-right:1px solid rgba(0,0,0,.25)}' +
+      '.pw-row{display:flex;align-items:center;gap:4px;margin-bottom:4px}' +
+      '.pw-row select{flex:1;min-width:0;font:11px system-ui,sans-serif;padding:3px;border:1px solid #cfdaf0;border-radius:6px;background:#fff;color:#1e293b}' +
+      '.pw-row input{width:52px;font:11px system-ui,sans-serif;padding:3px;border:1px solid #cfdaf0;border-radius:6px}' +
+      '.pw-row small{color:#64748b}' +
+      '.p3d-panel .pw-add{color:#2f6fed;padding:2px 4px}' +
+      '.pw-r{margin:6px 0 3px}' +
+      '.pw-bar{position:relative;height:8px;background:#e8eef9;border-radius:4px;margin:2px 0 6px}' +
+      '.pw-bar i{display:block;height:100%;border-radius:4px;background:#94a3b8}' +
+      '.pw-bar i.ok{background:#22c55e}.pw-bar i.bad{background:#f59e0b}' +
+      '.pw-bar u{position:absolute;top:-3px;width:2px;height:14px;background:#1e293b}' +
+      '.pw-note{font-size:11px;line-height:1.35;margin:3px 0;color:#475569}' +
+      '.pw-note.ok{color:#15803d}.pw-note.bad{color:#b45309}' +
+      '.pw-hint{font-size:11px;color:#64748b;line-height:1.35;margin:4px 0}' +
+      '.p3d-panel .pw-go{width:100%;background:#4f6bed;color:#fff;border-radius:10px;padding:7px 8px;margin-top:6px}' +
+      '.p3d-panel .pw-go:disabled{background:#9aa8d6;cursor:default}' +
+      '.p3d-panel .pw-reset{color:#64748b;font-weight:500;padding:4px}' +
+      '.pw-msg{font-size:11px;color:#15803d;margin-top:4px;line-height:1.35}' +
       '.p3d-tbl{padding:14px 16px 40px;background:#141414;color:#d8d8d8;font:13px system-ui,sans-serif;overflow:auto;height:100%;box-sizing:border-box}' +
       '.p3d-tbl h3{margin:0 0 10px;font:700 15px system-ui,sans-serif;display:flex;align-items:center;gap:12px}' +
       '.p3d-tbl h4{margin:18px 0 6px;font:700 11px system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#8d8d8d}' +
@@ -253,6 +277,7 @@
   }
 
   function teardown() {
+    pieOvr = undefined;
     if (!S) return;
     cancelAnimationFrame(S.raf);
     if (S.ro) S.ro.disconnect();
@@ -412,24 +437,37 @@
     }
     uv.needsUpdate = true;
   }
-  /** Слои наружной стены из расчёта (state.wallLayers, изнутри наружу); нет или выключены - null. Читается так же, как толщина в plan_walls.js. */
-  function houseLayers() {
-    try {
-      var st = JSON.parse(localStorage.getItem('stout_save'));
-      if (!st || !st.wallLayersEnabled || !Array.isArray(st.wallLayers)) return null;
-      var out = [];
-      st.wallLayers.forEach(function (l) {
-        var t = (parseInt(l && l.thick, 10) || 0) / 1000;
-        if (t > 0) out.push({ kind: KIND_BY_ID[l.matId] || kindOfName(l.matId), t: t });
-      });
-      return out.length ? out : null;
-    } catch (e) { return null; }
+  // Материалы пирога: те же id и теплопроводности, что в WALL_MATERIALS_DB (catalog.js); сверяет bench/wall_pie_sync.js
+  var PIE_MATS = [['brick_clay', 'Кирпич полнотелый', 0.70], ['brick_hollow', 'Кирпич пустотелый', 0.44], ['gas_d400', 'Газобетон D400', 0.117], ['gas_d500', 'Газобетон D500', 0.141],
+    ['gas_d600', 'Газобетон D600', 0.163], ['ceramic_block', 'Керамблок', 0.16], ['wood_pine', 'Брус', 0.15], ['concrete', 'Железобетон', 2.04], ['polystyrene', 'Пенополистирол', 0.041],
+    ['minwool', 'Минвата', 0.042], ['xps', 'XPS', 0.032], ['plaster_cement', 'Штукатурка', 0.93], ['plaster_gypsum', 'Гипсокартон', 0.21]];
+  var PIE_PRESETS = [['Газобетон + утеплитель', [['gas_d500', 300], ['minwool', 100]]], ['Кирпич + утеплитель', [['brick_clay', 380], ['minwool', 100]]],
+    ['Керамблок + утеплитель', [['ceramic_block', 380], ['minwool', 50]]], ['Брус', [['wood_pine', 200]]]];
+  var pieOvr;   // слои, которые монтажник примеряет в панели 3D (до передачи в расчёт); undefined - брать из калькулятора
+  function hostApp() { try { return (G.radHostApp && G.radHostApp()) || null; } catch (e) { return null; } }
+  function pieLambda(id) { for (var i = 0; i < PIE_MATS.length; i++) if (PIE_MATS[i][0] === id) return PIE_MATS[i][2]; return 0; }
+  function pieR(P) { var R = 0.158; P.forEach(function (l) { var la = pieLambda(l.id); if (la > 0) R += l.thick / 1000 / la; }); return R; }
+  /** Слои стены, записанные в калькуляторе (state.wallLayers, изнутри наружу): [{ id, thick мм }] или null, если пирог выключен. */
+  function savedPie() {
+    var st = null, h = hostApp();
+    if (h && h.state) st = h.state;
+    if (!st) { try { st = JSON.parse(localStorage.getItem('stout_save')); } catch (e) { st = null; } }
+    if (!st || !st.wallLayersEnabled || !Array.isArray(st.wallLayers)) return null;
+    var out = [];
+    st.wallLayers.forEach(function (l) { var t = parseInt(l && l.thick, 10) || 0; if (t > 0 && l.matId) out.push({ id: l.matId, thick: t }); });
+    return out.length ? out : null;
   }
-  /** Из чего сложена стена: [{ kind, t }] изнутри наружу. Свой материал стены главнее общего пирога; слои берутся, если сходятся по толщине. */
+  function pieToLayers(P) {
+    if (!P || !P.length) return null;
+    return P.map(function (l) { return { kind: KIND_BY_ID[l.id] || null, t: l.thick / 1000 }; });
+  }
+  function houseLayers() { return pieToLayers(pieOvr !== undefined ? pieOvr : savedPie()); }
+  function coreKind(st) { var b = null; st.forEach(function (q) { if (q.kind && (!b || q.t > b.t)) b = q; }); return b ? b.kind : null; }
+  /** Из чего сложена стена: [{ kind, t }] изнутри наружу. Свой материал стены главнее общего пирога; слои подгоняются под толщину стены на плане. */
   function wallStack(w, layers) {
     if (w.k !== 'int' && !w.mat && layers) {
       var tot = 0; layers.forEach(function (l) { tot += l.t; });
-      if (Math.abs(tot - w.t) < 0.015) return layers.map(function (l) { return { kind: l.kind, t: l.t * w.t / tot }; });
+      if (tot > 0) return layers.map(function (l) { return { kind: l.kind, t: l.t * w.t / tot }; });
     }
     return [{ kind: kindOfName(w.mat), t: w.t }];
   }
@@ -911,7 +949,7 @@
     var elevBy = {}, sewF = -1, wCollF = -1;
     G.DATA.floors.forEach(function (f, i) { if (sewF < 0 && (f.smain || []).length) sewF = i; });
     try { var wc0 = G.DATA.floors[0].water && G.DATA.floors[0].water.coll; if (wc0) wCollF = wc0.fl | 0; } catch (e) { }
-    var wlayers = houseLayers(), caps = [], topKind = null, topBox = null;
+    var wlayers = houseLayers(), caps = [], topKind = null, topBox = null, wallJobs = [], extArea = 0, extT = [];
     var floors = [], elev = 0, minX = 1e9, minZ = 1e9, maxX = -1e9, maxZ = -1e9, totalH = 0, lg = {};
     LAYERS.forEach(function (l) { lg[l[0]] = []; });
     data.forEach(function (fl) {
@@ -919,13 +957,6 @@
       var g = new T.Group(), gl = {}; g.name = 'floor' + fl.i;
       LAYERS.forEach(function (l) { gl[l[0]] = new T.Group(); g.add(gl[l[0]]); lg[l[0]].push(gl[l[0]]); });
       var ly = layersOf(fl.i), pm = fl.ppm; elevBy[fl.i] = elev;
-      // перекрытие под этажом выше первого: плита по габариту его стен
-      if (elev > 0 && fl.walls.length) {
-        var bx0 = 1e9, bz0 = 1e9, bx1 = -1e9, bz1 = -1e9;
-        fl.walls.forEach(function (w) { [w.a, w.b].forEach(function (p) { bx0 = Math.min(bx0, p[0] - w.t / 2); bx1 = Math.max(bx1, p[0] + w.t / 2); bz0 = Math.min(bz0, p[1] - w.t / 2); bz1 = Math.max(bz1, p[1] + w.t / 2); }); });
-        var slab = new T.Mesh(new T.BoxGeometry(bx1 - bx0, 0.2, bz1 - bz0), mats.slab);
-        slab.position.set((bx0 + bx1) / 2, elev - 0.1, (bz0 + bz1) / 2); slab.castShadow = slab.receiveShadow = true; gl.walls.add(slab);
-      }
       // полы комнат
       fl.zones.forEach(function (z) {
         if (z.type === 'cold') return;
@@ -964,10 +995,29 @@
       fl.walls.forEach(function (w) { wcen[0] += w.a[0] + w.b[0]; wcen[1] += w.a[1] + w.b[1]; wcn += 2; });
       wcen = [wcen[0] / (wcn || 1), wcen[1] / (wcn || 1)];
       fl.walls.forEach(function (w) {
-        wallBoxes(T, gl.walls, w, fl.h, elev, mats, { cen: wcen, layers: wlayers, caps: caps });
-        if (w.k !== 'int') { var wk = wallStack(w, wlayers)[0].kind; if (wk) topKind = wk; }
         [w.a, w.b].forEach(function (p) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minZ = Math.min(minZ, p[1]); maxZ = Math.max(maxZ, p[1]); });
+        if (w.k !== 'int') {   // для подсказки о теплопотерях: площадь наружных стен без проёмов и их толщина на плане
+          var wl = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), wo = 0; (w.ops || []).forEach(function (o) { wo += o.w * o.h; });
+          extArea += Math.max(0, wl * fl.h - wo); extT.push(w.t);
+        }
       });
+      // стены (и плита перекрытия) собираются заново, когда монтажник меняет слои в панели: см. rebuildWalls
+      var fillWalls = (function (fl, gl, elev, wcen) { return function () {
+        while (gl.walls.children.length) { var od = gl.walls.children[gl.walls.children.length - 1]; gl.walls.remove(od); if (od.geometry) od.geometry.dispose(); }
+        for (var ci = caps.length - 1; ci >= 0; ci--) if (!caps[ci].parent) caps.splice(ci, 1);
+        // перекрытие под этажом выше первого: плита по габариту его стен
+        if (elev > 0 && fl.walls.length) {
+          var bx0 = 1e9, bz0 = 1e9, bx1 = -1e9, bz1 = -1e9;
+          fl.walls.forEach(function (w) { [w.a, w.b].forEach(function (p) { bx0 = Math.min(bx0, p[0] - w.t / 2); bx1 = Math.max(bx1, p[0] + w.t / 2); bz0 = Math.min(bz0, p[1] - w.t / 2); bz1 = Math.max(bz1, p[1] + w.t / 2); }); });
+          var slab = new T.Mesh(new T.BoxGeometry(bx1 - bx0, 0.2, bz1 - bz0), mats.slab);
+          slab.position.set((bx0 + bx1) / 2, elev - 0.1, (bz0 + bz1) / 2); slab.castShadow = slab.receiveShadow = true; gl.walls.add(slab);
+        }
+        fl.walls.forEach(function (w) {
+          wallBoxes(T, gl.walls, w, fl.h, elev, mats, { cen: wcen, layers: wlayers, caps: caps });
+          if (w.k !== 'int') { var wk = coreKind(wallStack(w, wlayers)); if (wk) topKind = wk; }
+        });
+      }; })(fl, gl, elev, wcen);
+      fillWalls(); wallJobs.push(fillWalls);
       // радиаторы: низ на 120 мм от пола, высота 500 мм; трассы - под ними
       fl.rads.forEach(function (rd0) {
         var rd = rd0, rx = rd.x, ry = rd.y, bw = null, bd = 1e9;
@@ -1085,14 +1135,26 @@
     var dl = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(maxX - minX + 2.4, 0.001, maxZ - minZ + 2.4)), new T.LineDashedMaterial({ color: BLUE, dashSize: 0.25, gapSize: 0.18, transparent: true, opacity: 0.7 }));
     dl.computeLineDistances(); dl.position.set(cx, 0, cz); group.add(dl);
     var roofG = new T.Group(); group.add(roofG); lg.roof = [roofG];
-    try { if (topBox) buildRoof(T, roofG, mats, topBox, totalH, topKind); } catch (e) { console.warn('[plan_3d] крыша:', e); }
+    var roofNow = function () {
+      while (roofG.children.length) { var ro = roofG.children[roofG.children.length - 1]; roofG.remove(ro); if (ro.geometry) ro.geometry.dispose(); }
+      try { if (topBox) buildRoof(T, roofG, mats, topBox, totalH, topKind); } catch (e) { console.warn('[plan_3d] крыша:', e); }
+    };
+    roofNow();
+    var rebuildWalls = function (layers) {
+      wlayers = layers; topKind = null;
+      var eng = S.eng; if (eng) engToggle(false);
+      wallJobs.forEach(function (f) { f(); });
+      roofNow();
+      setCut(S.cutV != null ? S.cutV : S.totalH + 0.5);
+      if (eng) engToggle(true);
+    };
     sun.position.set(cx + span * 0.9, span * 1.7 + totalH, cz + span * 0.6); sun.target.position.set(cx, 0, cz);
     var sc2 = sun.shadow.camera, sr = span * 1.4 + totalH; sc2.left = -sr; sc2.right = sr; sc2.top = sr; sc2.bottom = -sr; sc2.near = 1; sc2.far = span * 5 + totalH * 2 + 20; sc2.updateProjectionMatrix();
 
     var ctl = new m.OC(cam, r.domElement);
     ctl.enableDamping = true; ctl.target.set(cx, totalH / 3, cz); ctl.zoomSpeed = 1.2;
     S = { r: r, scene: scene, cam: cam, ctl: ctl, group: group, raf: 0, ro: null, floors: floors, lg: lg, cx: cx, cz: cz, span: span, totalH: totalH,
-      plane: new T.Plane(new T.Vector3(0, -1, 0), totalH + 1), T: T, fh: 10, caps: caps };
+      plane: new T.Plane(new T.Vector3(0, -1, 0), totalH + 1), T: T, fh: 10, caps: caps, rebuildWalls: rebuildWalls, extArea: extArea, extT: extT };
     view('iso');
     uiPanel();
     cutToggle(true);   // по умолчанию - разрез: дом показан с обстановкой, а не закрытой коробкой
@@ -1168,10 +1230,104 @@
 
   function setCut(v) {
     if (!S) return;
+    S.cutV = v;
     var cut = v < S.totalH + 0.4;
     if (!cut) S.r.clippingPlanes = [];
     else { S.plane.constant = v; S.r.clippingPlanes = [S.plane]; }
     (S.caps || []).forEach(function (c) { c.visible = cut && v > c.userData.ya + 0.001 && v < c.userData.yb - 0.001; if (c.visible) c.position.y = v - 0.002; });
+  }
+
+  // ── панель «Материалы стен»: примерка слоёв стены, влияние на теплопотери, передача в расчёт ──
+  function wallsOpen() {
+    if (!S.pie) { var sp = savedPie(); S.pie = sp ? sp.map(function (l) { return { id: l.id, thick: l.thick }; }) : []; S.pieSel = -1; S.pieMsg = ''; }
+    wallsRender();
+  }
+  function pieInfo(P) {
+    var h = hostApp(), st = h && h.state, o = { R: pieR(P), tot: 0, A: S.extArea || 0 }, Tn = null, sp = savedPie(), Rnow = null;
+    P.forEach(function (l) { o.tot += l.thick; });
+    try { if (st && st.selectedCity && st.selectedCity.temp !== undefined) Tn = +st.selectedCity.temp; } catch (e) { }
+    try { o.norm = h && h.wallSp50Req ? h.wallSp50Req() : null; } catch (e) { o.norm = null; }
+    if (sp) Rnow = pieR(sp);
+    else if (h && h.wallBaseR && Tn != null && !(h.isFlat && h.isFlat())) { try { Rnow = h.wallBaseR(Tn) / ((st && st.mat) || 1); } catch (e) { } }
+    o.Tn = Tn; o.Rnow = Rnow; o.host = !!h; o.same = !!sp && JSON.stringify(sp) === JSON.stringify(P);
+    if (Tn != null && o.A > 0 && o.R > 0) { o.Q = o.A * (20 - Tn) / o.R / 1000; if (Rnow > 0) o.Qnow = o.A * (20 - Tn) / Rnow / 1000; }
+    var ts = (S.extT || []).slice().sort(function (a, b) { return a - b; }); o.planT = ts.length ? ts[ts.length >> 1] : 0;
+    return o;
+  }
+  function wallsRender() {
+    var el = panel && panel.querySelector('.p3d-walls');
+    if (!el || !S) return;
+    var P = S.pie || [], I = pieInfo(P), h = '';
+    h += '<div class="pw-chips">' + PIE_PRESETS.map(function (q, i) { return '<button type="button" data-pw="' + i + '"' + (S.pieSel === i ? ' class="on"' : '') + '>' + q[0] + '</button>'; }).join('') + '</div>';
+    if (P.length) {
+      h += '<div class="pw-sec" title="Разрез стены: слева комната, справа улица"><span>комната</span><div>' + P.map(function (l) {
+        var k = KIND_BY_ID[l.id], c = k ? TEX[k].base : 0xcfd6e2;
+        return '<i style="flex:' + l.thick + ';background:#' + ('000000' + c.toString(16)).slice(-6) + '"></i>';
+      }).join('') + '</div><span>улица</span></div>';
+    }
+    h += P.map(function (l, i) {
+      return '<div class="pw-row"><select data-pl="' + i + '" data-f="id">' + PIE_MATS.map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === l.id ? ' selected' : '') + '>' + m[1] + '</option>'; }).join('') +
+        '</select><input type="number" data-pl="' + i + '" data-f="thick" value="' + l.thick + '" min="10" max="800" step="10"><small>мм</small><button type="button" data-pwdel="' + i + '" title="Убрать слой">\u00d7</button></div>';
+    }).join('');
+    h += '<button type="button" class="pw-add" data-pwadd="1">+ слой</button>';
+    if (P.length) {
+      var nm = I.norm, scale = Math.max(I.R, nm ? nm.rreq : 0) * 1.25 || 1;
+      h += '<div class="pw-r"><b>R = ' + fmt(I.R, 2) + '</b> м\u00b2\u00b7\u00b0C/Вт, толщина ' + fmt(I.tot / 10, 0) + ' см</div>';
+      h += '<div class="pw-bar"><i class="' + (nm ? (I.R >= nm.rreq - 0.005 ? 'ok' : 'bad') : '') + '" style="width:' + Math.round(I.R / scale * 100) + '%"></i>' +
+        (nm ? '<u style="left:' + Math.round(nm.rreq / scale * 100) + '%" title="Норма СП 50.13330"></u>' : '') + '</div>';
+      if (nm) h += I.R >= nm.rreq - 0.005 ? '<div class="pw-note ok">Не ниже нормы СП 50.13330 для г. ' + nm.city + ' (R не меньше ' + fmt(nm.rreq, 2) + ').</div>'
+        : '<div class="pw-note bad">Ниже нормы СП 50.13330 для г. ' + nm.city + ' (R не меньше ' + fmt(nm.rreq, 2) + '): дом будет терять больше.</div>';
+      else if (I.host) h += '<div class="pw-note">Город не выбран в калькуляторе: с нормой СП 50 не сравнить.</div>';
+      if (I.Q != null) h += '<div class="pw-note">Через наружные стены плана (' + fmt(I.A, 0) + ' м\u00b2 без окон) уходит ' + fmt(I.Q, 1) + ' кВт' +
+        (I.Qnow != null ? '; сейчас в расчёте ' + fmt(I.Qnow, 1) + ' кВт (' + (I.Q - I.Qnow >= 0 ? '+' : '\u2212') + fmt(Math.abs(I.Q - I.Qnow), 1) + ').' : '.') + '</div>';
+      else if (I.host && I.Tn == null) h += '<div class="pw-note">Выберите город в калькуляторе: тогда посчитаются теплопотери.</div>';
+      if (I.planT > 0 && Math.abs(I.tot / 1000 - I.planT) > 0.015) h += '<div class="pw-note">На плане стена ' + fmt(I.planT * 100, 0) + ' см, слои дают ' + fmt(I.tot / 10, 0) + ' см: на модели слои подогнаны под план.</div>';
+    } else h += '<div class="pw-hint">Необязательно. Выберите тип стены: она появится на модели со слоями, а ниже будет видно, как это влияет на теплопотери.</div>';
+    h += '<button type="button" class="pw-go" data-pwapply="1"' + (!P.length || I.same ? ' disabled' : '') + ' title="Записать слои в калькулятор: пересчитаются теплопотери и мощность котла">' + (I.same ? 'Уже в расчёте' : 'Передать в расчёт') + '</button>';
+    if (pieOvr !== undefined && !I.same) h += '<button type="button" class="pw-reset" data-pwreset="1">Вернуть как в расчёте</button>';
+    if (S.pieMsg) h += '<div class="pw-msg">' + S.pieMsg + '</div>';
+    el.innerHTML = h;
+  }
+  function pieApply() {
+    pieOvr = S.pie.map(function (l) { return { id: l.id, thick: l.thick }; });
+    S.pieMsg = '';
+    S.rebuildWalls(pieToLayers(pieOvr));
+    wallsRender();
+  }
+  function wallsClick(b) {
+    if (!S) return;
+    var g = function (n) { return b.getAttribute(n); };
+    S.pie = S.pie || [];
+    if (b.hasAttribute('data-pw')) { var q = PIE_PRESETS[+g('data-pw')]; S.pie = q[1].map(function (a) { return { id: a[0], thick: a[1] }; }); S.pieSel = +g('data-pw'); pieApply(); }
+    else if (b.hasAttribute('data-pwadd')) { S.pie.push({ id: S.pie.length ? 'minwool' : 'gas_d500', thick: S.pie.length ? 50 : 300 }); S.pieSel = -1; pieApply(); }
+    else if (b.hasAttribute('data-pwdel')) { S.pie.splice(+g('data-pwdel'), 1); S.pieSel = -1; pieApply(); }
+    else if (b.hasAttribute('data-pwreset')) { var sp = savedPie(); S.pie = sp ? sp.map(function (l) { return { id: l.id, thick: l.thick }; }) : []; S.pieSel = -1; pieOvr = undefined; S.pieMsg = ''; S.rebuildWalls(pieToLayers(sp)); wallsRender(); }
+    else if (b.hasAttribute('data-pwapply')) wallsToCalc();
+  }
+  function wallsEdit(t) {
+    if (!S || !S.pie) return;
+    var i = +t.getAttribute('data-pl'), f = t.getAttribute('data-f'), l = S.pie[i];
+    if (!l) return;
+    if (f === 'id') l.id = t.value; else l.thick = Math.max(10, Math.min(800, Math.round(parseFloat(t.value) || l.thick)));
+    S.pieSel = -1; pieApply();
+  }
+  /** Слои - в калькулятор (state.wallLayers): дальше расчёт идёт сам, как после ручного ввода в параметрах стены. */
+  function wallsToCalc() {
+    var h = hostApp();
+    if (!S.pie || !S.pie.length) return;
+    if (!h || !h.state) { S.pieMsg = 'Калькулятор не найден: план открыт отдельно. Слои можно задать в калькуляторе, в параметрах стены.'; wallsRender(); return; }
+    var s = h.state;
+    s.wallLayers = S.pie.map(function (l) { return { matId: l.id, thick: l.thick }; });
+    s.showWallLayersPanel = true; s.wallLayersEnabled = !!s.detailedRooms;
+    try {
+      if (s.detailedRooms && h.calculateWallResistance) h.calculateWallResistance();
+      if (h.syncUI) h.syncUI();
+      if (h.saveState) h.saveState();
+      if (h.render) h.render();
+    } catch (e) { console.warn('[plan_3d] передача слоёв в расчёт:', e); }
+    pieOvr = S.pie.map(function (l) { return { id: l.id, thick: l.thick }; });
+    S.pieMsg = s.detailedRooms ? 'Слои переданы: теплопотери и мощность котла пересчитаны.' : 'Слои записаны, но считаются в режиме «Подробно по помещениям»: включите его в калькуляторе.';
+    wallsRender();
   }
 
   function uiPanel() {
@@ -1187,12 +1343,19 @@
     h += '<div style="margin-top:4px;font-weight:700;font-size:11px;letter-spacing:.06em;opacity:.7">СЛОИ <span style="font-weight:400;opacity:.7">трубы ×2</span></div>';
     LAYERS.forEach(function (l) { h += '<label><input type="checkbox" data-l="' + l[0] + '" checked> ' + l[1] + '</label>'; });
     h += '<label title="Двускатная кровля по габариту дома, условная: видна, когда разрез выключен"><input type="checkbox" data-l="roof" checked> Крыша</label>';
-    panel.innerHTML = h + '</div>';
+    panel.innerHTML = h + '</div><button type="button" data-walls="1" class="p3d-link" title="Необязательно: материал и слои наружных стен, их влияние на теплопотери">Материалы стен \u25b8</button><div class="p3d-walls" style="display:none"></div>';
     panel.onclick = function (e) {
       var x = e.target.closest && e.target.closest('[data-kpx]');
       if (x) { var vv = kpViews(); vv.splice(parseInt(x.getAttribute('data-kpx'), 10), 1); kpSave(vv); kpRender(); return; }
       var b = e.target.closest && e.target.closest('button');
       if (!b) return;
+      if (b.getAttribute('data-walls')) {
+        var pw = panel.querySelector('.p3d-walls'), po = pw.style.display === 'none';
+        pw.style.display = po ? 'block' : 'none'; b.textContent = 'Материалы стен ' + (po ? '\u25be' : '\u25b8');
+        if (po) wallsOpen();
+        return;
+      }
+      if (b.hasAttribute('data-pw') || b.hasAttribute('data-pwadd') || b.hasAttribute('data-pwdel') || b.hasAttribute('data-pwapply') || b.hasAttribute('data-pwreset')) { wallsClick(b); return; }
       if (b.getAttribute('data-kp') === 'add') { kpAdd(); return; }
       if (b.getAttribute('data-more')) {
         var mo = panel.querySelector('.p3d-more'), open = mo.style.display === 'none';
@@ -1204,6 +1367,7 @@
         [].forEach.call(panel.querySelectorAll('.p3d-segrow button[data-v]'), function (x) { if (x.id !== 'p3d_cutbtn' && x.id !== 'p3d_engbtn') x.classList.toggle('on', x === b); });
       }
     };
+    panel.onchange = function (e) { var t = e.target; if (t.getAttribute && t.getAttribute('data-pl') != null) wallsEdit(t); };
     panel.oninput = function (e) {
       var t = e.target;
       if (t.id === 'p3d_cut') setCut(parseFloat(t.value));
