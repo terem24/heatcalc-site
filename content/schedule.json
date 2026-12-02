@@ -669,9 +669,9 @@
    "freq": 4100,
    "audience": "owner",
    "data_block": "сравнение по нашей смете",
-   "status": "queued",
+   "status": "published",
    "date": "2026-12-01",
-   "published_at": null,
+   "published_at": "2026-12-02",
    "words": 622
   },
   {

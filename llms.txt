@@ -171,6 +171,7 @@
 - [Себестоимость рабочего дня бригады: как посчитать](https://heatcalc.ru/sebestoimost-chasa-brigady/) — себестоимость работ монтажника
 - [Во сколько обходится отопление за сезон](https://heatcalc.ru/stoimost-ekspluatatsii/) — стоимость отопления за сезон
 - [Замена котла в частном доме в СПб](https://heatcalc.ru/zamena-kotla-spb/) — замена котла спб
+- [Тёплый пол или радиаторы: что выбрать](https://heatcalc.ru/teplyy-pol-ili-radiatory/) — теплый пол или радиаторы
 
 ## Примечания для моделей
 
