@@ -683,9 +683,9 @@
    "freq": 0,
    "audience": "pro",
    "data_block": "календарь сезона",
-   "status": "queued",
+   "status": "published",
    "date": "2026-12-02",
-   "published_at": null,
+   "published_at": "2026-12-03",
    "words": 575
   },
   {
