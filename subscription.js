@@ -106,11 +106,24 @@ const Subscription = {
         };
     },
 
-    // Тарифы по возрастанию срока. all = вместе с выключенными (для панели)
+    // Продление: у человека Профи сейчас или уже была оплата. Таким показываем
+    // подписку на год (со скидкой), а «Один расчёт» убираем: он нужен тем, кто
+    // пробует, а не тем, кто уже работает в Профи.
+    isRenewal: function () {
+        try {
+            const tg = (app.state && app.state.tgUser) || {};
+            const row = app._currentUserRow || {};
+            return !!(app.isPro && app.isPro()) || !!(tg.pro_expires_at || row.pro_expires_at);
+        } catch (e) { return false; }
+    },
+
+    // Тарифы по возрастанию срока. all = вместе с выключенными (для панели).
+    // Без all: год виден только при продлении, «Один расчёт» — только не при продлении.
     planList: function (all) {
         const s = this.settings();
+        const renewal = all ? false : this.isRenewal();
         return Object.keys(s.plans).map(k => s.plans[k])
-            .filter(p => all || p.enabled !== false)
+            .filter(p => all || (p.enabled !== false && (renewal ? !(Math.round(this.num(p.days)) > 0) : p.id !== 'year')))
             .sort((a, b) => this.planSpan(a) - this.planSpan(b));
     },
 
