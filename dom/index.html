@@ -363,6 +363,7 @@
     <div class="footnote">HeatCalc.ru — калькулятор отопления · <a href="../privacy-policy.html">Политика конфиденциальности</a></div>
 </div>
 
+<script src="/lead_send.js?v=1"></script>
 <script>
 (function () {
     'use strict';
@@ -807,8 +808,8 @@
         return stored || 'dom';
     }
 
-    // Тот же приёмник, что у страницы монтажа: журнал на Beget + Телеграм владельцу
-    var LEAD_URL = 'https://proxy.heatcalc.ru/lead.php';
+    // Тот же приёмник, что у страницы монтажа: функция базы lead_submit (lead_send.js),
+    // пока её нет в базе — lead.php на Beget
     function submitLead() {
         var c = answersForCalc();
         var works = ['boiler'];
@@ -828,26 +829,16 @@
             src: leadSource(),
             calc: calcPayload()
         };
-        var ctrl = ('AbortController' in window) ? new AbortController() : null;
-        var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 15000);
-        return fetch(LEAD_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-            signal: ctrl ? ctrl.signal : undefined
-        }).then(function (res) {
-            clearTimeout(timer);
-            return res.json().catch(function () { return {}; }).then(function (data) {
-                if (res.status === 200 && data && data.ok) {
-                    // Цель Метрики — только если человек принял cookie (счётчик грузит cookie-consent.js)
-                    try { if (window.ym) window.ym(109490947, 'reachGoal', 'lead_dom'); } catch (e) { }
-                    return data;
-                }
-                var e = new Error('lead ' + res.status);
-                e.status = res.status;
-                throw e;
-            });
-        }, function (e) { clearTimeout(timer); throw e; });
+        return window.hcSendLead(body).then(function (r) {
+            if (r.status === 200 && r.data && r.data.ok) {
+                // Цель Метрики — только если человек принял cookie (счётчик грузит cookie-consent.js)
+                try { if (window.ym) window.ym(109490947, 'reachGoal', 'lead_dom'); } catch (e) { }
+                return r.data;
+            }
+            var e = new Error('lead ' + r.status);
+            e.status = r.status;
+            throw e;
+        });
     }
 
     $('orderForm').addEventListener('submit', function (e) {

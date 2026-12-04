@@ -400,15 +400,15 @@
         </div>
     </footer>
 
+    <script src="/lead_send.js?v=1"></script>
     <script>
-        // Отправка заявки на lead.php (Beget). Без скрипта форма ничего не отправит —
+        // Отправка заявки: функция базы lead_submit (lead_send.js), пока её нет — lead.php (Beget). Без скрипта форма ничего не отправит —
         // поэтому ниже в <noscript> прямой контакт.
         (function () {
             var form = document.getElementById('lead_form');
             var btn = document.getElementById('lf_submit');
             var status = document.getElementById('lf_status');
             var done = document.getElementById('lead_done');
-            var ENDPOINT = 'https://proxy.heatcalc.ru/lead.php';
             var FALLBACK = 'Не получилось отправить заявку. Попробуйте ещё раз';
 
             function setError(text) {
@@ -502,13 +502,7 @@
 
                 btn.disabled = true;
                 btn.textContent = 'Отправляем…';
-                var ctrl = ('AbortController' in window) ? new AbortController() : null;
-                var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 15000);
-
-                fetch(ENDPOINT, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
+                window.hcSendLead({
                         works: works,
                         place: place.value,
                         area: areaVal,
@@ -520,12 +514,6 @@
                         consent: true,
                         page: location.pathname + location.search,
                         src: leadSource()
-                    }),
-                    signal: ctrl ? ctrl.signal : undefined
-                }).then(function (res) {
-                    return res.json().catch(function () { return {}; }).then(function (data) {
-                        return { status: res.status, data: data };
-                    });
                 }).then(function (r) {
                     if (r.status === 200 && r.data && r.data.ok) {
                         form.hidden = true;
@@ -542,7 +530,6 @@
                 }).catch(function () {
                     setError(FALLBACK);
                 }).then(function () {
-                    clearTimeout(timer);
                     btn.disabled = false;
                     btn.textContent = 'Отправить заявку';
                 });
