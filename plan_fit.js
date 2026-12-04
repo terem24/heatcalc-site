@@ -178,6 +178,13 @@
       return [{ name: 'sofa', ws: [2.1], d: 2.2, tall: false, pref: 'center' }, { name: 'tv', ws: [1.8, 1.2], d: 0.4, tall: false, pref: 'center', rel: 'opposite' },
         { name: 'plant', ws: [0.5], d: 0.5, tall: false, pref: 'corner' }];
     },
+    kitliving: function (area) {
+      var L = [{ name: 'kitchen', ws: [3.6, 3.0, 2.4, 1.8], d: 0.65, tall: false, pref: 'corner' }, { name: 'sofa', ws: [2.1], d: 2.2, tall: false, pref: 'center' },
+        { name: 'tv', ws: [1.8, 1.2], d: 0.4, tall: false, pref: 'center', rel: 'opposite' }];
+      if (area > 22) L.push({ name: 'dining', free: true, w: 2.3, d: 1.8 });
+      L.push({ name: 'plant', ws: [0.5], d: 0.5, tall: false, pref: 'corner' });
+      return L;
+    },
     kitchen: function (area) {
       var L = [{ name: 'kitchen', ws: [3.6, 3.0, 2.4, 1.8], d: 0.65, tall: false, pref: 'corner' }];
       if (area > 10) L.push({ name: 'dining', free: true, w: 2.3, d: 1.8 });
@@ -237,6 +244,15 @@
       var off = Math.abs((rd.x - w.a[0]) * (-dz / L) + (rd.y - w.a[1]) * (dx / L));
       return !(par && off < (w.t || 0.15) / 2 + 0.25);     // стена, вдоль которой стоит прибор, - хозяин
     }).map(wallQuad);
+    // дверные и воротные проёмы всех стен (и «своей» тоже): радиатор в проём не ставится
+    walls.forEach(function (w) {
+      var dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], L = Math.hypot(dx, dz) || 1, wu = [dx / L, dz / L], wn = [-wu[1], wu[0]], t = w.t || 0.15;
+      (w.ops || []).forEach(function (o) {
+        if (o.k === 'win') return;
+        var c = [w.a[0] + wu[0] * o.o, w.a[1] + wu[1] * o.o];
+        others.push(rectOf([c[0] - wn[0] * (t / 2 + 0.3), c[1] - wn[1] * (t / 2 + 0.3)], wu, wn, -(o.w / 2 + 0.05), o.w + 0.1, t + 0.6, 0));
+      });
+    });
     function blocked(s) {
       var v, k;
       for (v = -0.05; v <= 0.05; v += 0.05) {
