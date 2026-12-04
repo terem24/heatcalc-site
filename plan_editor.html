@@ -148,6 +148,14 @@
   .zone .namechips { order: 9; flex: 0 0 100%; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 1px 0 1px 28px;
                      font-size: 11px; color: var(--text-sec); }
   .zone .namechips button { padding: 1px 7px; font-size: 11.5px; }
+  .zone .namechips button.need { border-color: #d97706; color: #b45309; background: rgba(245,158,11,.16); font-weight: 600; }
+  .boilerneed { margin: 0 0 6px; padding: 7px 10px; border-radius: 8px; border: 1px solid #d97706; border-left-width: 4px;
+                background: rgba(245,158,11,.14); font-size: 12.5px; line-height: 1.5; color: var(--text-main); }
+  .boilerneed b { color: #d97706; }
+  .boilerneed button { margin-left: 4px; padding: 2px 9px; font-size: 12px; border-color: #d97706; cursor: pointer; }
+  .namepick .grid button.need { border-color: #d97706; color: #b45309; background: rgba(245,158,11,.16); font-weight: 600; }
+  .namepick .gt { color: var(--text-sec); font-size: 11.5px; margin: 0 0 3px; }
+  .namepick .gt.need { color: #d97706; font-weight: 600; }
   .zone .ar { color: var(--text-main); font-size: 11.5px; white-space: nowrap; flex: 0 0 auto;
               font-variant-numeric: tabular-nums; }
   .zone .ar-in { width: 54px; padding: 1px 3px; font-size: 11.5px; text-align: right; }
@@ -6979,24 +6987,106 @@ function roomsUnnamedNote() {
   (F().zones || []).forEach(function (z) { if (z.type !== 'cold' && !isTpCopy(F(), z) && !String(z.name || '').trim()) n++; });
   return n ? ' <b class="wz-up">Без названия: ' + n + ' — нажмите кнопку с именем под комнатой в списке справа.</b>' : '';
 }
-/** Названия для кнопок «Назвать»: сначала комнаты расчёта этого этажа, которых ещё нет на плане, потом обычные. */
+/**
+ * Названия комнат по смыслу: группы вместо одного перемешанного списка.
+ * «Обязательно» — котельная, пока она не отмечена. Дальше: жилые, кухня и санузлы,
+ * входная зона, хозяйственные. Правила, чтобы названия не повторялись:
+ *  — единственные по смыслу (гостиная, кухня, прихожая, котельная…) пропадают из списка, когда уже стоят на плане;
+ *  — «Кухня-гостиная» исключает «Гостиную» и «Кухню» и наоборот;
+ *  — повторяемые (спальня, детская, санузел…) предлагаются следующим свободным номером: «Спальня 2».
+ */
+var NAME_GROUPS = [
+  { t: 'Жилые', n: ['Гостиная', 'Кухня-гостиная', 'Спальня', 'Детская', 'Кабинет'] },
+  { t: 'Кухня и санузлы', n: ['Кухня', 'Санузел'] },
+  { t: 'Входная зона', n: ['Прихожая', 'Холл', 'Коридор', 'Тамбур'] },
+  { t: 'Хозяйственные', n: ['Гардеробная', 'Кладовая', 'Котельная'] }
+];
+var NAME_MANY = ['спальня', 'детская', 'кабинет', 'санузел', 'коридор', 'гардеробная', 'кладовая'];
+function roomNameBase(n) { return String(n || '').trim().toLowerCase().replace(/\s+\d+$/, ''); }
+/** Какие имена уже заняты на плане (по всем этажам); зона z и её копия той же комнаты не в счёт. */
+function usedRoomNames(z) {
+  var used = {}, key = z ? JSON.stringify(z.pts) : null;
+  DATA.floors.forEach(function (fl) {
+    (fl.zones || []).forEach(function (q) {
+      if (q === z || (key && JSON.stringify(q.pts) === key)) return;
+      var n = String(q.name || '').trim().toLowerCase();
+      if (!n) return;
+      used[n] = 1; used[roomNameBase(n)] = 1;
+    });
+  });
+  return used;
+}
+/** { need: имена, без которых не собрать расчёт; groups: [{t, items}]; calc: комнаты расчёта этого этажа } */
+function roomNameOptions(z) {
+  var used = usedRoomNames(z);
+  var need = reqRooms('base').filter(function (r) { return !r.ok && r.key === 'boiler'; }).map(function (r) { return r.label; });
+  var shown = {};
+  need.forEach(function (n) { shown[n.toLowerCase()] = 1; });
+  var groups = [];
+  NAME_GROUPS.forEach(function (g) {
+    var items = [];
+    g.n.forEach(function (nm) {
+      var k = nm.toLowerCase();
+      if (shown[k]) return;
+      if (NAME_MANY.indexOf(k) < 0) {
+        if (used[k]) return;
+        if (k === 'кухня-гостиная' && (used['гостиная'] || used['кухня'])) return;
+        if ((k === 'гостиная' || k === 'кухня') && used['кухня-гостиная']) return;
+        items.push(nm);
+      } else {
+        var out = nm, i = 2;
+        while (used[out.toLowerCase()]) out = nm + ' ' + (i++);
+        items.push(out);
+      }
+    });
+    if (items.length) groups.push({ t: g.t, items: items });
+  });
+  var a = z ? Math.abs(area(z.pts)) : 0, calc = [], seen = {};
+  (calcRooms || []).forEach(function (r) {
+    var k = String(r.name || '').trim().toLowerCase();
+    if ((+r.floor || 1) !== cur + 1 || !k || used[k] || seen[k]) return;
+    seen[k] = 1; calc.push(r);
+  });
+  calc.sort(function (x, y) { return Math.abs(x.area - a) - Math.abs(y.area - a); });
+  return { need: need, groups: groups, calc: calc };
+}
+/** Плоский список для кнопок «Назвать»: сначала обязательные, потом комнаты расчёта, потом остальные. */
 function unnamedPicks(f, z) {
-  var used = {};
-  DATA.floors.forEach(function (fl) { (fl.zones || []).forEach(function (q) { var n = String(q.name || '').trim().toLowerCase(); if (n) used[n] = 1; }); });
-  var out = [];
-  var add = function (n) {
-    var k = String(n || '').trim().toLowerCase();
-    if (!k || used[k] || out.indexOf(n) >= 0) return;
-    out.push(n);
+  var o = roomNameOptions(z), out = [], seen = {};
+  var add = function (n, need) {
+    var k = String(n).toLowerCase();
+    if (seen[k]) return;
+    seen[k] = 1; out.push({ n: n, need: !!need });
   };
-  (calcRooms || []).forEach(function (r) { if ((+r.floor || 1) === cur + 1) add(r.name); });
-  UFH_NAMES.forEach(add);
-  return out.slice(0, 5);
+  o.need.forEach(function (n) { add(n, true); });
+  o.calc.forEach(function (r) { add(r.name); });
+  o.groups.forEach(function (g) { g.items.forEach(function (n) { add(n); }); });
+  return out.slice(0, 6);
+}
+/** Выпадающий список названий у поля комнаты: пересобирается при входе в поле, подпись — группа. */
+function fillNameList(z) {
+  var dl = document.getElementById('ufhNames');
+  if (!dl) return;
+  var o = roomNameOptions(z), h = '';
+  var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
+  var add = function (n, t) { h += '<option value="' + esc(n) + '" label="' + esc(t) + '"></option>'; };
+  o.need.forEach(function (n) { add(n, 'обязательно'); });
+  o.calc.forEach(function (r) { add(r.name, 'из расчёта'); });
+  o.groups.forEach(function (g) { g.items.forEach(function (n) { add(n, g.t); }); });
+  dl.innerHTML = h;
 }
 
 function renderZonesUfh(box) {
   var f = F();
   RN_MAP = roomNums(f);
+  // котельная нужна всегда: пока не отмечена — первой строкой и крупно, с кнопкой «Отметить»
+  if (f.zones.length && reqRooms('base').some(function (r) { return !r.ok; })) {
+    var bn = document.createElement('div'); bn.className = 'boilerneed';
+    bn.innerHTML = '<b>Котельная — обязательно.</b> <span>Не отмечена на плане: без неё не собрать обвязку и компоновку.</span> ' +
+      '<button type="button" onclick="wzMark(\'boiler\')"' + (markNext === 'boiler' ? ' class="go"' : '') + '>' +
+      (markNext === 'boiler' ? 'Кликните комнату…' : 'Отметить') + '</button>';
+    box.appendChild(bn);
+  }
   // строки — в порядке номеров (как кружки на плане); без номера («без обогрева») — в конце
   f.zones.map(function (z, i) { return { z: z, i: i, n: RN_MAP[JSON.stringify(z.pts)] || 1e9 }; })
     .sort(function (a, b) { return a.n - b.n || a.i - b.i; })
@@ -7035,6 +7125,7 @@ function renderZonesUfh(box) {
       var inp = document.createElement('input'); inp.type = 'text';
       inp.placeholder = 'Название'; inp.value = z.name || ''; inp.title = z.name || 'Название комнаты';
       inp.setAttribute('list', 'ufhNames');
+      inp.onfocus = function () { fillNameList(z); };
       if (!String(z.name || '').trim()) inp.className = 'noname';
       inp.oninput = function () {
         // имя одно на комнату: у санузла с тёплым полом — и у второй зоны
@@ -7050,8 +7141,10 @@ function renderZonesUfh(box) {
           d.className += ' has-chips';
           var cw = document.createElement('div'); cw.className = 'namechips';
           cw.appendChild(document.createTextNode('Назвать: '));
-          picks.forEach(function (nm) {
+          picks.forEach(function (pk) {
+            var nm = pk.n;
             var cbn = document.createElement('button'); cbn.type = 'button'; cbn.textContent = nm;
+            if (pk.need) { cbn.className = 'need'; cbn.title = 'Обязательно: без котельной не собрать обвязку и компоновку'; }
             cbn.onclick = function (ev) {
               ev.stopPropagation();
               pushUndo('zones');
@@ -7902,14 +7995,9 @@ function ufhFollowColl() {
 
 /** Какая это комната: имя связывает зону с комнатой подробного расчёта. */
 function ufhAskName(z) {
-  var used = {};
-  DATA.floors.forEach(function (fl) {
-    (fl.zones || []).forEach(function (q) { if (q !== z && q.name) used[q.name.trim().toLowerCase()] = 1; });
-  });
+  var used = usedRoomNames(z);
   var a = Math.abs(area(z.pts));
-  var calc = calcRooms.filter(function (r) {
-    return (+r.floor || 1) === cur + 1 && !used[String(r.name).trim().toLowerCase()];
-  }).sort(function (x, y) { return Math.abs(x.area - a) - Math.abs(y.area - a); });
+  var o = roomNameOptions(z), calc = o.calc;
   var uniq = function (nm) {
     var k = 2, out = nm;
     while (used[out.toLowerCase()]) out = nm + ' ' + (k++);
@@ -7920,21 +8008,32 @@ function ufhAskName(z) {
   var h = '<div class="box"><h3>Какая это комната?</h3>' +
     '<div class="sub">По плану ' + a.toFixed(1).replace('.', ',') + ' м². По имени тёплый пол свяжется с ' +
     'комнатой расчёта' + (calc.length ? '' : ', а если её там нет — комната добавится в расчёт') + '.</div>';
+  // не отмечены котельная, санузел, кухня — они первыми и подписаны: без них не собрать котельную, воду и канализацию
+  var need = reqRooms('all').filter(function (r) { return !r.ok && (r.key === 'boiler' || waterWanted()); }).map(function (r) { return r.label; });
+  var needSet = {};
+  need.forEach(function (n) { needSet[n.toLowerCase()] = 1; });
+  if (need.length) {
+    h += '<div class="gt need">Обязательно — ещё не отмечено на плане</div><div class="grid">';
+    need.forEach(function (nm) { h += '<button class="need" data-n="' + esc(uniq(nm)) + '">' + esc(uniq(nm)) + '</button>'; });
+    h += '</div>';
+  }
   if (calc.length) {
-    h += '<div class="sub" style="margin-bottom:4px">Из расчёта:</div><div class="grid">';
+    h += '<div class="gt">Из расчёта</div><div class="grid">';
     calc.forEach(function (r) {
+      if (needSet[String(r.name).trim().toLowerCase()]) return;
       h += '<button class="calc" data-n="' + esc(r.name) + '">' + esc(r.name) +
         (r.area ? ' · ' + String(Math.round(r.area * 100) / 100).replace('.', ',') + ' м²' : '') + '</button>';
     });
-    h += '</div><div class="sub" style="margin-bottom:4px">Или новая:</div>';
+    h += '</div>';
   }
-  // не отмечены котельная, санузел, кухня — они первыми и подписаны: без них не собрать котельную, воду и канализацию
-  var need = reqRooms('all').filter(function (r) { return !r.ok && (r.key === 'boiler' || waterWanted()); }).map(function (r) { return r.label; });
-  if (need.length) h += '<div class="sub" style="color:#d97706;margin-bottom:4px">Ещё не отмечено на плане: ' + need.join(', ').toLowerCase() + '</div>';
-  var names = need.concat(UFH_NAMES.filter(function (n) { return need.indexOf(n) < 0; }));
-  h += '<div class="grid">';
-  names.forEach(function (nm) { h += '<button' + (need.indexOf(nm) >= 0 ? ' class="calc"' : '') + ' data-n="' + esc(uniq(nm)) + '">' + esc(uniq(nm)) + '</button>'; });
-  h += '</div><div class="row"><input type="text" placeholder="Своё название"><button class="go" data-own="1">OK</button></div>' +
+  o.groups.forEach(function (g) {
+    var items = g.items.filter(function (n) { return !needSet[n.toLowerCase()]; });
+    if (!items.length) return;
+    h += '<div class="gt">' + esc(g.t) + '</div><div class="grid">';
+    items.forEach(function (nm) { h += '<button data-n="' + esc(nm) + '">' + esc(nm) + '</button>'; });
+    h += '</div>';
+  });
+  h += '<div class="gt">Своё название</div><div class="row"><input type="text" placeholder="Своё название"><button class="go" data-own="1">OK</button></div>' +
     '<div style="margin-top:8px;text-align:right"><button class="ghost" data-skip="1">Пропустить</button></div></div>';
   div.innerHTML = h;
   var inp = div.querySelector('input');
