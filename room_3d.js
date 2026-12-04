@@ -45,7 +45,12 @@
   var PRE = {};
   function fetchBytes(url) {
     if (!PRE[url]) {
-      PRE[url] = fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
+      PRE[url] = fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).catch(function (e) {
+        // jsDelivr для репозитория моделей (>50 МБ) иногда отвечает 403/404 на ещё не прогретые файлы: берём тот же файл напрямую с GitHub
+        var m = url.indexOf('https://cdn.jsdelivr.net/gh/terem24/heatcalc-models@') === 0 && url.match(/@([^/]+)\/(.*)$/);
+        if (!m) throw e;
+        return fetch('https://raw.githubusercontent.com/terem24/heatcalc-models/' + m[1] + '/' + m[2].split('?')[0]).then(function (r) { if (!r.ok) throw e; return r.arrayBuffer(); });
+      });
       PRE[url].catch(function () { delete PRE[url]; });
     }
     return PRE[url];
