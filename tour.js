@@ -893,14 +893,27 @@ const Tour = {
     // на экране (запись потёрли, а карточка обучения осталась висеть) — и тогда
     // выключение молча ничего не выключало.
     applyDefault: function (hasObjects) {
-        if (this.userChose()) return;
+        if (this.userChose() || !this.onbReady()) return;
         this.toggle(!hasObjects);
+    },
+
+    // Идёт ли первый вход (анкета, шаги 2-3, поздравление) или анкета не заполнена:
+    // тогда обучение не показываем и не запускаем, оно ляжет поверх формы.
+    onbReady: function () {
+        try { return !(typeof app !== 'undefined' && app.onboardingReady) || app.onboardingReady(); } catch (e) { return true; }
     },
 
     // Восстановление после перезагрузки страницы
     init: function () {
         this.syncButton();
         if (!this.allowed()) return;
+        // Анкета ещё не заполнена или идёт первый вход — ждём, пока закончится
+        // (после него app.decideNewcomerDefaults сам позовёт applyDefault)
+        if (!this.onbReady()) {
+            this._initTries = (this._initTries || 0) + 1;
+            if (this._initTries < 200) setTimeout(() => this.init(), 2500);
+            return;
+        }
         if (this.active()) {
             this.restore();
             this.start();
@@ -1373,6 +1386,8 @@ const Tour = {
     // закрывает половину списка. Окно закроют — tick вернёт карточку сам.
     blocked: function () {
         if (document.getElementById('quick_start_overlay')) return true;
+        // Анкета первого входа на экране или не заполнена — карточка ей не мешает
+        if (!this.onbReady()) return true;
         // Окно замены позиции лежит поверх сметы и само объясняет, что выбирать; карточка
         // поверх него закрывала бы список аналогов. Закроют окно — tick вернёт карточку.
         // Исключение — шаг про замену: задание выполняется как раз в этом окне, и карточка,
