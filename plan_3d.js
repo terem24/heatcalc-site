@@ -339,12 +339,12 @@
     roof: { tw: 0.35, th: 0.35, w: 256, h: 256, base: 0x5b6472, name: 'Кровля' },
     // фасадная отделка (наружный слой): штукатурка fs_, облицовочный кирпич fb_, сайдинг sd_, планкен pl_
     fs_white: { tw: 1, th: 1, w: 128, h: 128, base: 0xf1eee6, name: 'Белая' }, fs_beige: { tw: 1, th: 1, w: 128, h: 128, base: 0xe3d3b4, name: 'Бежевая' },
-    fs_grey: { tw: 1, th: 1, w: 128, h: 128, base: 0xb9bcc0, name: 'Серая' }, fs_dark: { tw: 1, th: 1, w: 128, h: 128, base: 0x6d737a, name: 'Графит' },
-    fb_red: { tw: 0.5, th: 0.3, w: 256, h: 160, base: 0xb0523c, name: 'Красный' }, fb_yel: { tw: 0.5, th: 0.3, w: 256, h: 160, base: 0xd8b472, name: 'Жёлтый' },
-    fb_white: { tw: 0.5, th: 0.3, w: 256, h: 160, base: 0xe6e0d2, name: 'Белый' },
-    sd_white: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0xeeeeea, name: 'Белый' }, sd_grey: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0x9aa3ab, name: 'Серый' },
-    sd_green: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0x86a08c, name: 'Зелёный' }, sd_dark: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0x4d5660, name: 'Графит' },
-    pl_light: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0xd7a86a, name: 'Светлый' }, pl_dark: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0x6e4d36, name: 'Тёмный' }
+    fs_grey: { tw: 1, th: 1, w: 128, h: 128, base: 0xb9bcc0, name: 'Серая' }, fs_dark: { tw: 1, th: 1, w: 128, h: 128, base: 0x7d848c, name: 'Графит' },
+    fb_red: { tw: 0.5, th: 0.3, w: 256, h: 160, base: 0xc06a52, name: 'Красный' }, fb_yel: { tw: 0.5, th: 0.3, w: 256, h: 160, base: 0xdcc088, name: 'Жёлтый' },
+    fb_white: { tw: 0.5, th: 0.3, w: 256, h: 160, base: 0xe9e3d6, name: 'Белый' },
+    sd_white: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0xf0efea, name: 'Белый' }, sd_grey: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0xaeb6bd, name: 'Серый' },
+    sd_green: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0x9db5a3, name: 'Зелёный' }, sd_dark: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0x77828c, name: 'Графит' },
+    pl_light: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0xdcb487, name: 'Светлый' }, pl_dark: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0x94704f, name: 'Тёмный' }
   };
   // слово из названия материала (поле w.mat плана или name из справочника) -> вид текстуры
   var KIND_BY_WORD = [['газобетон', 'gas'], ['пеноблок', 'gas'], ['кирпич', 'brick'], ['керам', 'ceram'], ['брус', 'timber'], ['каркас', 'frame'], ['железобетон', 'concrete'],
@@ -369,13 +369,16 @@
     var d = TEX[kind], b = d.base, i, j, x, y;
     g.fillStyle = shade(b, 1); g.fillRect(0, 0, W, H);
     if (kind === 'brick' || kind.indexOf('fb_') === 0) {
-      g.fillStyle = '#d9d0c3'; g.fillRect(0, 0, W, H);
-      var ch = H / 4;
+      g.fillStyle = kind === 'fb_white' ? '#e6e2d8' : '#d8d1c4'; g.fillRect(0, 0, W, H);
+      var ch = H / 4, bwb = W / 2, gp = Math.max(1.8, H / 80);
       for (j = 0; j < 4; j++) for (i = -1; i < 3; i++) {
-        x = i * 128 + (j % 2) * 64; y = j * ch;
-        g.fillStyle = shade(b, 0.88 + R() * 0.22); g.fillRect(x + 2, y + 2, 124, ch - 4);
+        x = i * bwb + (j % 2) * bwb / 2 + gp / 2; y = j * ch + gp / 2;
+        var tone = 0.94 + R() * 0.12, lb = g.createLinearGradient(0, y, 0, y + ch - gp);
+        lb.addColorStop(0, shade(b, tone * 1.05)); lb.addColorStop(1, shade(b, tone * 0.95));
+        g.fillStyle = lb; rrPath(g, x, y, bwb - gp, ch - gp, 3); g.fill();
+        g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x + 3, y + 0.5, bwb - gp - 6, 1.2);
       }
-      speckle(g, W, H, R, b, 500, 0.3);
+      speckle(g, W, H, R, b, 600, 0.16);
     } else if (kind === 'gas' || kind === 'ceram') {
       var rows = kind === 'gas' ? 2 : 2, bw = kind === 'gas' ? W : W / 2, rh = H / rows;
       speckle(g, W, H, R, b, kind === 'gas' ? 900 : 300, 0.16);
@@ -407,24 +410,41 @@
       g.strokeStyle = 'rgba(80,90,100,.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 0); g.lineTo(W, 0); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.moveTo(0, 0); g.lineTo(0, H); g.stroke();
       g.fillStyle = 'rgba(70,80,90,.45)'; [[64, 64], [192, 64], [64, 192], [192, 192]].forEach(function (p) { g.beginPath(); g.arc(p[0], p[1], 4, 0, 6.3); g.fill(); });
     } else if (kind === 'gyps' || kind === 'plaster' || kind.indexOf('fs_') === 0) {
-      speckle(g, W, H, R, b, 500, kind === 'gyps' ? 0.06 : 0.14);
+      speckle(g, W, H, R, b, 500, kind === 'gyps' ? 0.06 : 0.12);
+      if (kind.indexOf('fs_') === 0) {   // мягкие пятна: фасад не выглядит залитым одним цветом
+        for (i = 0; i < 26; i++) { var px = R() * W, py = R() * H, pr = 14 + R() * 26, pg = g.createRadialGradient(px, py, 0, px, py, pr); pg.addColorStop(0, (R() > 0.5 ? 'rgba(255,255,255,.07)' : 'rgba(80,70,60,.05)')); pg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = pg; g.fillRect(px - pr, py - pr, pr * 2, pr * 2); }
+      }
     } else if (kind === 'wool') {
       for (i = 0; i < 1400; i++) { g.strokeStyle = shade(b, 0.8 + R() * 0.4); g.lineWidth = 1; x = R() * W; y = R() * H; var a = R() * 6.3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 9, y + Math.sin(a) * 9); g.stroke(); }
     } else if (kind === 'eps') {
       for (i = 0; i < 900; i++) { g.fillStyle = shade(b, 0.9 + R() * 0.1); g.beginPath(); g.arc(R() * W, R() * H, 2 + R() * 2.5, 0, 6.3); g.fill(); }
     } else if (kind === 'xps') {
       speckle(g, W, H, R, b, 500, 0.1); g.strokeStyle = 'rgba(160,90,40,.35)'; g.lineWidth = 2; g.strokeRect(1, 1, W - 2, H - 2);
-    } else if (kind.indexOf('sd_') === 0) {   // сайдинг: горизонтальные доски внахлёст, по 200 мм
+    } else if (kind.indexOf('sd_') === 0) {   // сайдинг: доски по 200 мм внахлёст, мягкая тень под нахлёстом
       for (j = 0; j < 2; j++) {
-        var sg = g.createLinearGradient(0, j * 128, 0, j * 128 + 128);
-        sg.addColorStop(0, shade(b, 1.07)); sg.addColorStop(0.82, shade(b, 0.98)); sg.addColorStop(1, shade(b, 0.7));
-        g.fillStyle = sg; g.fillRect(0, j * 128, W, 128); g.fillStyle = shade(b, 0.52); g.fillRect(0, j * 128 + 125, W, 3);
+        y = j * 128;
+        var sg = g.createLinearGradient(0, y, 0, y + 128);
+        sg.addColorStop(0, shade(b, 1.05)); sg.addColorStop(0.55, shade(b, 1.0)); sg.addColorStop(0.9, shade(b, 0.94)); sg.addColorStop(1, shade(b, 0.8));
+        g.fillStyle = sg; g.fillRect(0, y, W, 128);
+        var sh = g.createLinearGradient(0, y + 112, 0, y + 128);
+        sh.addColorStop(0, 'rgba(40,40,40,0)'); sh.addColorStop(1, 'rgba(40,40,40,.22)');
+        g.fillStyle = sh; g.fillRect(0, y + 112, W, 16);
+        g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, y, W, 1.5);
       }
-    } else if (kind.indexOf('pl_') === 0) {   // планкен: узкие доски по 100 мм с зазором и волокном
+      speckle(g, W, H, R, b, 300, 0.06);
+    } else if (kind.indexOf('pl_') === 0) {   // планкен: доски по 100 мм, мягкий зазор, длинное волокно
       for (j = 0; j < 4; j++) {
-        g.fillStyle = shade(b, 0.92 + R() * 0.16); g.fillRect(0, j * 64, W, 62);
-        for (i = 0; i < 14; i++) { g.strokeStyle = shade(b, 0.7 + R() * 0.2); g.globalAlpha = 0.25 + R() * 0.2; g.lineWidth = 1; y = j * 64 + 5 + R() * 52; g.beginPath(); g.moveTo(R() * 60, y); g.lineTo(90 + R() * 166, y + (R() - 0.5) * 2); g.stroke(); }
-        g.globalAlpha = 1; g.fillStyle = shade(b, 0.45); g.fillRect(0, j * 64 + 62, W, 2);
+        y = j * 64;
+        var pb = shade(b, 0.96 + R() * 0.1);
+        g.fillStyle = pb; g.fillRect(0, y, W, 64);
+        for (i = 0; i < 20; i++) {
+          g.strokeStyle = shade(b, 0.78 + R() * 0.2); g.globalAlpha = 0.14 + R() * 0.16; g.lineWidth = 1 + R() * 0.8;
+          var gy = y + 4 + R() * 54, gx = R() * W * 0.5;
+          g.beginPath(); g.moveTo(gx, gy); g.bezierCurveTo(gx + 60, gy + (R() - 0.5) * 3, gx + 130, gy + (R() - 0.5) * 3, gx + 80 + R() * 170, gy + (R() - 0.5) * 2); g.stroke();
+        }
+        g.globalAlpha = 1;
+        g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(0, y + 1, W, 1.5);
+        g.fillStyle = shade(b, 0.6); g.fillRect(0, y + 61, W, 3);
       }
     } else if (kind === 'roof') {   // металлочерепица: ряды ступеней и рёбра волны
       for (j = 0; j < 4; j++) {
@@ -436,17 +456,59 @@
       for (i = 0; i < 4; i++) { g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64, H); g.stroke(); }
     }
   }
+  function rrPath(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r); g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r); g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+  }
+  /** Карта рельефа (светлое выше, тёмное глубже): швы кладки, стыки досок, нахлёст сайдинга. Нет рельефа у вида - false. */
+  function texBump(kind, g, W, H, R) {
+    var i, j, x, y;
+    if (kind === 'brick' || kind.indexOf('fb_') === 0) {
+      g.fillStyle = '#1c1c1c'; g.fillRect(0, 0, W, H);
+      var ch = H / 4, bw = W / 2, gp = Math.max(1.8, H / 80);
+      for (j = 0; j < 4; j++) for (i = -1; i < 3; i++) { x = i * bw + (j % 2) * bw / 2 + gp / 2; y = j * ch + gp / 2; g.fillStyle = 'rgb(' + (205 + Math.round(R() * 40)) + ',' + (205 + Math.round(R() * 40)) + ',' + (205 + Math.round(R() * 40)) + ')'; rrPath(g, x, y, bw - gp, ch - gp, 3); g.fill(); }
+      return true;
+    }
+    if (kind === 'gas' || kind === 'ceram') {
+      g.fillStyle = '#e4e4e4'; g.fillRect(0, 0, W, H);
+      var rows = 2, bwg = kind === 'gas' ? W : W / 2, rh = H / rows;
+      g.strokeStyle = '#4a4a4a'; g.lineWidth = 2.5;
+      for (j = 0; j < rows; j++) { g.beginPath(); g.moveTo(0, j * rh); g.lineTo(W, j * rh); g.stroke(); for (i = 0; i < 3; i++) { x = i * bwg + (j % 2) * bwg / 2; g.beginPath(); g.moveTo(x, j * rh); g.lineTo(x, (j + 1) * rh); g.stroke(); } }
+      return true;
+    }
+    if (kind === 'timber') {
+      for (j = 0; j < 2; j++) { var tg = g.createLinearGradient(0, j * 128, 0, j * 128 + 128); tg.addColorStop(0, '#9a9a9a'); tg.addColorStop(0.5, '#f0f0f0'); tg.addColorStop(1, '#9a9a9a'); g.fillStyle = tg; g.fillRect(0, j * 128, W, 128); g.fillStyle = '#202020'; g.fillRect(0, j * 128 + 124, W, 4); }
+      return true;
+    }
+    if (kind.indexOf('sd_') === 0) {
+      for (j = 0; j < 2; j++) { y = j * 128; var bg = g.createLinearGradient(0, y, 0, y + 128); bg.addColorStop(0, '#e8e8e8'); bg.addColorStop(0.85, '#f4f4f4'); bg.addColorStop(1, '#4a4a4a'); g.fillStyle = bg; g.fillRect(0, y, W, 128); g.fillStyle = '#202020'; g.fillRect(0, y + 124, W, 4); }
+      return true;
+    }
+    if (kind.indexOf('pl_') === 0) {
+      for (j = 0; j < 4; j++) { y = j * 64; g.fillStyle = '#e0e0e0'; g.fillRect(0, y, W, 64); g.fillStyle = '#181818'; g.fillRect(0, y + 61, W, 3); }
+      return true;
+    }
+    if (kind === 'concrete') { g.fillStyle = '#e0e0e0'; g.fillRect(0, 0, W, H); g.strokeStyle = '#303030'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.lineTo(W, 0); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.moveTo(0, 0); g.lineTo(0, H); g.stroke(); return true; }
+    return false;
+  }
   /** Материал вида kind (плитка размером TEX[kind].tw x th). Нет холста - обычный цвет. */
   function texMat(T, mats, kind) {
     var key = 'tm_' + kind;
     if (mats[key]) return mats[key];
     var d = TEX[kind], m;
     try {
-      var cv = document.createElement('canvas'); cv.width = d.w; cv.height = d.h;
-      texDraw(kind, cv.getContext('2d'), d.w, d.h, rnd(kind.length * 7919 + d.w));
+      var cv = document.createElement('canvas'), q2 = 2; cv.width = d.w * q2; cv.height = d.h * q2;   // двойное разрешение: рисунок остаётся чётким вблизи
+      var cg = cv.getContext('2d'); cg.scale(q2, q2);
+      texDraw(kind, cg, d.w, d.h, rnd(kind.length * 7919 + d.w));
       var tx = new T.CanvasTexture(cv);
-      tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 4;
-      m = new T.MeshStandardMaterial({ map: tx, roughness: 0.95, side: T.DoubleSide });
+      tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 8;
+      m = new T.MeshStandardMaterial({ map: tx, roughness: kind.indexOf('sd_') === 0 ? 0.55 : kind.indexOf('pl_') === 0 ? 0.8 : 0.93, side: T.DoubleSide });
+      var bc = document.createElement('canvas'); bc.width = cv.width; bc.height = cv.height;
+      var bg2 = bc.getContext('2d'); bg2.scale(q2, q2);
+      if (texBump(kind, bg2, d.w, d.h, rnd(kind.length * 4241 + d.h))) {
+        var bt = new T.CanvasTexture(bc); bt.wrapS = bt.wrapT = T.RepeatWrapping; bt.anisotropy = 8;
+        m.bumpMap = bt; m.bumpScale = 1.6;
+      }
     } catch (e) { m = new T.MeshStandardMaterial({ color: d.base, roughness: 0.95, side: T.DoubleSide }); }
     mats[key] = m; return m;
   }
