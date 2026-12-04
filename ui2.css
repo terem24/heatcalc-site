@@ -139,7 +139,7 @@ body.dark-mode #ui2, body.dark-mode .ui2-pill {
   #ui2 .u-close { height: 32px; padding: 0 12px; font-size: 13px; }
   #ui2 .u-rw { font-size: 16px; padding: 10px 16px; flex-wrap: wrap; row-gap: 8px; }
   #ui2 .u-val { max-width: 100%; }
-  #ui2 .u-note { display: none; }
+  #ui2 .u-note { font-size: 12px; }
   #ui2 .u-seg button { padding: 0 11px; }
   #ui2 .u-text { width: 170px; }
   #ui2 .u-sec .u-rw { flex-wrap: nowrap; }
@@ -150,3 +150,10 @@ body.dark-mode #ui2, body.dark-mode .ui2-pill {
   #ui2 .u-capsule .u-btn2 { display: none; }
   #ui2 .u-hide-m { display: none; }
 }
+
+/* Пока открыт новый вид, плавающие кнопки старого сайта (стрелки прокрутки, ИИ-заполнение, обратная связь) не нужны */
+html.ui2-open .to-top-btn, html.ui2-open .ai-parse-fab, html.ui2-open .desktop-feedback-btn, html.ui2-open .ui2-pill { display: none !important; }
+#ui2 .u-theme { width: 34px; height: 34px; border-radius: 17px; background: var(--u-fill); display: inline-flex; align-items: center; justify-content: center; margin-left: auto; }
+#ui2 .u-theme + .u-close { margin-left: 8px; }
+#ui2 button.u-note { white-space: nowrap; cursor: pointer; background: none; border: 0; padding: 0; font: inherit; color: var(--u-warn); text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 900px) { #ui2 .u-theme { width: 32px; height: 32px; } }
