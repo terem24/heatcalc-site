@@ -1229,7 +1229,9 @@
     });
   }
   var STYLES = [['scheme', 'Схема'], ['real', 'Реалистично'], ['3d', '3D']];
-  function proOf(app) { return !!(app.wmPreviewOn() || (app.isPro && app.isPro())); }
+  // «Реалистично» и «3D»: тариф «Профи» и, с 29.11.2026, все, кто вошёл и привязан к дистрибьютору (любому). Ключ расшифровки моделей
+  // отдаёт функция базы model_key, её условие расширено той же привязкой (supabase/migrations/20261129_model_key_distributor.sql)
+  function proOf(app) { return !!(app.wmPreviewOn() || (app.wmSchemesOn && app.wmSchemesOn()) || (app.isPro && app.isPro())); }
   function styleOf(app) {
     if (!proOf(app)) return 'scheme';
     var v = app.state.roomViewStyle;
