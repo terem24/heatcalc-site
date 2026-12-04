@@ -280,6 +280,7 @@
 
   function teardown() {
     pieOvr = undefined; glzOvr = undefined;
+    if (S && S.asm) { cancelAnimationFrame(S.asm.raf); S.asm = null; }
     if (!S) return;
     cancelAnimationFrame(S.raf);
     if (S.ro) S.ro.disconnect();
@@ -1356,6 +1357,62 @@
     (S.caps || []).forEach(function (c) { c.visible = cut && v > c.userData.ya + 0.001 && v < c.userData.yb - 0.001; if (c.visible) c.position.y = v - 0.002; });
   }
 
+  // ── ролик «Сборка дома»: стены растут вверх (на срезе видны слои), затем фасад, крыша и обстановка ──
+  function asmEase(t) { t = Math.max(0, Math.min(1, t)); return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+  function asmLayers() {   // слои и этажи - как отмечено в панели
+    if (!panel || !S) return;
+    [].forEach.call(panel.querySelectorAll('input[data-l]'), function (t) { (S.lg[t.getAttribute('data-l')] || []).forEach(function (g) { g.visible = t.checked; }); });
+  }
+  function asmBtn() {
+    var b = panel && panel.querySelector('[data-asm]');
+    if (b) b.textContent = S && S.asm ? '\u25a0 Остановить сборку' : '\u25b6 Сборка дома';
+  }
+  function asmStop() {
+    var A = S && S.asm;
+    if (!A) return;
+    cancelAnimationFrame(A.raf); S.asm = null;
+    (S.lg.roof || []).forEach(function (g) { g.position.y = 0; });
+    if ((A.facade || '') !== (facId || '')) { facId = A.facade || ''; S.rebuildWalls(houseLayers()); }
+    asmLayers();
+    setCut(A.cut);
+    var rg = document.getElementById('p3d_cut'); if (rg) rg.value = A.cut;
+    var cb = document.getElementById('p3d_cutbtn'); if (cb) cb.classList.toggle('on', A.cut < S.totalH + 0.4);
+    if (A.eng) engToggle(true);
+    asmBtn();
+  }
+  function asmStart() {
+    if (!S || S.asm) return;
+    var A = S.asm = { t0: performance.now(), cut: S.cutV != null ? S.cutV : S.totalH + 0.5, eng: !!S.eng, facade: facNow() || '', phase: 0, raf: 0, t1: 0, t2: 0 };
+    if (A.eng) engToggle(false);
+    if (A.facade) { facId = ''; S.rebuildWalls(houseLayers()); }   // фасад появится позже
+    Object.keys(S.lg).forEach(function (n) { if (n !== 'walls' && n !== 'floor') (S.lg[n] || []).forEach(function (g) { g.visible = false; }); });
+    setCut(0.05);
+    asmBtn();
+    var RISE = 4500;
+    (function step(now) {
+      var B = S && S.asm;
+      if (!B) return;
+      var t = now - B.t0, H = S.totalH;
+      if (t < RISE) setCut(0.05 + asmEase(t / RISE) * (H + 0.2));
+      else {
+        if (B.phase < 1) {
+          B.phase = 1; setCut(H + 0.5);
+          if (B.facade) { facId = B.facade; S.rebuildWalls(houseLayers()); }
+          B.t1 = now + (B.facade ? 1000 : 0);
+          var rc = panel && panel.querySelector('input[data-l="roof"]'); if (rc && rc.checked) (S.lg.roof || []).forEach(function (g) { g.visible = true; g.position.y = 4; });
+        }
+        var tr = now - B.t1;
+        if (tr > 0) {
+          var k = 1 - Math.pow(1 - Math.min(1, tr / 1400), 3);
+          (S.lg.roof || []).forEach(function (g) { g.position.y = (1 - k) * 4; });
+          if (tr >= 1400 && B.phase < 2) { B.phase = 2; B.t2 = now; asmLayers(); }
+          if (B.phase === 2 && now - B.t2 > 1600) { asmStop(); return; }
+        }
+      }
+      B.raf = requestAnimationFrame(step);
+    })(performance.now());
+  }
+
   // ── панель «Материалы стен»: примерка слоёв стены, влияние на теплопотери, передача в расчёт ──
   function wallsOpen() {
     if (!S.pie) { var sp = savedPie(); S.pie = sp ? sp.map(function (l) { return { id: l.id, thick: l.thick }; }) : []; S.pieSel = -1; S.pieMsg = ''; }
@@ -1503,6 +1560,7 @@
     panel = document.createElement('div'); panel.className = 'p3d-panel';
     var h = '<div class="p3d-segrow"><button type="button" data-v="iso" class="on">Изометрия</button><button type="button" data-v="top">Сверху</button><button type="button" data-v="cut" id="p3d_cutbtn">Разрез</button><button type="button" data-v="eng" id="p3d_engbtn" title="Стены, окна, двери, пол и мебель становятся прозрачными: видна только инженерка, её можно крутить">Инженерка</button></div>' +
       '<div class="p3d-kp"><button type="button" class="kpadd" data-kp="add" title="Снимок текущего ракурса попадёт в коммерческое предложение, в раздел «Ваш дом». Можно до трёх видов">В КП: добавить этот вид</button><div class="p3d-kpl"></div><div class="kpn"></div></div>' +
+      '<button type="button" data-asm="1" class="p3d-link" title="Короткий ролик: стены растут вверх, затем фасад, крыша и обстановка">\u25b6 Сборка дома</button>' +
       '<button type="button" data-more="1" class="p3d-link">Слои и срез ▸</button><div class="p3d-more" style="display:none;flex-direction:column;gap:7px">' +
       '<label title="Срез по высоте: убирает всё выше выбранной отметки">Срез <input type="range" id="p3d_cut" min="0.3" max="' + (S.totalH + 0.5).toFixed(2) + '" step="0.1" value="' + (S.totalH + 0.5).toFixed(2) + '"></label>';
     h += '<div style="margin-top:4px;font-weight:700;font-size:11px;letter-spacing:.06em;opacity:.7">ЭТАЖИ</div>';
@@ -1524,6 +1582,7 @@
         if (po) wallsOpen();
         return;
       }
+      if (b.hasAttribute('data-asm')) { if (S) { if (S.asm) asmStop(); else asmStart(); } return; }
       if (b.hasAttribute('data-pw') || b.hasAttribute('data-pwadd') || b.hasAttribute('data-pwdel') || b.hasAttribute('data-pwapply') || b.hasAttribute('data-pwreset') || b.hasAttribute('data-fc') || b.hasAttribute('data-gz') || b.hasAttribute('data-gzapply') || b.hasAttribute('data-gzreset')) { wallsClick(b); return; }
       if (b.getAttribute('data-kp') === 'add') { kpAdd(); return; }
       if (b.getAttribute('data-more')) {
