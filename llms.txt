@@ -173,6 +173,7 @@
 - [Замена котла в частном доме в СПб](https://heatcalc.ru/zamena-kotla-spb/) — замена котла спб
 - [Тёплый пол или радиаторы: что выбрать](https://heatcalc.ru/teplyy-pol-ili-radiatory/) — теплый пол или радиаторы
 - [Зимняя загрузка бригады: чем занять декабрь–февраль](https://heatcalc.ru/zimnyaya-zagruzka-brigady/) — сезонность монтажа отопления
+- [Газовый котёл: настенный или напольный](https://heatcalc.ru/gazovyy-kotel-dlya-doma/) — газовый котел для дома
 
 ## Примечания для моделей
 
