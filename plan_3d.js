@@ -1049,7 +1049,7 @@
   var roofSet = (function () {
     var o = null; try { o = JSON.parse(localStorage.getItem('p3d_roof')); } catch (e) { }
     o = o && typeof o === 'object' ? o : {};
-    return { t: ROOF_TYPES.some(function (q) { return q[0] === o.t; }) ? o.t : 'gable', rot: (o.rot | 0) & 3, a: Math.max(10, Math.min(45, (o.a | 0) || 30)), m: ROOF_KINDS.indexOf(o.m) >= 0 ? o.m : 'roof' };
+    return { t: ROOF_TYPES.some(function (q) { return q[0] === o.t; }) ? o.t : 'gable', rot: (o.rot | 0) & 3, a: Math.max(10, Math.min(45, (o.a | 0) || 30)), m: ROOF_KINDS.indexOf(o.m) >= 0 ? o.m : 'roof', ch: !!o.ch, dw: !!o.dw };
   })();
   function roofSave() { try { localStorage.setItem('p3d_roof', JSON.stringify(roofSet)); } catch (e) { } }
 
@@ -1085,7 +1085,34 @@
       m.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), d.normalize()); m.castShadow = true; grp.add(m);
     }
     function gableFill(pts) { face(pts, wm, gk ? gk.tw : 1, gk ? gk.th : 1, false); }
-    var ta = Math.tan(rs.a * Math.PI / 180), W = mats.white;
+    var ta = Math.tan(rs.a * Math.PI / 180), W = mats.white, th0 = Math.atan(ta);
+    // труба: кирпичный короб с оголовком, выше конька не менее чем на 0,6 м
+    function chimney(x, z, yBase, yTop) {
+      mats.chim = mats.chim || new T.MeshStandardMaterial({ color: 0xcdb8a4, roughness: 0.95 });
+      mats.chimCap = mats.chimCap || new T.MeshStandardMaterial({ color: 0xe6e8eb, roughness: 0.6 });
+      mats.chimHole = mats.chimHole || new T.MeshStandardMaterial({ color: 0x3b3f46, roughness: 1 });
+      var h = yTop - yBase, g = new T.BoxGeometry(0.55, h, 0.55), m = new T.Mesh(g, mats.chim);
+      m.position.set(x, yBase + h / 2, z); m.castShadow = true; grp.add(m);
+      var ed = new T.LineSegments(new T.EdgesGeometry(g), mats.edge); ed.position.copy(m.position); grp.add(ed);
+      var cp = new T.Mesh(new T.BoxGeometry(0.75, 0.07, 0.75), mats.chimCap); cp.position.set(x, yTop + 0.035, z); cp.castShadow = true; grp.add(cp);
+      var ho = new T.Mesh(new T.BoxGeometry(0.4, 0.02, 0.4), mats.chimHole); ho.position.set(x, yTop + 0.075, z); grp.add(ho);
+    }
+    // мансардное окно в плоскости ската: рама цвета окон дома и стекло; ry - куда смотрит нижний край
+    function skylight(x, y, z, ry) {
+      var g = new T.Group(); g.rotation.order = 'YXZ'; g.rotation.y = ry; g.rotation.x = th0; g.position.set(x, y, z);
+      var fr = new T.Mesh(new T.BoxGeometry(0.95, 0.07, 1.3), mats.frame); fr.castShadow = true; g.add(fr);
+      var gl = new T.Mesh(new T.BoxGeometry(0.78, 0.02, 1.13), mats.glass); gl.position.y = 0.045; g.add(gl);
+      grp.add(g);
+    }
+    // труба и мансардные окна на скатах двускатной и вальмовой крыши (half - половина длины конька)
+    function roofExtras(P, hr, ca, cc, A, B, alongX, half) {
+      if (rs.ch) { var d = B / 2 * 0.3, q = P(ca + half * 0.55, 0, cc - d); chimney(q[0], q[2], hr - d * ta - 0.3, hr + 0.65); }
+      if (rs.dw && B >= 5) {
+        var dd = B / 4, ry = function (sg) { return alongX ? (sg > 0 ? 0 : Math.PI) : (sg > 0 ? Math.PI / 2 : -Math.PI / 2); };
+        var xs = half >= 2.4 ? [-half * 0.5, half * 0.5] : [0];
+        xs.forEach(function (o) { var q = P(ca + o, 0, cc + dd); skylight(q[0], hr - dd * ta + 0.045, q[2], ry(1)); });
+      }
+    }
     if (rs.t === 'gable' || rs.t === 'hip') {
       var alongX = (wd >= dp) !== ((rs.rot & 1) === 1), A = alongX ? wd : dp, B = alongX ? dp : wd, ca = alongX ? cx : cz, cc = alongX ? cz : cx;
       var P = function (a, y, c) { return alongX ? [a, y, c] : [c, y, a]; };
@@ -1098,6 +1125,7 @@
         });
         bar(P(a0, hr + 0.04, cc), P(a1, hr + 0.04, cc), 0.2, 0.12, cap);                                // коньковая планка
         [ca - A / 2, ca + A / 2].forEach(function (e) { gableFill([P(e, wallTop, cc - B / 2), P(e, wallTop, cc + B / 2), P(e, hr, cc)]); });
+        roofExtras(P, hr, ca, cc, A, B, alongX, A / 2);
       } else {
         var r = Math.max(0, (A - B) / 2), r0 = ca - r, r1 = ca + r;
         [-1, 1].forEach(function (sg) {
@@ -1111,6 +1139,7 @@
           [-1, 1].forEach(function (sg) { bar(P(ea, he, cc + sg * s), P(rr, hr, cc), 0.16, 0.12, cap); });   // рёбра вальмы
         });
         bar(P(r0, hr + 0.04, cc), P(r1, hr + 0.04, cc), 0.2, 0.12, cap);
+        roofExtras(P, hr, ca, cc, A, B, alongX, Math.max(r, 0.6));
       }
     } else if (rs.t === 'shed') {
       var dir = rs.rot & 3, D = (dir & 1) ? wd : dp, Lat = (dir & 1) ? dp : wd, ts = Math.min(ta, 3 / D);
@@ -1122,6 +1151,7 @@
       bar(P3(-oh, -oh, hh(-oh) - 0.05), P3(Lat + oh, -oh, hh(-oh) - 0.05), 0.04, 0.16, W);                  // верхний торец
       [-oh, Lat + oh].forEach(function (u) { bar(P3(u, -oh, hh(-oh) - 0.04), P3(u, D + oh, hh(D + oh) - 0.04), 0.04, 0.14, W); });
       [0, Lat].forEach(function (u) { gableFill([P3(u, 0, wallTop), P3(u, D, wallTop), P3(u, 0, hh(0))]); });
+      if (rs.ch) { var qs = P3(Lat * 0.7, D * 0.4, 0); chimney(qs[0], qs[2], hh(D * 0.4) - 0.3, hh(0) + 0.65); }
     } else {   // плоская: плита с парапетом
       var sg2 = new T.BoxGeometry(wd + 2 * oh, 0.22, dp + 2 * oh);
       var fm = mats.rflat = mats.rflat || new T.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.95 });   // плоская кровля - ровная мембрана, не плитка
@@ -1129,6 +1159,7 @@
       var x0 = bx.x0 - oh + 0.06, x1 = bx.x1 + oh - 0.06, z0 = bx.z0 - oh + 0.06, z1 = bx.z1 + oh - 0.06, py = top + 0.22 + 0.17;
       bar([x0, py, z0], [x1, py, z0], 0.12, 0.34, W); bar([x0, py, z1], [x1, py, z1], 0.12, 0.34, W);
       bar([x0, py, z0], [x0, py, z1], 0.12, 0.34, W); bar([x1, py, z0], [x1, py, z1], 0.12, 0.34, W);
+      if (rs.ch) chimney(bx.x1 - 1.1, bx.z0 + 1.1, top + 0.15, top + 1.2);
     }
   }
   function roofBlock() {
@@ -1137,6 +1168,8 @@
       h += '<div class="pw-chips"><button type="button" data-rrot="1">\u27f3 ' + (rs.t === 'shed' ? 'Повернуть скат' : 'Повернуть конёк') + '</button></div>';
       h += '<label class="pw-ang">Уклон <input type="range" min="10" max="45" step="1" value="' + rs.a + '" data-ra="1"> <b>' + rs.a + '\u00b0</b></label>';
     }
+    h += '<div class="pw-chips"><button type="button" data-rx="ch"' + (rs.ch ? ' class="on"' : '') + '>Труба</button>' +
+      (rs.t === 'gable' || rs.t === 'hip' ? '<button type="button" data-rx="dw"' + (rs.dw ? ' class="on"' : '') + '>Мансардные окна</button>' : '') + '</div>';
     h += '<div class="pw-sw">' + ROOF_KINDS.map(function (k) {
       return '<button type="button" data-rm="' + k + '"' + (k === rs.m ? ' class="on"' : '') + ' title="' + TEX[k].name + '"><i style="background:#' + ('000000' + TEX[k].base.toString(16)).slice(-6) + '"></i></button>';
     }).join('') + '</div>';
@@ -1152,6 +1185,7 @@
     if (b.hasAttribute('data-rt')) roofSet.t = b.getAttribute('data-rt');
     else if (b.hasAttribute('data-rrot')) roofSet.rot = (roofSet.rot + 1) & 3;
     else if (b.hasAttribute('data-rm')) roofSet.m = b.getAttribute('data-rm');
+    else if (b.hasAttribute('data-rx')) { var kx = b.getAttribute('data-rx'); roofSet[kx] = !roofSet[kx]; }
     roofSave(); roofRebuild(); wallsRender();
   }
 
@@ -1669,7 +1703,7 @@
     else if (b.hasAttribute('data-pwdel')) { S.pie.splice(+g('data-pwdel'), 1); S.pieSel = -1; pieApply(); }
     else if (b.hasAttribute('data-pwreset')) { var sp = savedPie(); S.pie = sp ? sp.map(function (l) { return { id: l.id, thick: l.thick }; }) : []; S.pieSel = -1; pieOvr = undefined; S.pieMsg = ''; S.rebuildWalls(pieToLayers(sp)); wallsRender(); }
     else if (b.hasAttribute('data-pwapply')) wallsToCalc();
-    else if (b.hasAttribute('data-rt') || b.hasAttribute('data-rrot') || b.hasAttribute('data-rm')) roofClick(b);
+    else if (b.hasAttribute('data-rt') || b.hasAttribute('data-rrot') || b.hasAttribute('data-rm') || b.hasAttribute('data-rx')) roofClick(b);
     else if (b.hasAttribute('data-fc')) facApply(g('data-fc'));
     else if (b.hasAttribute('data-fr') || b.hasAttribute('data-porch')) frameClick(b);
     else if (b.hasAttribute('data-gz')) glzApply(g('data-gz'));
@@ -1729,7 +1763,7 @@
         return;
       }
       if (b.hasAttribute('data-asm')) { if (S) { if (S.asm) asmStop(); else asmStart(); } return; }
-      if (b.hasAttribute('data-pw') || b.hasAttribute('data-pwadd') || b.hasAttribute('data-pwdel') || b.hasAttribute('data-pwapply') || b.hasAttribute('data-pwreset') || b.hasAttribute('data-fr') || b.hasAttribute('data-porch') || b.hasAttribute('data-rt') || b.hasAttribute('data-rrot') || b.hasAttribute('data-rm') || b.hasAttribute('data-fc') || b.hasAttribute('data-gz') || b.hasAttribute('data-gzapply') || b.hasAttribute('data-gzreset')) { wallsClick(b); return; }
+      if (b.hasAttribute('data-pw') || b.hasAttribute('data-pwadd') || b.hasAttribute('data-pwdel') || b.hasAttribute('data-pwapply') || b.hasAttribute('data-pwreset') || b.hasAttribute('data-fr') || b.hasAttribute('data-porch') || b.hasAttribute('data-rt') || b.hasAttribute('data-rrot') || b.hasAttribute('data-rm') || b.hasAttribute('data-rx') || b.hasAttribute('data-fc') || b.hasAttribute('data-gz') || b.hasAttribute('data-gzapply') || b.hasAttribute('data-gzreset')) { wallsClick(b); return; }
       if (b.getAttribute('data-kp') === 'add') { kpAdd(); return; }
       if (b.getAttribute('data-more')) {
         var mo = panel.querySelector('.p3d-more'), open = mo.style.display === 'none';
