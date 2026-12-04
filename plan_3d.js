@@ -562,6 +562,11 @@
     if (!st) { try { st = JSON.parse(localStorage.getItem('stout_save')); } catch (e) { st = null; } }
     return st && st.glazingEnabled && st.glazingMatId ? glzSpec(st.glazingMatId)[0] : null;
   }
+  // Рама окон и дверей, крыльцо с козырьком у входной двери; выбор помнится в браузере
+  var FRAMES = [['white', 'Белая', 0xffffff], ['grey', 'Графит', 0x4b535c], ['brown', 'Коричневая', 0x6a4a36], ['wood', 'Дерево', 0xb98a5a]];
+  var frameId = (function () { try { var v = localStorage.getItem('p3d_frame'); return FRAMES.some(function (q) { return q[0] === v; }) ? v : 'white'; } catch (e) { return 'white'; } })();
+  var porchOn = (function () { try { return localStorage.getItem('p3d_porch') !== '0'; } catch (e) { return true; } })();
+  function frameHex() { for (var i = 0; i < FRAMES.length; i++) if (FRAMES[i][0] === frameId) return FRAMES[i][2]; return 0xffffff; }
   function glzNow() { return glzOvr !== undefined ? glzOvr : (savedGlz() || GLZ_DEF); }
   var pieOvr;   // слои, которые монтажник примеряет в панели 3D (до передачи в расчёт); undefined - брать из калькулятора
   function hostApp() { try { return (G.radHostApp && G.radHostApp()) || null; } catch (e) { return null; } }
@@ -934,6 +939,22 @@
     grp.add(g);
   }
 
+  /** Крыльцо у наружной входной двери: площадка, ступень и козырёк на двух стойках. outer - расстояние от оси стены до её наружной грани. */
+  function porchOf(T, grp, mats, w, ux, uy, rotY, sgn, outer, mid, y0, dw, top) {
+    var odx = -uy * sgn, odz = ux * sgn, cxp = w.a[0] + ux * mid, czp = w.a[1] + uy * mid;
+    mats.porch = mats.porch || new T.MeshStandardMaterial({ color: 0xcdd2d8, roughness: 0.95 });
+    function blk(wid, hgt, dep, lat, dist, yc, mat) {
+      var g = new T.BoxGeometry(wid, hgt, dep), m = new T.Mesh(g, mat);
+      m.position.set(cxp + ux * lat + odx * dist, y0 + yc, czp + uy * lat + odz * dist); m.rotation.y = rotY; m.castShadow = true; grp.add(m);
+      var ed = new T.LineSegments(new T.EdgesGeometry(g), mats.edge); ed.position.copy(m.position); ed.rotation.copy(m.rotation); grp.add(ed);
+    }
+    blk(dw + 0.7, 0.16, 1.1, 0, outer + 0.55, 0.08, mats.porch);                    // площадка
+    blk(dw + 1.1, 0.08, 0.38, 0, outer + 1.1 + 0.19, 0.04, mats.porch);             // ступень
+    var cy = top + 0.32, cw = dw + 0.8;
+    blk(cw, 0.08, 1.3, 0, outer + 0.65, cy, mats.white);                             // козырёк
+    [-1, 1].forEach(function (sg) { blk(0.08, cy - 0.16 - 0.04, 0.08, sg * (cw / 2 - 0.08), outer + 1.2, 0.16 + (cy - 0.2) / 2, mats.white); });   // стойки
+  }
+
   /** Стена по кускам: между проёмами - на всю высоту, под окном и над проёмом - ниже и выше него. */
   function wallBoxes(T, grp, w, H, y0, mats, wx) {
     var dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1], L = Math.hypot(dx, dy);
@@ -946,6 +967,8 @@
     var sgn = 1;
     if (wx && wx.cen) sgn = ((w.a[0] + w.b[0]) / 2 - wx.cen[0]) * (-uy) + ((w.a[1] + w.b[1]) / 2 - wx.cen[1]) * ux >= 0 ? 1 : -1;
     var lo = -w.ea + (multi && w.ea ? 0.002 : 0), hi = L + w.eb - (multi && w.eb ? 0.002 : 0);
+    var outerD = -w.t / 2; stack.forEach(function (q) { outerD += q.t; });
+    mats.frame.color.setHex(frameHex()); mats.door.color.setHex(frameId === 'white' ? 0xe9dcc8 : frameHex());
     function piece(s0, s1, ya, yb) {
       if (s1 - s0 < 0.005 || yb - ya < 0.005) return;
       var mid = (s0 + s1) / 2, acc = -w.t / 2;
@@ -1003,6 +1026,7 @@
         leaf.position.set(w.a[0] + ux * (s0 + s1) / 2, y0 + top / 2 - 0.02, w.a[1] + uy * (s0 + s1) / 2);
         leaf.rotation.y = rotY; leaf.castShadow = true; grp.add(leaf);
         frameOf(T, grp, mats, w, ux, uy, rotY, (s0 + s1) / 2, y0, s1 - s0, 0, top, 0.04, mats.frame, true);
+        if (o.k === 'door' && w.k !== 'int' && porchOn && y0 < 0.1 && wx && wx.cen) porchOf(T, grp, mats, w, ux, uy, rotY, sgn, outerD, (s0 + s1) / 2, y0, s1 - s0, top);
         if (o.k === 'gate') {   // секционные ворота: горизонтальные швы между панелями, без ручки
           var np = Math.max(3, Math.round(top / 0.5)), gi;
           for (gi = 1; gi < np; gi++) {
@@ -1570,6 +1594,7 @@
     h += facBlock();
     h += roofBlock();
     h += glzBlock();
+    h += frameBlock();
     el.innerHTML = h;
   }
   /** Блок «Фасад»: отделка наружных стен на модели. Только вид: на теплопотери и смету не влияет. */
@@ -1605,6 +1630,19 @@
     if (S.glzMsg) h += '<div class="pw-msg">' + S.glzMsg + '</div>';
     return h;
   }
+  /** Блок «Рама и вход»: цвет рамы окон и дверей, крыльцо с козырьком у входной двери. Только вид. */
+  function frameBlock() {
+    var h = '<div class="pw-sub">Рама и вход</div><div class="pw-sw">' + FRAMES.map(function (q) {
+      return '<button type="button" data-fr="' + q[0] + '"' + (q[0] === frameId ? ' class="on"' : '') + ' title="' + q[1] + '"><i style="background:#' + ('000000' + q[2].toString(16)).slice(-6) + '"></i></button>';
+    }).join('') + '</div>';
+    h += '<div class="pw-chips"><button type="button" data-porch="1"' + (porchOn ? ' class="on"' : '') + ' title="Площадка, ступень и козырёк у наружной входной двери первого этажа">Крыльцо и козырёк</button></div>';
+    return h;
+  }
+  function frameClick(b) {
+    if (b.hasAttribute('data-fr')) { frameId = b.getAttribute('data-fr'); try { localStorage.setItem('p3d_frame', frameId); } catch (e) { } }
+    else { porchOn = !porchOn; try { localStorage.setItem('p3d_porch', porchOn ? '1' : '0'); } catch (e) { } }
+    S.rebuildWalls(houseLayers()); wallsRender();
+  }
   function glzApply(id) { glzOvr = id; S.glzMsg = ''; S.rebuildWalls(houseLayers()); wallsRender(); }
   function glzToCalc() {
     var h = hostApp();
@@ -1633,6 +1671,7 @@
     else if (b.hasAttribute('data-pwapply')) wallsToCalc();
     else if (b.hasAttribute('data-rt') || b.hasAttribute('data-rrot') || b.hasAttribute('data-rm')) roofClick(b);
     else if (b.hasAttribute('data-fc')) facApply(g('data-fc'));
+    else if (b.hasAttribute('data-fr') || b.hasAttribute('data-porch')) frameClick(b);
     else if (b.hasAttribute('data-gz')) glzApply(g('data-gz'));
     else if (b.hasAttribute('data-gzreset')) { glzOvr = undefined; S.glzMsg = ''; S.rebuildWalls(houseLayers()); wallsRender(); }
     else if (b.hasAttribute('data-gzapply')) glzToCalc();
@@ -1690,7 +1729,7 @@
         return;
       }
       if (b.hasAttribute('data-asm')) { if (S) { if (S.asm) asmStop(); else asmStart(); } return; }
-      if (b.hasAttribute('data-pw') || b.hasAttribute('data-pwadd') || b.hasAttribute('data-pwdel') || b.hasAttribute('data-pwapply') || b.hasAttribute('data-pwreset') || b.hasAttribute('data-rt') || b.hasAttribute('data-rrot') || b.hasAttribute('data-rm') || b.hasAttribute('data-fc') || b.hasAttribute('data-gz') || b.hasAttribute('data-gzapply') || b.hasAttribute('data-gzreset')) { wallsClick(b); return; }
+      if (b.hasAttribute('data-pw') || b.hasAttribute('data-pwadd') || b.hasAttribute('data-pwdel') || b.hasAttribute('data-pwapply') || b.hasAttribute('data-pwreset') || b.hasAttribute('data-fr') || b.hasAttribute('data-porch') || b.hasAttribute('data-rt') || b.hasAttribute('data-rrot') || b.hasAttribute('data-rm') || b.hasAttribute('data-fc') || b.hasAttribute('data-gz') || b.hasAttribute('data-gzapply') || b.hasAttribute('data-gzreset')) { wallsClick(b); return; }
       if (b.getAttribute('data-kp') === 'add') { kpAdd(); return; }
       if (b.getAttribute('data-more')) {
         var mo = panel.querySelector('.p3d-more'), open = mo.style.display === 'none';
