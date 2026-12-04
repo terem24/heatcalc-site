@@ -697,9 +697,9 @@
    "freq": 15229,
    "audience": "owner",
    "data_block": "подбор из каталога",
-   "status": "queued",
+   "status": "published",
    "date": "2026-12-03",
-   "published_at": null,
+   "published_at": "2026-12-04",
    "words": 732
   },
   {
