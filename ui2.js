@@ -22,6 +22,8 @@
     up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
     back: '<path d="M15 6l-6 6 6 6"/>',
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
     tool: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17v3h3l5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>'
   };
   function ico(name, cls, style) {
@@ -145,6 +147,7 @@
       root.setAttribute('aria-label', 'Новый дизайн');
       document.body.appendChild(root);
       document.documentElement.style.overflow = 'hidden';
+      document.documentElement.classList.add('ui2-open');
       this.step = 1;
       this.render();
     },
@@ -153,16 +156,39 @@
       if (!keep) {
         try { app.state = JSON.parse(this.snap); } catch (e) { }
       }
+      // Тема, выбранная здесь, остаётся и в обычном виде
+      if (this._theme) { try { app.state.themeMode = this._theme; app.applyTheme(); } catch (e) { } }
       app.saveState = this.saveOrig;
       this.open = false;
       var root = document.getElementById('ui2'); if (root) root.remove();
       document.documentElement.style.overflow = '';
+      document.documentElement.classList.remove('ui2-open');
       try { app.render(); } catch (e) { console.warn('[новый дизайн] render', e); }
-      if (keep) { try { app.saveState(); } catch (e) { } }
+      if (keep || this._theme) { try { app.saveState(); } catch (e) { } }
+      this._theme = null;
     },
     keepInCalc: async function () {
       var ok = await this.app.confirm('Открыть этот расчёт в обычном калькуляторе? Текущая смета будет заменена.');
       if (ok) this.close(true);
+    },
+
+    // Обычный вид: если расчёт уже есть, предлагаем взять его параметры с собой
+    toNormal: async function () {
+      if (this.step < 2 || !this.p || !this.result || this.result.error) { this.close(false); return; }
+      var ans = await this.app.confirmChoice('Дом ' + this.p.area + ' м²: параметры и смета. Текущая смета в калькуляторе будет заменена.',
+        'Перенести этот расчёт в обычный вид?', 'Перенести расчёт', 'Нет, вернуть как было');
+      if (ans === true) this.close(true);
+      else if (ans === false) this.close(false);
+    },
+    // Светлая / тёмная: тот же themeMode, что в кабинете; в снимок кладём тоже, чтобы пересчёт не откатил
+    toggleTheme: function () {
+      var app = this.app, mode = document.body.classList.contains('dark-mode') ? 'light' : 'dark';
+      this._theme = mode;
+      try {
+        var sn = JSON.parse(this.snap); sn.themeMode = mode; this.snap = JSON.stringify(sn);
+        app.state.themeMode = mode; app.applyTheme();
+      } catch (e) { document.body.classList.toggle('dark-mode', mode === 'dark'); }
+      this.render();
     },
 
     go: function (n) { this.step = n; this.render(); var r = document.getElementById('ui2'); if (r) r.scrollTop = 0; },
@@ -175,7 +201,8 @@
         prog += '</div>';
       }
       return '<header class="u-head"><a class="u-logo d" onclick="UI2.go(1)">HeatCalc</a><span class="u-test">тест</span>' + prog +
-        '<button type="button" class="u-close" onclick="UI2.close(false)">Обычный вид</button></header>';
+        '<button type="button" class="u-theme" aria-label="Светлая или тёмная тема" onclick="UI2.toggleTheme()">' + ico(document.body.classList.contains('dark-mode') ? 'sun' : 'moon', '', 'width:18px;height:18px') + '</button>' +
+        '<button type="button" class="u-close" onclick="UI2.toNormal()">Обычный вид</button></header>';
     },
     render: function () {
       var root = document.getElementById('ui2'); if (!root) return;
@@ -245,8 +272,9 @@
     viewParams: function () {
       var p = this.p, s = p.src || {};
       var ai = function (k) { return s[k] ? ico('spark', 'u-ai') : ''; };
-      var warn = function (k) { return s[k] ? '' : ' warn'; };
-      var note = function (k) { return s[k] ? '' : '<span class="u-note">не указано, взял по умолчанию</span>'; };
+      var ok = p.ok || {};
+      var warn = function (k) { return s[k] || ok[k] ? '' : ' warn'; };
+      var note = function (k) { return s[k] || ok[k] ? '' : '<button type="button" class="u-note" onclick="UI2.accept(\'' + k + '\')">по умолчанию · верно</button>'; };
       var seg = function (field, opts) {
         return '<div class="u-seg">' + opts.map(function (o) {
           return '<button type="button" class="' + (String(p[field]) === String(o[0]) ? 'on' : '') + '" onclick="UI2.set(\'' + field + '\',' + JSON.stringify(o[0]).replace(/"/g, '&quot;') + ')">' + o[1] + '</button>';
@@ -291,11 +319,12 @@
         '<button type="button" class="u-cta" onclick="UI2.go(3)">Открыть смету</button>';
     },
     set: function (k, v) {
-      var p = this.p; p[k] = v; p.src = p.src || {};
-      p.src[k === 'tp' || k === 'rad' ? 'sys' : k] = 1;
+      var p = this.p; p[k] = v; p.ok = p.ok || {};
+      p.ok[k === 'tp' || k === 'rad' ? 'sys' : k] = 1;
       this.render();
     },
-    setSys: function (v) { this.p.rad = v !== 'tp'; this.p.tp = v !== 'rad'; this.p.src.sys = 1; this.render(); },
+    accept: function (k) { var p = this.p; p.ok = p.ok || {}; p.ok[k] = 1; this.render(); },
+    setSys: function (v) { this.p.rad = v !== 'tp'; this.p.tp = v !== 'rad'; this.p.ok = this.p.ok || {}; this.p.ok.sys = 1; this.render(); },
 
     // ---------- расчёт: тот же render(), что у калькулятора ----------
     calc: function () {
