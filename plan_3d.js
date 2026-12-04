@@ -45,6 +45,9 @@
       '.p3d-view canvas{display:block;width:100%;height:100%;cursor:grab;background:transparent!important}' +
       '.p3d-panel{position:absolute;right:14px;top:14px;max-height:calc(100% - 28px);overflow-y:auto;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;align-items:stretch;min-width:190px;' +
       'padding:10px;border-radius:16px;background:rgba(255,255,255,.82);backdrop-filter:blur(8px);color:#334155;border:1px solid rgba(160,185,225,.45);box-shadow:0 10px 30px rgba(40,70,130,.14);font:12px system-ui,sans-serif}' +
+      '.p3d-ph{display:flex;align-items:center;gap:8px;cursor:grab;user-select:none;touch-action:none;margin:-4px -2px 0;padding:2px 2px;font:700 11px system-ui,sans-serif;letter-spacing:.06em;color:#51607a}' +
+      '.p3d-ph span{flex:1}.p3d-panel .p3d-ph button{border:0;background:#e8eef9;border-radius:999px;width:24px;height:24px;padding:0;font:700 14px/24px system-ui;color:#51607a}' +
+      '.p3d-panel.col{min-width:0;padding:6px 8px}.p3d-panel.col>:not(.p3d-ph){display:none!important}.p3d-panel.col .p3d-ph{margin:0}' +
       '.p3d-kp{display:flex;flex-direction:column;gap:6px}' +
       '.p3d-kp button.kpadd{border:0;border-radius:10px;padding:8px 10px;background:#4f6bed;color:#fff;font:600 12px system-ui,sans-serif;cursor:pointer}' +
       '.p3d-kp button.kpadd:disabled{background:#9aa8d6;cursor:default}' +
@@ -802,23 +805,38 @@
   // Места выбирает PlanFit.layout (plan_fit.js): по контуру комнаты, мимо стен, перегородок, дверей и радиаторов.
   // Слой «Мебель» выключается в панели 3D.
   var FURN = [
-    [/гостин|зал/i, 'living'], [/кухн/i, 'kitchen'], [/спальн/i, 'bed'], [/детск/i, 'kids'], [/кабинет|рабоч/i, 'office'],
+    [/кухн.*гостин|гостин.*кухн|кухн.*столов|студи/i, 'kitliving'], [/гостин|зал/i, 'living'], [/кухн/i, 'kitchen'], [/спальн/i, 'bed'], [/детск/i, 'kids'], [/кабинет|рабоч/i, 'office'],
     [/прихож|холл|тамбур|коридор|вестибюл/i, 'hall'], [/гардероб|кладов/i, 'store'], [/с\/у|санузел|ванн|туалет|душ/i, 'wc']
   ];
 
   /** Сборка одного блока мебели в своей системе: u вдоль стены от середины, v от стены вглубь, y0 от пола. */
+  /** Скруглённый параллелепипед w x h x d: вертикальные рёбра дугой, верх и низ с фаской. Геометрия кэшируется по размеру. */
+  var rbCache = {};
+  function rbGeo(T, w, h, d, rad) {
+    var m = Math.min(w, h, d), r = rad != null ? rad : Math.min(0.045, m * 0.3);
+    if (r < 0.006 || m < 0.03) return new T.BoxGeometry(w, h, d);
+    var key = [w, h, d, r].map(function (x) { return Math.round(x * 1000); }).join('x');
+    if (rbCache[key]) return rbCache[key];
+    var b = Math.min(r * 0.6, h * 0.3), rr = Math.min(r, w / 2 - b - 0.001, d / 2 - b - 0.001);
+    if (rr < 0.004) { var bg = new T.BoxGeometry(w, h, d); rbCache[key] = bg; return bg; }
+    var x0 = -(w / 2 - b), x1 = w / 2 - b, y0 = -(d / 2 - b), y1 = d / 2 - b, sh = new T.Shape();
+    sh.moveTo(x0 + rr, y0); sh.lineTo(x1 - rr, y0); sh.quadraticCurveTo(x1, y0, x1, y0 + rr); sh.lineTo(x1, y1 - rr); sh.quadraticCurveTo(x1, y1, x1 - rr, y1);
+    sh.lineTo(x0 + rr, y1); sh.quadraticCurveTo(x0, y1, x0, y1 - rr); sh.lineTo(x0, y0 + rr); sh.quadraticCurveTo(x0, y0, x0 + rr, y0);
+    var gg = new T.ExtrudeGeometry(sh, { depth: Math.max(0.001, h - 2 * b), bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 2, curveSegments: 4 });
+    gg.rotateX(-Math.PI / 2); gg.computeBoundingBox();
+    var bb = gg.boundingBox; gg.translate(-(bb.min.x + bb.max.x) / 2, -(bb.min.y + bb.max.y) / 2, -(bb.min.z + bb.max.z) / 2);
+    rbCache[key] = gg; return gg;
+  }
+
   function buildBlock(T, g, blk, elev, mats) {
     var sd = blk.sd, W = blk.w, D = blk.d, nm = blk.name;
-    function box(w, h, d, u, v, y0, mat, edge) {
+    function box(w, h, d, u, v, y0, mat, edge, rad) {
       var tx = -sd.n[1], tz = sd.n[0];
-      var m = new T.Mesh(new T.BoxGeometry(w, h, d), mat || mats.furn);
+      var m = new T.Mesh(rbGeo(T, w, h, d, rad), mat || mats.furn);
       m.position.set(sd.c[0] + tx * u + sd.n[0] * v, elev + y0 + h / 2, sd.c[1] + tz * u + sd.n[1] * v);
       m.rotation.y = Math.atan2(sd.n[0], sd.n[1]);
       m.castShadow = w * h * d > 0.02; m.receiveShadow = true; g.add(m);
-      if (edge !== false && w * h * d > 0.004) {
-        var ed = new T.LineSegments(new T.EdgesGeometry(m.geometry), mats.fedge); ed.position.copy(m.position); ed.rotation.copy(m.rotation); g.add(ed);
-      }
-      return m;
+      return m;   // мягкие скруглённые формы без контурных линий
     }
     function cyl(r, h, u, v, y0, mat, r2) {
       var tx = -sd.n[1], tz = sd.n[0];
@@ -861,19 +879,24 @@
       for (i = 0; i < n; i += 2) { box(0.02, 0.2, 0.02, -W / 2 + W * (i + 1) / n - 0.04, D + 0.02, 1.0, mats.metal, false); }
       if (nm === 'hallw') box(Math.min(W - 0.2, 0.7), 1.3, 0.012, W > 1.2 ? -W / 4 : 0, D + 0.012, 0.6, mats.mirror, false);   // зеркало
     } else if (nm === 'sofa') {
-      rug(W + 0.3 > 2.4 ? 2.4 : W, 1.5, 1.45);
-      box(W, 0.4, 0.92, 0, 0.5, 0, mats.sofa);                                          // основание
-      box(W, 0.5, 0.2, 0, 0.1, 0.4, mats.sofa);                                         // спинка
-      [-1, 1].forEach(function (sg) { box(0.18, 0.28, 0.9, sg * (W / 2 - 0.09), 0.5, 0.4, mats.sofa); });   // подлокотники
-      for (i = 0; i < 3; i++) box(0.56, 0.12, 0.62, -0.62 + i * 0.62, 0.58, 0.4, mats.blue2);               // подушки сиденья
-      box(0.42, 0.34, 0.1, -0.7, 0.28, 0.55, mats.accent); box(0.42, 0.34, 0.1, 0.72, 0.28, 0.55, mats.linen);   // декоративные подушки
-      box(1.1, 0.04, 0.6, 0, 1.75, 0.38, mats.glassTop);                                // журнальный столик
-      [[-0.5, 1.55], [0.5, 1.55], [-0.5, 1.95], [0.5, 1.95]].forEach(function (p) { box(0.04, 0.38, 0.04, p[0], p[1], 0, mats.metal, false); });
-      cyl(0.05, 0.16, 0.2, 1.75, 0.42, mats.pot, 0.04); ball(0.09, 0.2, 1.75, 0.55, mats.plant);
+      rug(W + 0.3 > 2.4 ? 2.4 : W, 1.6, 1.45, mats.rug);
+      var sl = 0.1;                                                                       // низкие ножки
+      [[-1, 0.12], [1, 0.12], [-1, 0.8], [1, 0.8]].forEach(function (p) { cyl(0.025, sl, p[0] * (W / 2 - 0.1), p[1], 0, mats.dark, 0.018); });
+      box(W, 0.3, 0.92, 0, 0.46, sl, mats.sofa, false, 0.07);                             // основание
+      box(W, 0.5, 0.22, 0, 0.11, sl + 0.3, mats.sofa, false, 0.09);                       // спинка
+      [-1, 1].forEach(function (sg) { box(0.2, 0.3, 0.92, sg * (W / 2 - 0.1), 0.46, sl + 0.3, mats.sofa, false, 0.08); });   // подлокотники
+      var sw = (W - 0.4) / 2;
+      for (i = 0; i < 2; i++) box(sw - 0.02, 0.14, 0.66, -sw / 2 - 0.01 + i * (sw + 0.02), 0.56, sl + 0.3, mats.linen, false, 0.06);   // сиденья
+      box(0.44, 0.38, 0.12, -W / 2 + 0.55, 0.36, sl + 0.45, mats.accent, false, 0.05); box(0.44, 0.38, 0.12, W / 2 - 0.55, 0.36, sl + 0.45, mats.blue2, false, 0.05);   // подушки
+      cyl(0.04, 0.34, 0, 1.75, 0, mats.dark, 0.04); cyl(0.42, 0.04, 0, 1.75, 0.34, mats.top, 0.42);    // журнальный столик: ножка и круглая столешница
+      cyl(0.05, 0.14, 0.15, 1.78, 0.38, mats.pot, 0.04); ball(0.08, 0.15, 1.78, 0.5, mats.plant);
     } else if (nm === 'tv') {
-      box(W, 0.45, 0.4, 0, 0.2, 0, mats.wood);                                          // тумба
-      box(Math.min(1.2, W - 0.3), 0.68, 0.04, 0, 0.14, 0.62, mats.dark);                // телевизор
-      box(0.3, 0.12, 0.12, 0, 0.14, 0.45, mats.dark, false);
+      [-1, 1].forEach(function (sg) { cyl(0.02, 0.14, sg * (W / 2 - 0.1), 0.2, 0, mats.dark, 0.015); });
+      box(W, 0.3, 0.4, 0, 0.2, 0.14, mats.wood, false, 0.03);                             // низкая тумба на ножках
+      box(W - 0.05, 0.012, 0.01, 0, 0.2, 0.28, mats.dark, false, 0);
+      var tw = Math.min(1.3, W - 0.3);
+      box(tw, 0.74, 0.035, 0, 0.14, 0.64, mats.dark, false, 0.012);                        // тонкий телевизор
+      box(0.3, 0.06, 0.05, 0, 0.14, 0.44, mats.dark, false, 0.01);
       if (W > 1.5) plant(W / 2 - 0.2, 0.2, 1.0);
     } else if (nm === 'kitchen') {
       var fr = W >= 2.4 ? 0.65 : 0, x0 = -W / 2 + fr, cw = W - fr, cc = x0 + cw / 2;
@@ -894,7 +917,10 @@
       rug(2.2, 1.7, D / 2);
       [-0.45, 0.45].forEach(function (uu) {
         [-0.68, 0.68].forEach(function (vv) {
-          box(0.42, 0.05, 0.42, uu, D / 2 + vv, 0.44, mats.accent); box(0.42, 0.42, 0.04, uu, D / 2 + vv + (vv > 0 ? 0.2 : -0.2), 0.47, mats.accent, false);
+          var sgn = vv > 0 ? 1 : -1;
+          box(0.42, 0.05, 0.42, uu, D / 2 + vv, 0.42, mats.accent, false, 0.05);          // сиденье
+          box(0.42, 0.4, 0.04, uu, D / 2 + vv + sgn * 0.19, 0.46, mats.accent, false, 0.05);   // спинка
+          [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q) { cyl(0.014, 0.42, uu + q[0] * 0.18, D / 2 + vv + q[1] * 0.18, 0, mats.dark, 0.012); });
         });
       });
       cyl(0.06, 0.16, 0, D / 2, 0.76, mats.pot, 0.045); ball(0.1, 0, D / 2, 0.88, mats.plant);   // ваза
@@ -1220,11 +1246,11 @@
       glass: mk(0x93c5fd, { transparent: true, opacity: 0.34, roughness: 0.1, depthWrite: false }),
       door: mk(0xe9dcc8, { roughness: 0.7 }), frame: mk(0xffffff, { roughness: 0.6 }), metal: mk(0x94a3b8, { roughness: 0.35, metalness: 0.5 }),
       slab: mk(0xe3e9f3), rad: mk(0xffffff, { roughness: 0.5 }),
-      rug: mk(0xe6dccf), plant: mk(0x86c19a, { roughness: 0.8 }), pot: mk(0xf4f7fb), accent: mk(0xf2bfa0), blue2: mk(0xa9c1ec),
+      rug: mk(0xd9d2c6), plant: mk(0x6fa886, { roughness: 0.8 }), pot: mk(0xf3efe8), accent: mk(0xd99580), blue2: mk(0x8ca7b8),
       lamp: mk(0xfff1c2, { emissive: 0xffe9a8, emissiveIntensity: 0.25 }), mirror: mk(0xdbeafe, { roughness: 0.12, metalness: 0.55 }),
       edge: new T.LineBasicMaterial({ color: LINE, transparent: true, opacity: 0.85 }),
       fedge: new T.LineBasicMaterial({ color: 0xa9b8cf, transparent: true, opacity: 0.7 }),
-      furn: mk(0xf4f7fc), wood: mk(0xe6d9c6), sofa: mk(0xcfdcf2), linen: mk(0xffffff), top: mk(0xdde5f1), dark: mk(0x475569, { roughness: 0.5 }),
+      furn: mk(0xf2eee8, { roughness: 0.6 }), wood: mk(0xd8b88c, { roughness: 0.7 }), sofa: mk(0xaebcc4, { roughness: 0.95 }), linen: mk(0xf8f5ef, { roughness: 0.95 }), top: mk(0xe8e4dc, { roughness: 0.35 }), dark: mk(0x2f3640, { roughness: 0.45 }),
       rawfloor: mk(0xf8faff, { side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }),
       glassTop: mk(0xbfdbfe, { transparent: true, opacity: 0.7 }), white: mk(0xffffff, { roughness: 0.4 }),
       hi: new T.MeshBasicMaterial({ color: BLUE, transparent: true, opacity: 0.13, depthWrite: false, side: T.DoubleSide })
@@ -1332,7 +1358,7 @@
       (ly.radRoutes || []).forEach(function (sg) {
         var t = tube(T, [sg.a, sg.b], pm, 0.009 * Math.sqrt(sg.n || 1), 0xb91c1c, elev + 0.1); if (t) gl.rad.add(t);
       });
-      if (ly.radColl) { var rc = new T.Mesh(new T.BoxGeometry(0.5, 0.35, 0.12), matOf(T, 0xdc2626)); rc.position.set(ly.radColl.x / pm, elev + 1.0, ly.radColl.y / pm); gl.rad.add(rc); }
+      if (ly.radColl) { var rc = new T.Mesh(rbGeo(T, 0.5, 0.35, 0.12, 0.03), matOf(T, 0xdc2626, { roughness: 0.45 })); rc.position.set(ly.radColl.x / pm, elev + 0.3, ly.radColl.y / pm); gl.rad.add(rc); }
       // тёплый пол: подача красная, обратка синяя, трубы 16 мм в стяжке
       (ly.loops || []).forEach(function (Lp) {
         var a1 = tube(T, Lp.sup, pm, 0.012, 0xff2a1f, elev + 0.04), a2 = tube(T, Lp.ret, pm, 0.012, 0x1f5bff, elev + 0.04);
@@ -1352,7 +1378,7 @@
         }
       } catch (e) { console.warn('[plan_3d] подводки:', e); }
       if (!leadDone) (ly.bundle || []).forEach(function (sg) { var t = tube(T, [sg.a, sg.b], pm, 0.012 * Math.sqrt(sg.n || 1), 0x8b5cf6, elev + 0.06); if (t) gl.tp.add(t); });
-      if (ly.coll) { var cb = new T.Mesh(new T.BoxGeometry(0.5, 0.35, 0.12), matOf(T, 0xea580c)); cb.position.set(ly.coll.x / pm, elev + 1.0, ly.coll.y / pm); gl.tp.add(cb); }
+      if (ly.coll) { var cb = new T.Mesh(rbGeo(T, 0.5, 0.35, 0.12, 0.03), matOf(T, 0xea580c, { roughness: 0.45 })); cb.position.set(ly.coll.x / pm, elev + 0.3, ly.coll.y / pm); gl.tp.add(cb); }
       // вода (В1) и канализация: отводы Ø50/110, лежак Ø110, напорная Ø32
       (ly.wl || []).forEach(function (l) { var t = tube(T, l.pts, pm, 0.009, 0x38bdf8, elev + 0.2); if (t) gl.water.add(t); });
       // магистраль воды от коллекторов до санузлов без приборов
@@ -1392,12 +1418,10 @@
       });
       fl.zones.forEach(function (z) {
         if (z.type !== 'boiler') return;
-        var c = z.seed || z.pts[0], bo = new T.Mesh(new T.BoxGeometry(0.55, 0.8, 0.4), mats.white);
+        var c = z.seed || z.pts[0], bo = new T.Mesh(rbGeo(T, 0.55, 0.8, 0.4, 0.05), mats.white);
         bo.position.set(c[0], elev + 0.4, c[1]); bo.castShadow = true; gl.fix.add(bo);
-        var be = new T.LineSegments(new T.EdgesGeometry(bo.geometry), mats.fedge); be.position.copy(bo.position); gl.fix.add(be);
         var dsp = new T.Mesh(new T.BoxGeometry(0.22, 0.1, 0.01), new T.MeshBasicMaterial({ color: BLUE })); dsp.position.set(c[0], elev + 0.62, c[1] + 0.205); gl.fix.add(dsp);
-        var tk = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 1.35, 20), mats.white); tk.position.set(c[0] + 0.75, elev + 0.675, c[1]); tk.castShadow = true; gl.fix.add(tk);
-        var tke = new T.LineSegments(new T.EdgesGeometry(tk.geometry, 20), mats.fedge); tke.position.copy(tk.position); gl.fix.add(tke);
+        var tk = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 1.35, 28), mats.white); tk.position.set(c[0] + 0.75, elev + 0.675, c[1]); tk.castShadow = true; gl.fix.add(tk);
       });
       if (fl.walls.length) {
         topBox = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };
@@ -1742,7 +1766,8 @@
 
   function uiPanel() {
     panel = document.createElement('div'); panel.className = 'p3d-panel';
-    var h = '<div class="p3d-segrow"><button type="button" data-v="iso" class="on">Изометрия</button><button type="button" data-v="top">Сверху</button><button type="button" data-v="cut" id="p3d_cutbtn">Разрез</button><button type="button" data-v="eng" id="p3d_engbtn" title="Стены, окна, двери, пол и мебель становятся прозрачными: видна только инженерка, её можно крутить">Инженерка</button></div>' +
+    var h = '<div class="p3d-ph" title="Потяните, чтобы переместить панель"><span>ВИД И СЛОИ</span><button type="button" data-col="1" title="Свернуть или развернуть панель">–</button></div>' +
+      '<div class="p3d-segrow"><button type="button" data-v="iso" class="on">Изометрия</button><button type="button" data-v="top">Сверху</button><button type="button" data-v="cut" id="p3d_cutbtn">Разрез</button><button type="button" data-v="eng" id="p3d_engbtn" title="Стены, окна, двери, пол и мебель становятся прозрачными: видна только инженерка, её можно крутить">Инженерка</button></div>' +
       '<div class="p3d-kp"><button type="button" class="kpadd" data-kp="add" title="Снимок текущего ракурса попадёт в коммерческое предложение, в раздел «Ваш дом». Можно до трёх видов">В КП: добавить этот вид</button><div class="p3d-kpl"></div><div class="kpn"></div></div>' +
       '<button type="button" data-asm="1" class="p3d-link" title="Короткий ролик: стены растут вверх, затем фасад, крыша и обстановка">\u25b6 Сборка дома</button>' +
       '<button type="button" data-more="1" class="p3d-link">Слои и срез ▸</button><div class="p3d-more" style="display:none;flex-direction:column;gap:7px">' +
@@ -1760,6 +1785,7 @@
       if (x) { var vv = kpViews(); vv.splice(parseInt(x.getAttribute('data-kpx'), 10), 1); kpSave(vv); kpRender(); return; }
       var b = e.target.closest && e.target.closest('button');
       if (!b) return;
+      if (b.hasAttribute('data-col')) { setCol(!panel.classList.contains('col')); return; }
       if (b.getAttribute('data-walls')) {
         var pw = panel.querySelector('.p3d-walls'), po = pw.style.display === 'none';
         pw.style.display = po ? 'block' : 'none'; b.textContent = 'Стены, окна и крыша ' + (po ? '\u25be' : '\u25b8');
@@ -1799,6 +1825,31 @@
         S.floors.forEach(function (f) { if (String(f.i) === t.getAttribute('data-f')) f.g.visible = t.checked; });
       }
     };
+    function setCol(on) {
+      panel.classList.toggle('col', on);
+      var cb = panel.querySelector('[data-col]'); if (cb) cb.textContent = on ? '+' : '–';
+      try { localStorage.setItem('p3d_panel_col', on ? '1' : '0'); } catch (e) { }
+    }
+    var colSaved = null; try { colSaved = localStorage.getItem('p3d_panel_col'); } catch (e) { }
+    setCol(colSaved == null ? true : colSaved === '1');
+    // перетаскивание за заголовок; положение не выходит за поле вида
+    (function () {
+      var ph = panel.querySelector('.p3d-ph'), dr = null;
+      ph.onpointerdown = function (e) {
+        if (e.target.closest('button')) return;
+        var pr = panel.getBoundingClientRect(), br = box.getBoundingClientRect();
+        dr = { dx: e.clientX - pr.left, dy: e.clientY - pr.top, br: br };
+        panel.style.left = (pr.left - br.left) + 'px'; panel.style.top = (pr.top - br.top) + 'px'; panel.style.right = 'auto';
+        ph.setPointerCapture(e.pointerId); ph.style.cursor = 'grabbing'; e.preventDefault();
+      };
+      ph.onpointermove = function (e) {
+        if (!dr) return;
+        var x = e.clientX - dr.br.left - dr.dx, y = e.clientY - dr.br.top - dr.dy;
+        x = Math.max(0, Math.min(dr.br.width - panel.offsetWidth, x)); y = Math.max(0, Math.min(dr.br.height - 40, y));
+        panel.style.left = x + 'px'; panel.style.top = y + 'px';
+      };
+      ph.onpointerup = ph.onpointercancel = function () { dr = null; ph.style.cursor = ''; };
+    })();
     box.appendChild(panel);
     if (G.__p3dIssues && G.__p3dIssues.length) panel.insertAdjacentHTML('beforeend', '<div class="kpn" style="color:#b45309" title="' + G.__p3dIssues.join('; ').replace(/"/g, '') + '">Подгонка расстановки: ' + G.__p3dIssues.length + ' (наведите)</div>');
     kpRender();

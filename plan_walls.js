@@ -2102,6 +2102,20 @@
     return out;
   };
 
+  /** Двери и ворота этажа f (в пикселях плана): центр, угол вдоль стены, ширина полотна. Для трасс труб и расстановки приборов:
+   *  трасса переходит стену только здесь, радиатор в проём не ставится. f - любой этаж данных, не обязательно текущий. */
+  G.wallsDoorsOf = function (f) {
+    var out = [], pm = (f && f.pxPerM) || ppm(), byId = {};
+    ((f && f.walls) || []).forEach(function (s) { byId[s.id] = s; });
+    ((f && f.openings) || []).forEach(function (o) {
+      if (o.k !== 'door' && o.k !== 'gate') return;
+      var s = byId[o.wid]; if (!s) return;
+      var l = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) || 1, ux = (s.b[0] - s.a[0]) / l, uy = (s.b[1] - s.a[1]) / l;
+      out.push({ x: s.a[0] + ux * o.o * pm, y: s.a[1] + uy * o.o * pm, w: o.w * pm, ang: Math.atan2(uy, ux) * 180 / Math.PI, k: o.k });
+    });
+    return out;
+  };
+
   // Пирог стены поменяли в калькуляторе - контуры комнат из стен пересчитываются при открытии редактора
   (function resyncAll() {
     var was = G.cur, any = false;

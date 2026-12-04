@@ -745,7 +745,7 @@
   html:not(.fs) .wz-ai .ai-ic { display: none; }
   html:not(.fs) .wz-do button.go { padding: 5px 14px; }
   .bar .ico { padding: 5px 9px; min-width: 32px; }
-  html:not(.fs) .p3d-panel { top: 54px !important; }   /* панель слоёв 3D не под кнопкой «На весь экран» */
+  html:not(.fs) .p3d-panel { top: 54px; }   /* панель слоёв 3D не под кнопкой «На весь экран» */
   .side-guide { padding: 12px 12px 14px; display: flex; flex-direction: column; gap: 8px; }
   .side-guide .sg-h { font-weight: 600; font-size: 13px; color: var(--text-main); }
   .side-guide .sg-t { font-size: 12px; line-height: 1.45; color: var(--text-sec); }
@@ -884,7 +884,7 @@
 </div>
 
 <script src="water_hydro.js?v=1.7"></script>
-<script src="project_plans.js?v=1.50"></script>
+<script src="project_plans.js?v=1.51"></script>
 <script>
 'use strict';
 // Доступ к проектированию. Своей авторизации у страницы нет, поэтому отметку
@@ -3944,6 +3944,30 @@ function roomsTotalHtml() {
   return '<span style="color:' + (inner > 0 && sum > inner * 1.03 ? 'var(--warn-text)' : 'var(--ok)') + ';font-weight:600">' + txt + '</span>';
 }
 
+/** Радиатор не стоит в дверном проёме: участок вдоль прибора, занятый дверью или воротами (с запасом 5 см), вычитается,
+ *  берётся самый длинный свободный кусок. Короче 35 см - null (прибор не ставится). */
+function radClearOfDoors(r) {
+  var f = F(), ppm = f.pxPerM || 100, doors = window.wallsDoorsOf ? wallsDoorsOf(f) : [];
+  var a = (r.ang || 0) * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux;
+  var segs = [[-r.w / 2, r.w / 2]];
+  doors.forEach(function (d) {
+    var dx = d.x - r.x, dy = d.y - r.y;
+    if (Math.abs(dx * nx + dy * ny) > 0.5 * ppm) return;               // дверь не у этого прибора
+    var c = dx * ux + dy * uy, half = d.w / 2 + 0.05 * ppm, out = [];
+    segs.forEach(function (s) {
+      if (c + half <= s[0] || c - half >= s[1]) { out.push(s); return; }
+      if (c - half > s[0]) out.push([s[0], c - half]);
+      if (c + half < s[1]) out.push([c + half, s[1]]);
+    });
+    segs = out;
+  });
+  var best = null;
+  segs.forEach(function (s) { if (!best || s[1] - s[0] > best[1] - best[0]) best = s; });
+  if (!best || best[1] - best[0] < 0.35 * ppm) return null;
+  var mid = (best[0] + best[1]) / 2;
+  return { x: r.x + ux * mid, y: r.y + uy * mid, w: best[1] - best[0] };
+}
+
 /** Кнопка «Под окна»: расставить радиаторы по найденным окнам */
 function autoRads() {
   if (!F().pxPerM) { alert('Сначала задайте масштаб: кнопкой «Подобрать масштаб» или «Масштаб».'); return; }
@@ -3961,7 +3985,9 @@ function autoRads() {
     });
     if (busy) return;
     if (UFH && !ufhWantsRad(w)) return;          // комната только с тёплым полом
-    F().rads.push({ x: Math.round(w.x), y: Math.round(w.y), w: Math.round(w.w), ang: w.ang });
+    var rw = radClearOfDoors({ x: w.x, y: w.y, w: w.w, ang: w.ang });   // не в дверном проёме
+    if (!rw) return;
+    F().rads.push({ x: Math.round(rw.x), y: Math.round(rw.y), w: Math.round(rw.w), ang: w.ang });
     added++;
   });
   renderZones(); draw();
@@ -7605,7 +7631,7 @@ function ufhRadRoutes(f, stepMm) {
   var tee = false;
   try { tee = (JSON.parse(localStorage.getItem('stout_save')) || {}).radConnectionScheme === 'tee'; } catch (e) {}
   var share = tee ? null : radShareRooms();
-  var key = cur + '|' + stepMm + '|' + tee + '|' + JSON.stringify(share) + '|' + JSON.stringify([f.zones, f.rads, f.coll, f.radColl || null]);
+  var key = cur + '|' + stepMm + '|' + tee + '|' + JSON.stringify(share) + '|' + JSON.stringify([f.zones, f.rads, f.coll, f.radColl || null, f.openings || null]);
   if (radCache.key === key) return radCache.val;
   var segs = [], items = [], outs = 0;
   try { var R = projectPlans.radRoutes(f, stepMm, tee, RAD_CONN, share); segs = R ? R.segs : []; items = R ? R.items : []; outs = R ? R.outs || 0 : 0; }
@@ -10733,11 +10759,11 @@ renderTabs(); draw(); renderZones();
 // мастер открыли с уже загруженным планом — тоже сразу на весь экран
 if (UFH && F().img && fsPref() !== '0') setTimeout(fsAuto, 0);
 </script>
-<script src="plan_walls.js?v=2.24"></script>
+<script src="plan_walls.js?v=2.25"></script>
 <script src="plan_revit.js?v=1.3"></script>
 <script src="plan_trace.js?v=1.6"></script>
-<script src="plan_fit.js?v=1.0"></script>
-<script src="plan_3d.js?v=1.38"></script>
+<script src="plan_fit.js?v=1.1"></script>
+<script src="plan_3d.js?v=1.39"></script>
 <script src="plan_layout.js?v=1.3"></script>
 <script src="plan_theme.js?v=1.4"></script>
 </body>

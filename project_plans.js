@@ -1783,7 +1783,7 @@
       }
       g.zb = zb;
     }
-    var doorsG = ((f.geom && f.geom.doors) || []).filter(function (d) { return d && isFinite(d.x) && isFinite(d.y) && d.w > 0; });
+    var doorsG = ((f.geom && f.geom.doors) || []).concat(typeof window !== 'undefined' && window.wallsDoorsOf ? window.wallsDoorsOf(f) : []).filter(function (d) { return d && isFinite(d.x) && isFinite(d.y) && d.w > 0; });
     var wallCost = doorsG.length ? COST_WALL_DOOR : COST_WALL;
     for (k = 0; k < N; k++) {
       var kx = k % g.W, ky = Math.floor(k / g.W);
@@ -2731,7 +2731,7 @@
     var wd = wallDist(g, own), cost = new Float32Array(N);
     // Двери — из геометрии редактора (f.geom.doors). Есть двери — стену трасса переходит
     // только в проёме: проход вне двери стоит на порядок дороже. Нет данных о дверях — как раньше.
-    var doorsG = ((f.geom && f.geom.doors) || []).filter(function (d) { return d && isFinite(d.x) && isFinite(d.y) && d.w > 0; });
+    var doorsG = ((f.geom && f.geom.doors) || []).concat(typeof window !== 'undefined' && window.wallsDoorsOf ? window.wallsDoorsOf(f) : []).filter(function (d) { return d && isFinite(d.x) && isFinite(d.y) && d.w > 0; });
     var wallCost = doorsG.length ? RCOST_WALL_DOOR : RCOST_WALL;
     for (k = 0; k < N; k++) {
       cost[k] = cold[k] ? RCOST_COLD : own[k]
@@ -5791,7 +5791,7 @@
       });
     }
     var wd = wallDist(g, own), cost = new Float32Array(N);
-    var doorsG = ((f.geom && f.geom.doors) || []).filter(function (d) { return d && isFinite(d.x) && isFinite(d.y) && d.w > 0; });
+    var doorsG = ((f.geom && f.geom.doors) || []).concat(typeof window !== 'undefined' && window.wallsDoorsOf ? window.wallsDoorsOf(f) : []).filter(function (d) { return d && isFinite(d.x) && isFinite(d.y) && d.w > 0; });
     var wallCost = doorsG.length ? RCOST_WALL_DOOR : RCOST_WALL;
     for (k = 0; k < N; k++) {
       cost[k] = cold[k] ? RCOST_COLD : own[k]
