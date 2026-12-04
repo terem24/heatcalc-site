@@ -157,3 +157,5 @@ html.ui2-open .to-top-btn, html.ui2-open .ai-parse-fab, html.ui2-open .desktop-f
 #ui2 .u-theme + .u-close { margin-left: 8px; }
 #ui2 button.u-note { white-space: nowrap; cursor: pointer; background: none; border: 0; padding: 0; font: inherit; color: var(--u-warn); text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 900px) { #ui2 .u-theme { width: 32px; height: 32px; } }
+
+html.ui2-open, html.ui2-open body { overflow: hidden !important; }
