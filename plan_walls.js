@@ -2019,6 +2019,7 @@
           var t = thickPx(sw) / pm;
           return {
             a: [sw.a[0] / pm, sw.a[1] / pm], b: [sw.b[0] / pm, sw.b[1] / pm], k: sw.k, t: t, mat: sw.mat || '', matC: (WALL_MATS.filter(function (x) { return x[1] === sw.mat; })[0] || [0, 0, 0])[2],
+            ins: sw.ins && sw.ins.t > 0 ? { t: sw.ins.t, mat: sw.ins.mat || '' } : null,
             ea: cnt[key(sw.a)] > 1 ? t / 2 : 0, eb: cnt[key(sw.b)] > 1 ? t / 2 : 0,
             ops: ops().filter(function (o) { return o.wid === sw.id; }).map(function (o) { return { o: o.o, w: o.w, h: o.h, sill: o.sill || 0, k: o.k }; })
           };
