@@ -43,7 +43,7 @@
       '.p3d-tb{display:inline-flex;align-items:center;margin:0 4px}.p3d-tb .p3d-seg{top:0;left:0;box-shadow:none}' +
       '.p3d-view{position:relative;width:100%;border-radius:2px;overflow:hidden;background:linear-gradient(#fafcff,#e9eff8)}' +
       '.p3d-view canvas{display:block;width:100%;height:100%;cursor:grab;background:transparent!important}' +
-      '.p3d-panel{position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:8px;align-items:stretch;min-width:190px;' +
+      '.p3d-panel{position:absolute;right:14px;top:14px;max-height:calc(100% - 28px);overflow-y:auto;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;align-items:stretch;min-width:190px;' +
       'padding:10px;border-radius:16px;background:rgba(255,255,255,.82);backdrop-filter:blur(8px);color:#334155;border:1px solid rgba(160,185,225,.45);box-shadow:0 10px 30px rgba(40,70,130,.14);font:12px system-ui,sans-serif}' +
       '.p3d-kp{display:flex;flex-direction:column;gap:6px}' +
       '.p3d-kp button.kpadd{border:0;border-radius:10px;padding:8px 10px;background:#4f6bed;color:#fff;font:600 12px system-ui,sans-serif;cursor:pointer}' +
@@ -61,7 +61,7 @@
       '.p3d-panel button{border:0;background:transparent;color:#1e293b;border-radius:8px;padding:5px 8px;cursor:pointer;font:600 12px system-ui,sans-serif}' +
       '.p3d-panel label{display:flex;align-items:center;gap:6px}' +
       '.p3d-panel input[type=range]{width:100%}' +
-      '.p3d-walls{padding:6px 2px 2px;border-top:1px solid #e1e8f4;max-height:46vh;overflow:auto;font:12px system-ui,sans-serif;width:250px}' +
+      '.p3d-walls{padding:6px 2px 2px;border-top:1px solid #e1e8f4;font:12px system-ui,sans-serif;width:250px;max-width:100%}' +
       '.pw-chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}' +
       '.p3d-panel .pw-chips button{border:1px solid #cfdaf0;background:#fff;padding:4px 8px;border-radius:999px;font-weight:600;font-size:11px}' +
       '.p3d-panel .pw-chips button.on{background:#2f6fed;border-color:#2f6fed;color:#fff}' +
