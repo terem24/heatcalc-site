@@ -24,6 +24,7 @@
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+    ring: '<circle cx="12" cy="12" r="8.5"/>',
     tool: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17v3h3l5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>'
   };
   function ico(name, cls, style) {
@@ -206,13 +207,13 @@
     },
     render: function () {
       var root = document.getElementById('ui2'); if (!root) return;
-      var body = this.step === 1 ? this.viewStart() : this.step === 2 ? this.viewParams() : this.viewEstimate();
+      var body = this.step === 1 ? this.viewStart() : this.step === 2 ? this.viewParams() : this.step === 3 ? this.viewEstimate() : this.step === 4 ? this.viewLead() : this.viewSent();
       root.innerHTML = this.head() + '<div class="u-wrap">' + body + '</div>';
       if (this.step === 1) {
         var ta = root.querySelector('textarea');
         if (ta) { ta.value = this.text; ta.focus(); this.onType(ta); }
       }
-      if (this.step >= 2) this.calc();
+      if (this.step === 2 || this.step === 3) this.calc();
     },
 
     // ---------- шаг 1 ----------
@@ -404,13 +405,136 @@
       this._openSec = this._openSec || {}; this._openSec[g.title] = true;
       var est = document.getElementById('ui2-est'); if (est) est.outerHTML = this.estimateBody();
     },
+    // ---------- шаг 4: заявка ----------
+    lead: { name: '', phone: '', place: '', consent: false, err: '', busy: false, id: '' },
+    phoneDigits: function (raw) {
+      var d = String(raw || '').replace(/\D/g, '');
+      if (d.charAt(0) === '8') d = '7' + d.slice(1); else if (d.charAt(0) === '9') d = '7' + d;
+      return d.slice(0, 11);
+    },
+    phoneFormat: function (d) {
+      if (!d) return '';
+      var o = '+7';
+      if (d.length > 1) o += ' (' + d.slice(1, 4);
+      if (d.length >= 4) o += ')';
+      if (d.length > 4) o += ' ' + d.slice(4, 7);
+      if (d.length > 7) o += '-' + d.slice(7, 9);
+      if (d.length > 9) o += '-' + d.slice(9, 11);
+      return o;
+    },
+    onLead: function (k, el) {
+      if (k === 'phone' && /^(\+?7|8|9)/.test(el.value.trim() || '7')) el.value = this.phoneFormat(this.phoneDigits(el.value));
+      this.lead[k] = k === 'consent' ? el.checked : el.value;
+      if (this.lead.err) this.leadErr('');
+    },
+    leadErr: function (msg, field) {
+      this.lead.err = msg;
+      var e = document.getElementById('ui2-lerr'); if (e) { e.textContent = msg; e.style.display = msg ? 'block' : 'none'; }
+      document.querySelectorAll('#ui2 .u-in[aria-invalid]').forEach(function (x) { x.removeAttribute('aria-invalid'); });
+      if (field) { var f = document.getElementById('ui2-l-' + field); if (f) { f.setAttribute('aria-invalid', 'true'); try { f.focus(); } catch (e2) { } } }
+    },
+    viewLead: function () {
+      var L = this.lead, r = this.result || {};
+      var row = function (id, label, type, ph, auto, extra) {
+        return '<label class="u-rw u-fr" for="ui2-l-' + id + '"><span>' + label + '</span><input class="u-in" id="ui2-l-' + id + '" type="' + type + '" placeholder="' + ph + '" autocomplete="' + auto + '" ' + (extra || '') +
+          ' value="' + esc(L[id]) + '" oninput="UI2.onLead(\'' + id + '\', this)"></label>';
+      };
+      return '<div class="u-narrow">' +
+        '<a class="u-back" onclick="UI2.go(3)">' + ico('back', '', 'width:16px;height:16px;stroke-width:2.2') + 'Смета</a>' +
+        '<h1>Куда позвонить?<br><span>Мастер замерит и пришлёт точную смету.</span></h1>' +
+        '<div class="u-grp" style="margin-top:28px">' +
+        row('name', 'Имя', 'text', 'Как к вам обращаться', 'name') +
+        row('phone', 'Телефон', 'tel', '+7', 'tel', 'inputmode="tel" maxlength="18"') +
+        row('place', 'Где дом', 'text', 'Посёлок или район', 'address-level2') +
+        '</div>' +
+        '<input type="text" id="ui2-l-website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0;height:0;width:0" aria-hidden="true">' +
+        '<label class="u-consent"><input type="checkbox" id="ui2-l-consent"' + (L.consent ? ' checked' : '') + ' onchange="UI2.onLead(\'consent\', this)"><span>Согласен, что мои имя, телефон и данные о доме передадут мастеру для связи по этой заявке</span></label>' +
+        '<div class="u-err" id="ui2-lerr" style="display:' + (L.err ? 'block' : 'none') + '">' + esc(L.err) + '</div>' +
+        '<button type="button" class="u-cta" id="ui2-lsend" onclick="UI2.sendLead()"' + (L.busy ? ' disabled' : '') + '>' + (L.busy ? 'Отправляем…' : 'Отправить заявку') + '</button>' +
+        '<div class="u-hint u-sub" style="justify-content:center;text-align:center;margin-top:14px">Расчёт дома' + (r.total ? ' (предварительно ' + rub(r.total) + ')' : '') + ' уйдёт мастеру вместе с заявкой</div>' +
+        '</div>';
+    },
+    leadCheck: function () {
+      var L = this.lead, name = L.name.trim(), letters = name.replace(/[^A-Za-zА-Яа-яЁё]/g, '');
+      var raw = L.phone.trim(), d = raw.replace(/\D/g, '');
+      if (!name) return ['Напишите, как к вам обращаться', 'name'];
+      if (letters.length < 2) return ['Имя пишется буквами, хотя бы две', 'name'];
+      if (!d) return ['Оставьте телефон, по нему позвонит мастер', 'phone'];
+      if (!/^(\+?7|8|9)/.test(raw)) return ['Нужен российский номер: +7 и десять цифр', 'phone'];
+      if (d.length !== 11) return ['В номере 11 цифр: +7 и десять цифр номера', 'phone'];
+      if (/^(\d)\1+$/.test(d.slice(1))) return ['Проверьте номер: в нём все цифры одинаковые', 'phone'];
+      if (!L.place.trim()) return ['Напишите, где дом: посёлок или район', 'place'];
+      if (!L.consent) return ['Отметьте согласие: без него заявку не передать', 'consent'];
+      return null;
+    },
+    // lead_send.js общий с /dom/ (приём заявок в базе); в новый вид подгружается при отправке
+    ensureSender: function () {
+      return new Promise(function (resolve, reject) {
+        if (window.hcSendLead) return resolve();
+        var sc = document.createElement('script');
+        sc.src = 'lead_send.js?v=1'; sc.onload = function () { window.hcSendLead ? resolve() : reject(new Error('no sender')); };
+        sc.onerror = function () { reject(new Error('load')); };
+        document.head.appendChild(sc);
+      });
+    },
+    // Ответы в формате опросника для ссылки ?opros=… (имени и телефона в ней нет)
+    calcPayload: function () {
+      var p = this.p;
+      var d = { city: p.city, area: p.area, floors: p.floors, rad: !!p.rad, tp: !!p.tp, fuel: p.fuel, hw: !!p.hw, from: 'ui2',
+        comment: 'Новый дизайн (тест), дом ' + p.area + ' м²' };
+      return btoa(unescape(encodeURIComponent(JSON.stringify(d)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    },
+    sendLead: function () {
+      var self = this, L = this.lead, p = this.p, r = this.result || {};
+      if (L.busy) return;
+      var bad = this.leadCheck();
+      if (bad) { this.leadErr(bad[0], bad[1] === 'consent' ? null : bad[1]); return; }
+      L.busy = true; this.leadErr('');
+      var btn = document.getElementById('ui2-lsend'); if (btn) { btn.disabled = true; btn.textContent = 'Отправляем…'; }
+      var works = ['boiler']; if (p.rad) works.push('heating'); if (p.tp) works.push('ufh');
+      var sys = p.rad && p.tp ? 'радиаторы и тёплый пол' : p.tp ? 'тёплый пол' : 'радиаторы';
+      var body = {
+        works: works, place: L.place.trim(), area: String(Math.max(1, Math.min(9999, Math.round(p.area)))),
+        name: L.name.trim(), phone: L.phone.trim(),
+        comment: 'ТЕСТ нового дизайна\nДом: ' + p.area + ' м², ' + (p.floors === 2 ? '2 этажа' : '1 этаж') + ', ' + (p.fuel === 'gas' ? 'газ' : 'электричество') + ', ' + sys +
+          ', ' + (p.hw ? 'горячая вода от котла' : 'вода отдельно') + (r.total ? '\nПредварительно: ' + rub(r.total) : ''),
+        website: (document.getElementById('ui2-l-website') || {}).value || '', consent: true,
+        page: location.pathname + '?ui2', src: 'test-ui2', calc: this.calcPayload()
+      };
+      var fail = function (m) { L.busy = false; if (UI2.step === 4) { var b = document.getElementById('ui2-lsend'); if (b) { b.disabled = false; b.textContent = 'Отправить заявку'; } UI2.leadErr(m); } };
+      this.ensureSender().then(function () { return window.hcSendLead(body); }).then(function (res) {
+        if (res.status === 200 && res.data && res.data.ok) { L.busy = false; L.id = res.data.id || ''; self.go(5); return; }
+        fail(res.status === 429 ? 'Заявок за час уже много. Попробуйте позже.' : res.status === 422 ? 'Проверьте имя, телефон и адрес.' : 'Не получилось отправить. Попробуйте ещё раз.');
+      }, function () { fail('Нет связи. Проверьте интернет и попробуйте ещё раз.'); });
+    },
+
+    // ---------- шаг 5: заявка принята ----------
+    viewSent: function () {
+      var id = this.lead.id;
+      var step = function (on, title, sub) {
+        return '<div class="u-rw u-st"><span class="u-dot' + (on ? ' on' : '') + '">' + ico(on ? 'check' : 'ring', '', 'width:18px;height:18px;stroke-width:2.2') + '</span>' +
+          '<div class="u-pmeta"><div class="u-pn">' + title + '</div><div class="u-sub">' + sub + '</div></div></div>';
+      };
+      return '<div class="u-narrow u-center">' +
+        '<div class="u-done">' + ico('check', '', 'width:30px;height:30px;stroke-width:2.4') + '</div>' +
+        '<h1>Заявка у мастера.<br><span>Позвонит в рабочий день.</span></h1>' +
+        '<div class="u-grp" style="margin-top:32px;text-align:left">' +
+        step(true, 'Заявка принята', id ? 'Номер ' + esc(id) : 'Мы её получили') +
+        step(false, 'Мастер позвонит', 'Договоритесь о дне замера') +
+        step(false, 'Точная смета', 'Придёт после замера') +
+        '</div>' +
+        '<button type="button" class="u-cta" onclick="UI2.go(3)">Вернуться к смете</button>' +
+        '<button type="button" class="u-btn2" style="margin-top:12px;width:100%" onclick="UI2.toNormal()">Открыть в обычном виде</button>' +
+        '</div>';
+    },
+
     capsuleHtml: function () {
       if (this.step !== 3) return '';
       var r = this.result || {};
       return '<div class="u-capsule" id="ui2-capsule"><div style="line-height:1.15"><div class="u-sub">Предварительно, с монтажом</div>' +
         '<div class="d" style="font-size:24px;font-weight:600;letter-spacing:-.8px">' + (r.total ? rub(r.total) : '—') + '</div></div>' +
         '<button type="button" class="u-btn2" style="margin-left:auto" onclick="UI2.keepInCalc()">Открыть в калькуляторе</button>' +
-        '<button type="button" class="u-cta" disabled title="Шаг 4 (заявка монтажнику) — следующий этап">Получить точную смету</button></div>';
+        '<button type="button" class="u-cta" onclick="UI2.go(4)">Получить точную смету</button></div>';
     }
   };
 
