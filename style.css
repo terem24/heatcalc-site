@@ -21998,7 +21998,8 @@ body.empty-fit-panel #header_totals { display: none !important; }
 /* Значки устройства в списке пользователей */
 #admin_content .ad-devi-btn { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; padding:0; margin:0 1px; border:1px solid transparent; border-radius:8px; background:transparent; color:var(--text-sec); cursor:pointer; transition:background .15s,color .15s,border-color .15s; }
 #admin_content .ad-devi-btn:hover:not(:disabled) { background:var(--primary-light); color:var(--primary); }
-#admin_content .ad-devi-btn.on { background:var(--primary-light); color:var(--primary); border-color:var(--primary); }
+#admin_content .ad-devi-btn.on { background:var(--primary-light); color:var(--primary); }
+#admin_content .ad-devi-btn:focus, #admin_content .ad-devi-btn:focus-visible { outline:none; box-shadow:none; }
 #admin_content .ad-devi-btn:disabled { opacity:.4; cursor:default; }
 #admin_content table th.ad-devi-th { padding-left:2px; padding-right:2px; }
 @media screen and (max-width: 899.98px) {
