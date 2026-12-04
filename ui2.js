@@ -1,0 +1,389 @@
+/* Новый дизайн для покупателя (тема 2, тест). Грузится только администратору (app.syncUi2).
+ *
+ * Шаги 1–3 пути покупателя: рассказать о доме → проверить, что понято → предварительная смета.
+ * Своей логики расчёта здесь нет: параметры уходят в app.applyOprosData (та же функция, что
+ * разбирает анкету заказчика), смету считает обычный app.render(), отсюда только читаются
+ * app.currentEquipmentList / lastEqSum / lastWorksSum.
+ *
+ * Песочница: пока открыт новый вид, app.saveState подменён пустышкой, а при выходе state
+ * возвращается из снимка — рабочая смета администратора не меняется и в базу ничего не уходит.
+ * «Открыть в калькуляторе» — единственный путь, который оставляет новый расчёт (с вопросом).
+ *
+ * Разбор текста — правилами в браузере (ключевые слова, числа, города из CITIES_DB): прокси к
+ * модели сейчас выключен (Beget), поэтому модель здесь не вызывается.
+ */
+(function () {
+  'use strict';
+  if (window.UI2) return;
+
+  var SVG = {
+    spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+    back: '<path d="M15 6l-6 6 6 6"/>',
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    tool: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17v3h3l5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>'
+  };
+  function ico(name, cls, style) {
+    return '<svg class="i ' + (cls || '') + '" viewBox="0 0 24 24"' + (style ? ' style="' + style + '"' : '') + '>' + SVG[name] + '</svg>';
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+  function rub(n) { return Math.round(Number(n) || 0).toLocaleString('ru-RU').replace(/,/g, ' ') + ' ₽'; }
+
+  // Каталог: поиск позиции по артикулу (для полки на старте)
+  function findItem(id) {
+    if (typeof catalog === 'undefined') return null;
+    var keys = Object.keys(catalog);
+    for (var k = 0; k < keys.length; k++) {
+      var arr = catalog[keys[k]];
+      if (!Array.isArray(arr)) continue;
+      for (var j = 0; j < arr.length; j++) if (arr[j] && arr[j].id === id) return arr[j];
+    }
+    return null;
+  }
+  function firstOf(key) {
+    var arr = typeof catalog !== 'undefined' && catalog[key];
+    return Array.isArray(arr) ? arr.find(function (x) { return x && x.id && x.price; }) : null;
+  }
+
+  // Короткое название для покупателя: «Котёл», «Водонагреватель», без моделей и артикулов
+  var SHORT = [
+    [/котел|котёл/, function (n) { return /газ/.test(n) ? 'Газовый котёл' : /электр/.test(n) ? 'Электрокотёл' : 'Котёл'; }], [/бойлер|водонагрев/, 'Водонагреватель'], [/радиатор/, 'Радиатор'], [/конвектор/, 'Конвектор'],
+    [/насосн\S* групп|групп\S* насосн/, 'Насосная группа'], [/группа безопасн/, 'Группа безопасности'], [/насос/, 'Насос'],
+    [/гидрострел|гидравлическ\S* раздел/, 'Гидрострелка'], [/коллектор/, 'Коллектор'], [/расширит/, 'Расширительный бак'],
+    [/дымоход|коаксиал/, 'Дымоход'], [/терморегул|термостат|термоголов/, 'Терморегулятор'], [/шкаф/, 'Шкаф'],
+    [/кран/, 'Кран'], [/фильтр/, 'Фильтр'], [/клапан/, 'Клапан'], [/датчик/, 'Датчик'], [/труб/, 'Труба'],
+    [/фитинг|тройник|угольник|муфт/, 'Фитинги'], [/теплоизоляц|изоляц/, 'Теплоизоляция']
+  ];
+  function shortName(name) {
+    var n = String(name || '').toLowerCase();
+    for (var i = 0; i < SHORT.length; i++) if (SHORT[i][0].test(n)) return typeof SHORT[i][1] === 'function' ? SHORT[i][1](n) : SHORT[i][1];
+    var head = String(name || '').split(/[,(]/)[0].split(/\s+/).filter(function (w) { return w && !/[0-9a-z]/i.test(w); }).slice(0, 2).join(' ');
+    return head ? head.charAt(0).toUpperCase() + head.slice(1) : String(name || '').slice(0, 24);
+  }
+  function secTitle(t) { return String(t || '').replace(/^\s*[\d.]+\s*/, '').replace(/\s*\(.*$/, '') || 'Прочее'; }
+  function imgHtml(id, cls) {
+    if (!id) return '<div class="' + (cls || 'u-ph') + ' ph0"></div>';
+    return '<img class="' + (cls || 'u-ph') + '" src="img/' + encodeURIComponent(id) + '.jpg" alt="" loading="lazy" onerror="UI2.noImg(this)">';
+  }
+
+  // ---------- разбор текста ----------
+  function parseText(text) {
+    var t = ' ' + String(text || '').toLowerCase().replace(/ё/g, 'е') + ' ';
+    var p = { area: null, floors: null, city: null, fuel: null, rad: null, tp: null, hw: null, liters: null, flat: false };
+    var src = {};
+    var m = t.match(/(\d{2,4}(?:[.,]\d)?)\s*(?:м\s*2|м²|кв\.?\s*м|квадрат|метр)/);
+    if (m) { p.area = Math.round(parseFloat(m[1].replace(',', '.'))); src.area = 1; }
+    if (/квартир/.test(t)) { p.flat = true; }
+    m = t.match(/(\d)\s*-?\s*(?:х\s*)?этаж/);
+    if (m) { p.floors = Math.min(2, Math.max(1, +m[1])); src.floors = 1; }
+    else if (/двух\s*этаж|2\s*этажа/.test(t)) { p.floors = 2; src.floors = 1; }
+    else if (/одно\s*этаж/.test(t)) { p.floors = 1; src.floors = 1; }
+    if (/газ/.test(t)) { p.fuel = 'gas'; src.fuel = 1; }
+    else if (/электр|электро/.test(t)) { p.fuel = 'el'; src.fuel = 1; }
+    if (/радиатор|батаре/.test(t)) { p.rad = true; src.sys = 1; }
+    if (/тепл\S* пол/.test(t)) { p.tp = true; src.sys = 1; }
+    if (/бойлер|водонагрев|горяч/.test(t)) { p.hw = true; src.hw = 1; }
+    if (/без горяч|без бойлер/.test(t)) { p.hw = false; src.hw = 1; }
+    m = t.match(/(\d{2,3})\s*(?:л\b|литр)/);
+    if (m) { p.liters = +m[1]; src.hw = 1; p.hw = true; }
+    // Город: Подмосковье — Москва; иначе ищем название из CITIES_DB по основе слова
+    if (/подмосков|московск\S* обл/.test(t)) { p.city = 'Москва'; p.cityLabel = 'Московская обл.'; src.city = 1; }
+    else if (typeof CITIES_DB !== 'undefined') {
+      var best = null;
+      CITIES_DB.forEach(function (c) {
+        var nm = String(c.name || '').toLowerCase().replace(/ё/g, 'е');
+        if (nm.length < 4) return;
+        var stem = nm.length > 6 ? nm.slice(0, nm.length - 2) : nm.slice(0, nm.length - 1);
+        var re = new RegExp('(^|[^а-я])' + stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        if (re.test(t) && (!best || nm.length > best.name.length)) best = c;
+      });
+      if (best) { p.city = best.name; src.city = 1; }
+    }
+    p.src = src;
+    return p;
+  }
+
+  // ---------- сам модуль ----------
+  var UI2 = {
+    app: null, step: 1, text: '', p: null, snap: null, saveOrig: null, open: false, result: null, _calcT: null,
+
+    // Нет фото позиции — пустая плашка того же размера, без значка битой картинки
+    noImg: function (el) { el.onerror = null; el.removeAttribute('src'); el.classList.add('ph0'); },
+    mount: function (app) {
+      this.app = app;
+      if (!document.querySelector('.ui2-pill')) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'ui2-pill';
+        b.innerHTML = ico('spark') + 'Новый дизайн';
+        b.title = 'Новый дизайн для покупателя (тест, видят только администраторы)';
+        b.onclick = function () { UI2.show(); };
+        document.body.appendChild(b);
+      }
+      try {
+        var q = new URLSearchParams(location.search).get('ui2');
+        if (q === '1' && !this.open && !this._autoOpened) { this._autoOpened = true; this.show(); }
+      } catch (e) { }
+    },
+    destroy: function () {
+      if (this.open) this.close(false);
+      var b = document.querySelector('.ui2-pill'); if (b) b.remove();
+    },
+
+    // Песочница: снимок state и запрет записи
+    show: function () {
+      var app = this.app; if (!app || this.open) return;
+      this.snap = JSON.stringify(app.state);
+      this.saveOrig = app.saveState;
+      app.saveState = function () { };
+      this.open = true;
+      var root = document.createElement('div');
+      root.id = 'ui2';
+      root.setAttribute('role', 'dialog');
+      root.setAttribute('aria-label', 'Новый дизайн');
+      document.body.appendChild(root);
+      document.documentElement.style.overflow = 'hidden';
+      this.step = 1;
+      this.render();
+    },
+    close: function (keep) {
+      var app = this.app; if (!app || !this.open) return;
+      if (!keep) {
+        try { app.state = JSON.parse(this.snap); } catch (e) { }
+      }
+      app.saveState = this.saveOrig;
+      this.open = false;
+      var root = document.getElementById('ui2'); if (root) root.remove();
+      document.documentElement.style.overflow = '';
+      try { app.render(); } catch (e) { console.warn('[новый дизайн] render', e); }
+      if (keep) { try { app.saveState(); } catch (e) { } }
+    },
+    keepInCalc: async function () {
+      var ok = await this.app.confirm('Открыть этот расчёт в обычном калькуляторе? Текущая смета будет заменена.');
+      if (ok) this.close(true);
+    },
+
+    go: function (n) { this.step = n; this.render(); var r = document.getElementById('ui2'); if (r) r.scrollTop = 0; },
+
+    head: function () {
+      var prog = '';
+      if (this.step > 1) {
+        prog = '<div class="u-progress" aria-label="Шаг ' + this.step + ' из 6">';
+        for (var i = 1; i <= 6; i++) prog += '<i class="' + (i <= this.step ? 'on' : '') + '"></i>';
+        prog += '</div>';
+      }
+      return '<header class="u-head"><a class="u-logo d" onclick="UI2.go(1)">HeatCalc</a><span class="u-test">тест</span>' + prog +
+        '<button type="button" class="u-close" onclick="UI2.close(false)">Обычный вид</button></header>';
+    },
+    render: function () {
+      var root = document.getElementById('ui2'); if (!root) return;
+      var body = this.step === 1 ? this.viewStart() : this.step === 2 ? this.viewParams() : this.viewEstimate();
+      root.innerHTML = this.head() + '<div class="u-wrap">' + body + '</div>';
+      if (this.step === 1) {
+        var ta = root.querySelector('textarea');
+        if (ta) { ta.value = this.text; ta.focus(); this.onType(ta); }
+      }
+      if (this.step >= 2) this.calc();
+    },
+
+    // ---------- шаг 1 ----------
+    viewStart: function () {
+      var shelf = [
+        findItem('GE0Q6RE0CRU') || firstOf('boilers_gas'),
+        findItem('SWH-2110-000150') || firstOf('tanks_optibase'),
+        findItem('SRB-0320-050010') || firstOf('rads'),
+        firstOf('manifolds')
+      ].filter(Boolean);
+      var names = ['Котёл', 'Водонагреватель', 'Радиатор', 'Коллектор'];
+      var tiles = shelf.map(function (it, i) {
+        return '<div class="u-tile">' + imgHtml(it.id, '') + '<div><div class="u-tn">' + (names[i] || shortName(it.name)) + '</div>' +
+          '<div class="u-tb">' + esc(it.brand || 'STOUT') + '</div><div class="u-tp">' + rub(it.price) + '</div></div></div>';
+      }).join('');
+      var chips = ['Дом 160 м² в Подмосковье, газ, радиаторы, бойлер 150 л', 'Дом 120 м², электричество, тёплый пол', 'Дом 200 м², 2 этажа, газ, Екатеринбург'];
+      return '<section class="u-start">' +
+        '<div class="u-eyebrow">Новый расчёт</div>' +
+        '<h1>Расскажите о доме.<br><span>Смету соберём сами.</span></h1>' +
+        '<div class="u-compose"><div class="u-glow"></div><div class="u-compose-in">' +
+        '<textarea rows="2" placeholder="Например: дом 160 м² в Подмосковье, газовый котёл, радиаторы и бойлер на 150 литров" oninput="UI2.onType(this)" onkeydown="UI2.onKey(event)"></textarea>' +
+        '<div class="u-compose-bar"><span class="u-sub">Площадь, город, газ или электричество, радиаторы или тёплый пол</span>' +
+        '<button type="button" class="u-send" id="ui2-send" aria-label="Посчитать" onclick="UI2.submit()">' + ico('up', '', 'stroke-width:2.2') + '</button></div>' +
+        '</div></div>' +
+        '<div class="u-chips">' + chips.map(function (c) { return '<button type="button" class="u-chip" onclick="UI2.chip(this)">' + esc(c) + '</button>'; }).join('') + '</div>' +
+        '<a class="u-manual" onclick="UI2.manual()">Заполнить по шагам вручную ›</a>' +
+        '<div class="u-shelf"><div class="u-shelf-head"><b>Подбираем из реального каталога</b><span class="u-hide-m">4 700+ позиций · STOUT, ROMMER, Haier, BAXI, Vaillant</span></div>' +
+        '<div class="u-tiles">' + tiles + '</div></div>' +
+        '</section>';
+    },
+    onType: function (ta) {
+      this.text = ta.value;
+      var b = document.getElementById('ui2-send'); if (b) b.disabled = !ta.value.trim();
+      ta.style.height = 'auto'; ta.style.height = Math.min(220, Math.max(64, ta.scrollHeight)) + 'px';
+    },
+    onKey: function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.submit(); } },
+    chip: function (el) { this.text = el.textContent; this.submit(); },
+    manual: function () { this.text = ''; this.p = this.withDefaults(parseText('')); this.go(2); },
+    submit: function () {
+      if (!this.text.trim()) return;
+      this.p = this.withDefaults(parseText(this.text));
+      this.go(2);
+    },
+    // То, чего нет в тексте, — разумное умолчание, но помечено «уточните»
+    withDefaults: function (p) {
+      if (!p.area) p.area = 120;
+      if (!p.floors) p.floors = p.area > 180 ? 2 : 1;
+      if (!p.fuel) p.fuel = 'gas';
+      if (p.rad == null && p.tp == null) { p.rad = true; p.tp = false; }
+      p.rad = !!p.rad; p.tp = !!p.tp;
+      if (p.hw == null) p.hw = true;
+      if (!p.city) { var sc = this.app && this.app.state.selectedCity; p.city = sc && sc.name ? sc.name : 'Москва'; }
+      return p;
+    },
+
+    // ---------- шаг 2 ----------
+    viewParams: function () {
+      var p = this.p, s = p.src || {};
+      var ai = function (k) { return s[k] ? ico('spark', 'u-ai') : ''; };
+      var warn = function (k) { return s[k] ? '' : ' warn'; };
+      var note = function (k) { return s[k] ? '' : '<span class="u-note">не указано, взял по умолчанию</span>'; };
+      var seg = function (field, opts) {
+        return '<div class="u-seg">' + opts.map(function (o) {
+          return '<button type="button" class="' + (String(p[field]) === String(o[0]) ? 'on' : '') + '" onclick="UI2.set(\'' + field + '\',' + JSON.stringify(o[0]).replace(/"/g, '&quot;') + ')">' + o[1] + '</button>';
+        }).join('') + '</div>';
+      };
+      var cityList = typeof CITIES_DB !== 'undefined' ? CITIES_DB.map(function (c) { return '<option value="' + esc(c.name) + '">'; }).join('') : '';
+      var sysVal = p.rad && p.tp ? 'both' : p.tp ? 'tp' : 'rad';
+      var parsedAny = Object.keys(s).length > 0;
+      return '<div class="u-cols"><div>' +
+        '<a class="u-back" onclick="UI2.go(1)">' + ico('back', '', 'width:16px;height:16px;stroke-width:2.2') + 'Назад</a>' +
+        '<h1>' + (parsedAny ? 'Вот что я понял.' : 'Пара вопросов о доме.') + '<br><span>Остальное посчитаю сам.</span></h1>' +
+        (p.flat ? '<div class="u-hint u-sub" style="margin-left:0">Квартиры в новом виде пока не считаются — посчитаю как дом.</div>' : '') +
+        '<div class="u-cap">Дом</div><div class="u-grp">' +
+        '<div class="u-rw' + warn('area') + '">Площадь' + note('area') + '<span class="u-val">' + ai('area') + '<input class="u-num" type="number" min="20" max="360" value="' + p.area + '" onchange="UI2.set(\'area\', +this.value)"> м²</span></div>' +
+        '<div class="u-rw' + warn('floors') + '">Этажей' + note('floors') + '<span class="u-val">' + ai('floors') + seg('floors', [[1, '1'], [2, '2']]) + '</span></div>' +
+        '<div class="u-rw' + warn('city') + '">Город' + note('city') + '<span class="u-val">' + ai('city') + '<input class="u-text" list="ui2-cities" value="' + esc(p.city) + '" onchange="UI2.set(\'city\', this.value)"></span></div>' +
+        '</div><datalist id="ui2-cities">' + cityList + '</datalist>' +
+        '<div class="u-cap">Тепло и вода</div><div class="u-grp">' +
+        '<div class="u-rw' + warn('fuel') + '">Котёл' + note('fuel') + '<span class="u-val">' + ai('fuel') + seg('fuel', [['gas', 'Газ'], ['el', 'Электро']]) + '</span></div>' +
+        '<div class="u-rw' + warn('sys') + '">Отопление' + note('sys') + '<span class="u-val">' + ai('sys') +
+        '<div class="u-seg">' + [['rad', 'Радиаторы'], ['tp', 'Тёплый пол'], ['both', 'Оба']].map(function (o) {
+          return '<button type="button" class="' + (sysVal === o[0] ? 'on' : '') + '" onclick="UI2.setSys(\'' + o[0] + '\')">' + o[1] + '</button>';
+        }).join('') + '</div></span></div>' +
+        '<div class="u-rw' + warn('hw') + '">Горячая вода' + note('hw') + '<span class="u-val">' + ai('hw') + seg('hw', [[true, 'Бойлер'], [false, 'Не нужна']]) + '</span></div>' +
+        '</div>' +
+        (parsedAny ? '<div class="u-hint u-sub">' + ico('spark', 'u-ai') + 'взято из вашего описания, можно изменить</div>' : '') +
+        '</div>' +
+        '<aside class="u-card" id="ui2-card">' + this.cardHtml() + '</aside></div>';
+    },
+    cardHtml: function () {
+      var r = this.result;
+      if (!r) return '<div class="u-sub">Считаю…</div>';
+      if (r.error) return '<div class="u-empty">Не получилось посчитать: ' + esc(r.error) + '</div>';
+      var top = r.items.slice().sort(function (a, b) { return (b.sum || 0) - (a.sum || 0); }).slice(0, 4);
+      return '<div class="u-sub" style="font-weight:500">Предварительно</div>' +
+        '<div class="u-total d">' + rub(r.total) + '</div>' +
+        '<div class="u-sub" style="font-size:14px">Оборудование ' + rub(r.eq) + ' · Монтаж ' + rub(r.works) + '</div>' +
+        '<div class="u-list" style="margin-top:16px">' + top.map(function (it) {
+          return '<div class="u-pr">' + imgHtml(it.id || it.originalId) + '<div class="u-pmeta"><div class="u-pn">' + shortName(it.name) + '</div><div class="u-sub">' + esc(it.brand || '') + (it.q > 1 ? ' · ' + it.q + ' ' + esc(it.unit || 'шт') : '') + '</div></div><div class="u-ps">' + rub(it.sum) + '</div></div>';
+        }).join('') +
+        (r.items.length > 4 ? '<div class="u-sub" style="padding-top:8px">Ещё ' + (r.items.length - 4) + ' позиций</div>' : '') + '</div>' +
+        '<button type="button" class="u-cta" onclick="UI2.go(3)">Открыть смету</button>';
+    },
+    set: function (k, v) {
+      var p = this.p; p[k] = v; p.src = p.src || {};
+      p.src[k === 'tp' || k === 'rad' ? 'sys' : k] = 1;
+      this.render();
+    },
+    setSys: function (v) { this.p.rad = v !== 'tp'; this.p.tp = v !== 'rad'; this.p.src.sys = 1; this.render(); },
+
+    // ---------- расчёт: тот же render(), что у калькулятора ----------
+    calc: function () {
+      var self = this;
+      clearTimeout(this._calcT);
+      var card = document.getElementById('ui2-card'); if (card) card.classList.add('u-busy');
+      this._calcT = setTimeout(function () { self.calcNow(); }, 60);
+    },
+    calcNow: function () {
+      var app = this.app, p = this.p;
+      try {
+        // Каждый раз от снимка: прошлые пробы и чужие настройки сметы не накапливаются
+        app.state = JSON.parse(this.snap);
+        var s = app.state;
+        s.objectType = 'house'; s.detailedRooms = false; s.rooms = []; s.swaps = {}; s.qtyOverrides = {};
+        s.disabledSections = []; s.customWorks = {}; s.optItems = {}; s.userAddedEq = [];
+        s.water = false; s.waterInput = false; s.well = false; s.ventilationEnabled = false; s.snowMelt = false;
+        s.selectedCity = null; s.projectName = 'Новый дизайн, дом ' + p.area + ' м²';
+        app.applyOprosData({ area: p.area, floors: p.floors, rad: p.rad, tp: p.tp, fuel: p.fuel, hw: p.hw, city: p.city,
+          tpArea: p.tp ? Math.round(p.area * (p.rad ? 0.3 : 0.85)) : 0 });
+        app.render();
+        var items = (app.currentEquipmentList || []).filter(function (i) { return !i.isOpt && !i.custSupply && (i.sum || 0) > 0; });
+        var eq = app.lastEqSum || 0, works = app.lastWorksSum || 0;
+        this.result = { items: items, eq: eq, works: works, total: eq + works };
+      } catch (e) {
+        console.warn('[новый дизайн] расчёт', e);
+        this.result = { error: e.message || String(e) };
+      }
+      var card = document.getElementById('ui2-card');
+      if (card) { card.innerHTML = this.cardHtml(); card.classList.remove('u-busy'); }
+      var est = document.getElementById('ui2-est');
+      if (est) est.outerHTML = this.estimateBody();
+      var cap = document.getElementById('ui2-capsule');
+      if (cap) cap.outerHTML = this.capsuleHtml();
+    },
+
+    // ---------- шаг 3 ----------
+    viewEstimate: function () {
+      var p = this.p;
+      var city = p.cityLabel || p.city;
+      var what = [p.fuel === 'gas' ? 'газ' : 'электричество', p.rad && p.tp ? 'радиаторы и тёплый пол' : p.tp ? 'тёплый пол' : 'радиаторы', p.hw ? 'горячая вода' : ''].filter(Boolean).join(' · ');
+      return '<div style="padding-top:28px;max-width:860px">' +
+        '<a class="u-back" onclick="UI2.go(2)">' + ico('back', '', 'width:16px;height:16px;stroke-width:2.2') + 'Параметры</a>' +
+        '<div class="u-est-head"><div><h1 style="font-size:40px">Дом, ' + p.area + ' м²</h1>' +
+        '<div class="u-sub" style="font-size:15px;margin-top:6px">' + esc(city) + ' · ' + esc(what) + '</div></div></div>' +
+        this.estimateBody() + '</div>' + this.capsuleHtml();
+    },
+    estimateBody: function () {
+      var r = this.result;
+      if (!r) return '<div id="ui2-est" class="u-empty">Считаю…</div>';
+      if (r.error) return '<div id="ui2-est" class="u-empty">Не получилось посчитать: ' + esc(r.error) + '</div>';
+      var groups = [], byKey = {};
+      r.items.forEach(function (it) {
+        var k = secTitle(it.sectionTitle);
+        if (!byKey[k]) { byKey[k] = { title: k, items: [], sum: 0 }; groups.push(byKey[k]); }
+        byKey[k].items.push(it); byKey[k].sum += it.sum || 0;
+      });
+      var open = this._openSec || {};
+      var html = groups.map(function (g, gi) {
+        var list = g.items;
+        var showAll = !!open[g.title];
+        var shown = showAll ? list : list.slice(0, 3);
+        var rows = shown.map(function (it) {
+          return '<div class="u-rw">' + imgHtml(it.id || it.originalId) + '<div class="u-pmeta"><div class="u-pn">' + shortName(it.name) + '</div>' +
+            '<div class="u-sub">' + esc(it.brand || '') + '</div></div><span class="u-val">' + (it.q || 1) + ' ' + esc(it.unit || 'шт') +
+            '<b class="u-ps" style="min-width:96px;text-align:right;color:var(--u-text)">' + rub(it.sum) + '</b></span></div>';
+        }).join('');
+        if (list.length > 3 && !showAll) rows += '<div class="u-rw u-more" onclick="UI2.openSec(' + gi + ')">Ещё ' + (list.length - 3) + ' позиций<span class="u-val">›</span></div>';
+        return '<div class="u-cap"><span>' + esc(g.title) + '</span><span style="margin-left:auto">' + rub(g.sum) + '</span></div><div class="u-grp u-sec">' + rows + '</div>';
+      }).join('');
+      this._groups = groups;
+      return '<div id="ui2-est">' + (html || '<div class="u-empty">Смета пустая — проверьте параметры.</div>') +
+        '<div class="u-hint u-sub" style="margin-left:20px">' + ico('check', 'u-ok', 'width:15px;height:15px') + 'Посчитано тем же расчётом, что и калькулятор монтажника: теплопотери, подбор, обвязка</div></div>';
+    },
+    openSec: function (gi) {
+      var g = this._groups && this._groups[gi]; if (!g) return;
+      this._openSec = this._openSec || {}; this._openSec[g.title] = true;
+      var est = document.getElementById('ui2-est'); if (est) est.outerHTML = this.estimateBody();
+    },
+    capsuleHtml: function () {
+      if (this.step !== 3) return '';
+      var r = this.result || {};
+      return '<div class="u-capsule" id="ui2-capsule"><div style="line-height:1.15"><div class="u-sub">Предварительно, с монтажом</div>' +
+        '<div class="d" style="font-size:24px;font-weight:600;letter-spacing:-.8px">' + (r.total ? rub(r.total) : '—') + '</div></div>' +
+        '<button type="button" class="u-btn2" style="margin-left:auto" onclick="UI2.keepInCalc()">Открыть в калькуляторе</button>' +
+        '<button type="button" class="u-cta" disabled title="Шаг 4 (заявка монтажнику) — следующий этап">Получить точную смету</button></div>';
+    }
+  };
+
+  window.UI2 = UI2;
+})();
