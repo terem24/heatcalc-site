@@ -81,6 +81,7 @@
       '.pw-note{font-size:11px;line-height:1.35;margin:3px 0;color:#475569}' +
       '.pw-note.ok{color:#15803d}.pw-note.bad{color:#b45309}' +
       '.pw-hint{font-size:11px;color:#64748b;line-height:1.35;margin:4px 0}' +
+      '.pw-sw{display:flex;gap:7px;margin:6px 0}.pw-sw button{width:24px;height:24px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #cbd5e1;padding:0;cursor:pointer}.pw-sw button.on{box-shadow:0 0 0 2px #2563eb}.pw-sw button i{display:block;width:100%;height:100%;border-radius:50%}' +
       '.pw-sub{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748b;margin:10px 0 4px;padding-top:8px;border-top:1px solid #e2e8f0}' +
       '.p3d-panel .pw-go{width:100%;background:#4f6bed;color:#fff;border-radius:10px;padding:7px 8px;margin-top:6px}' +
       '.p3d-panel .pw-go:disabled{background:#9aa8d6;cursor:default}' +
@@ -335,7 +336,15 @@
     wool: { tw: 0.5, th: 0.5, w: 256, h: 256, base: 0xe9c46a, name: 'Минвата' },
     eps: { tw: 0.5, th: 0.5, w: 256, h: 256, base: 0xf5f5f0, name: 'Пенополистирол' },
     xps: { tw: 0.6, th: 0.6, w: 256, h: 256, base: 0xf2b680, name: 'XPS' },
-    roof: { tw: 0.35, th: 0.35, w: 256, h: 256, base: 0x5b6472, name: 'Кровля' }
+    roof: { tw: 0.35, th: 0.35, w: 256, h: 256, base: 0x5b6472, name: 'Кровля' },
+    // фасадная отделка (наружный слой): штукатурка fs_, облицовочный кирпич fb_, сайдинг sd_, планкен pl_
+    fs_white: { tw: 1, th: 1, w: 128, h: 128, base: 0xf1eee6, name: 'Белая' }, fs_beige: { tw: 1, th: 1, w: 128, h: 128, base: 0xe3d3b4, name: 'Бежевая' },
+    fs_grey: { tw: 1, th: 1, w: 128, h: 128, base: 0xb9bcc0, name: 'Серая' }, fs_dark: { tw: 1, th: 1, w: 128, h: 128, base: 0x6d737a, name: 'Графит' },
+    fb_red: { tw: 0.5, th: 0.3, w: 256, h: 160, base: 0xb0523c, name: 'Красный' }, fb_yel: { tw: 0.5, th: 0.3, w: 256, h: 160, base: 0xd8b472, name: 'Жёлтый' },
+    fb_white: { tw: 0.5, th: 0.3, w: 256, h: 160, base: 0xe6e0d2, name: 'Белый' },
+    sd_white: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0xeeeeea, name: 'Белый' }, sd_grey: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0x9aa3ab, name: 'Серый' },
+    sd_green: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0x86a08c, name: 'Зелёный' }, sd_dark: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0x4d5660, name: 'Графит' },
+    pl_light: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0xd7a86a, name: 'Светлый' }, pl_dark: { tw: 0.4, th: 0.4, w: 256, h: 256, base: 0x6e4d36, name: 'Тёмный' }
   };
   // слово из названия материала (поле w.mat плана или name из справочника) -> вид текстуры
   var KIND_BY_WORD = [['газобетон', 'gas'], ['пеноблок', 'gas'], ['кирпич', 'brick'], ['керам', 'ceram'], ['брус', 'timber'], ['каркас', 'frame'], ['железобетон', 'concrete'],
@@ -359,7 +368,7 @@
   function texDraw(kind, g, W, H, R) {
     var d = TEX[kind], b = d.base, i, j, x, y;
     g.fillStyle = shade(b, 1); g.fillRect(0, 0, W, H);
-    if (kind === 'brick') {
+    if (kind === 'brick' || kind.indexOf('fb_') === 0) {
       g.fillStyle = '#d9d0c3'; g.fillRect(0, 0, W, H);
       var ch = H / 4;
       for (j = 0; j < 4; j++) for (i = -1; i < 3; i++) {
@@ -397,14 +406,26 @@
       speckle(g, W, H, R, b, 1800, 0.22);
       g.strokeStyle = 'rgba(80,90,100,.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 0); g.lineTo(W, 0); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.moveTo(0, 0); g.lineTo(0, H); g.stroke();
       g.fillStyle = 'rgba(70,80,90,.45)'; [[64, 64], [192, 64], [64, 192], [192, 192]].forEach(function (p) { g.beginPath(); g.arc(p[0], p[1], 4, 0, 6.3); g.fill(); });
-    } else if (kind === 'gyps' || kind === 'plaster') {
-      speckle(g, W, H, R, b, 500, kind === 'plaster' ? 0.14 : 0.06);
+    } else if (kind === 'gyps' || kind === 'plaster' || kind.indexOf('fs_') === 0) {
+      speckle(g, W, H, R, b, 500, kind === 'gyps' ? 0.06 : 0.14);
     } else if (kind === 'wool') {
       for (i = 0; i < 1400; i++) { g.strokeStyle = shade(b, 0.8 + R() * 0.4); g.lineWidth = 1; x = R() * W; y = R() * H; var a = R() * 6.3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 9, y + Math.sin(a) * 9); g.stroke(); }
     } else if (kind === 'eps') {
       for (i = 0; i < 900; i++) { g.fillStyle = shade(b, 0.9 + R() * 0.1); g.beginPath(); g.arc(R() * W, R() * H, 2 + R() * 2.5, 0, 6.3); g.fill(); }
     } else if (kind === 'xps') {
       speckle(g, W, H, R, b, 500, 0.1); g.strokeStyle = 'rgba(160,90,40,.35)'; g.lineWidth = 2; g.strokeRect(1, 1, W - 2, H - 2);
+    } else if (kind.indexOf('sd_') === 0) {   // сайдинг: горизонтальные доски внахлёст, по 200 мм
+      for (j = 0; j < 2; j++) {
+        var sg = g.createLinearGradient(0, j * 128, 0, j * 128 + 128);
+        sg.addColorStop(0, shade(b, 1.07)); sg.addColorStop(0.82, shade(b, 0.98)); sg.addColorStop(1, shade(b, 0.7));
+        g.fillStyle = sg; g.fillRect(0, j * 128, W, 128); g.fillStyle = shade(b, 0.52); g.fillRect(0, j * 128 + 125, W, 3);
+      }
+    } else if (kind.indexOf('pl_') === 0) {   // планкен: узкие доски по 100 мм с зазором и волокном
+      for (j = 0; j < 4; j++) {
+        g.fillStyle = shade(b, 0.92 + R() * 0.16); g.fillRect(0, j * 64, W, 62);
+        for (i = 0; i < 14; i++) { g.strokeStyle = shade(b, 0.7 + R() * 0.2); g.globalAlpha = 0.25 + R() * 0.2; g.lineWidth = 1; y = j * 64 + 5 + R() * 52; g.beginPath(); g.moveTo(R() * 60, y); g.lineTo(90 + R() * 166, y + (R() - 0.5) * 2); g.stroke(); }
+        g.globalAlpha = 1; g.fillStyle = shade(b, 0.45); g.fillRect(0, j * 64 + 62, W, 2);
+      }
     } else if (kind === 'roof') {   // металлочерепица: ряды ступеней и рёбра волны
       for (j = 0; j < 4; j++) {
         var rg = g.createLinearGradient(0, j * 64, 0, j * 64 + 64);
@@ -478,12 +499,21 @@
   function coreKind(st) { var b = null; st.forEach(function (q) { if (q.kind && (!b || q.t > b.t)) b = q; }); return b ? b.kind : null; }
   /** Из чего сложена стена: [{ kind, t }] изнутри наружу. Свой материал стены главнее общего пирога; слои подгоняются под толщину стены на плане. */
   function wallStack(w, layers) {
+    var st = null;
     if (w.k !== 'int' && !w.mat && layers) {
       var tot = 0; layers.forEach(function (l) { tot += l.t; });
-      if (tot > 0) return layers.map(function (l) { return { kind: l.kind, t: l.t * w.t / tot }; });
+      if (tot > 0) st = layers.map(function (l) { return { kind: l.kind, t: l.t * w.t / tot }; });
     }
-    return [{ kind: kindOfName(w.mat), t: w.t }];
+    if (!st) st = [{ kind: kindOfName(w.mat), t: w.t }];
+    var fk = facNow();   // фасадная отделка - тонкий слой снаружи наружных стен
+    if (w.k !== 'int' && fk) st = st.concat([{ kind: fk, t: FAC_T }]);
+    return st;
   }
+  // Фасад: [ключ, название, [[вариант, название], ...]]; id отделки = ключ + '_' + вариант. Чисто для вида, на расчёт не влияет; выбор помнится в браузере.
+  var FAC = [['fs', 'Штукатурка'], ['fb', 'Кирпич'], ['sd', 'Сайдинг'], ['pl', 'Планкен']];
+  var FAC_T = 0.03;
+  var facId = (function () { try { return localStorage.getItem('p3d_facade') || ''; } catch (e) { return ''; } })();
+  function facNow() { return facId && TEX[facId] ? facId : null; }
 
   /** Углы ломаной скругляются дугой (изгиб трубы не острее 5 диаметров): вместо ломаных стыков - плавные повороты. */
   function roundCorners(T, v, R) {
@@ -1311,8 +1341,26 @@
     h += '<button type="button" class="pw-go" data-pwapply="1"' + (!P.length || I.same ? ' disabled' : '') + ' title="Записать слои в калькулятор: пересчитаются теплопотери и мощность котла">' + (I.same ? 'Уже в расчёте' : 'Передать в расчёт') + '</button>';
     if (pieOvr !== undefined && !I.same) h += '<button type="button" class="pw-reset" data-pwreset="1">Вернуть как в расчёте</button>';
     if (S.pieMsg) h += '<div class="pw-msg">' + S.pieMsg + '</div>';
+    h += facBlock();
     h += glzBlock();
     el.innerHTML = h;
+  }
+  /** Блок «Фасад»: отделка наружных стен на модели. Только вид: на теплопотери и смету не влияет. */
+  function facBlock() {
+    var cur = facNow() || '', kind = cur.slice(0, 2), h = '<div class="pw-sub">Фасад</div><div class="pw-chips"><button type="button" data-fc=""' + (cur ? '' : ' class="on"') + '>Как есть</button>';
+    FAC.forEach(function (q) { h += '<button type="button" data-fc="' + q[0] + '_' + Object.keys(TEX).filter(function (k) { return k.indexOf(q[0] + '_') === 0; })[0].slice(3) + '"' + (kind === q[0] ? ' class="on"' : '') + '>' + q[1] + '</button>'; });
+    h += '</div>';
+    if (cur) {
+      h += '<div class="pw-sw">' + Object.keys(TEX).filter(function (k) { return k.indexOf(kind + '_') === 0; }).map(function (k) {
+        return '<button type="button" data-fc="' + k + '"' + (k === cur ? ' class="on"' : '') + ' title="' + TEX[k].name + '"><i style="background:#' + ('000000' + TEX[k].base.toString(16)).slice(-6) + '"></i></button>';
+      }).join('') + '</div><div class="pw-hint">Отделка на модели наружных стен, цвет по кружкам. На теплопотери не влияет.</div>';
+    }
+    return h;
+  }
+  function facApply(id) {
+    facId = id || '';
+    try { localStorage.setItem('p3d_facade', facId); } catch (e) { }
+    S.rebuildWalls(houseLayers()); wallsRender();
   }
   /** Блок «Окна»: тип остекления на модели, сопротивление, потери через окна плана и передача в расчёт. */
   function glzBlock() {
@@ -1356,6 +1404,7 @@
     else if (b.hasAttribute('data-pwdel')) { S.pie.splice(+g('data-pwdel'), 1); S.pieSel = -1; pieApply(); }
     else if (b.hasAttribute('data-pwreset')) { var sp = savedPie(); S.pie = sp ? sp.map(function (l) { return { id: l.id, thick: l.thick }; }) : []; S.pieSel = -1; pieOvr = undefined; S.pieMsg = ''; S.rebuildWalls(pieToLayers(sp)); wallsRender(); }
     else if (b.hasAttribute('data-pwapply')) wallsToCalc();
+    else if (b.hasAttribute('data-fc')) facApply(g('data-fc'));
     else if (b.hasAttribute('data-gz')) glzApply(g('data-gz'));
     else if (b.hasAttribute('data-gzreset')) { glzOvr = undefined; S.glzMsg = ''; S.rebuildWalls(houseLayers()); wallsRender(); }
     else if (b.hasAttribute('data-gzapply')) glzToCalc();
@@ -1399,7 +1448,7 @@
     h += '<div style="margin-top:4px;font-weight:700;font-size:11px;letter-spacing:.06em;opacity:.7">СЛОИ <span style="font-weight:400;opacity:.7">трубы ×2</span></div>';
     LAYERS.forEach(function (l) { h += '<label><input type="checkbox" data-l="' + l[0] + '" checked> ' + l[1] + '</label>'; });
     h += '<label title="Двускатная кровля по габариту дома, условная: видна, когда разрез выключен"><input type="checkbox" data-l="roof" checked> Крыша</label>';
-    panel.innerHTML = h + '</div><button type="button" data-walls="1" class="p3d-link" title="Необязательно: материал и слои наружных стен и тип окон, их влияние на теплопотери">Стены и окна \u25b8</button><div class="p3d-walls" style="display:none"></div>';
+    panel.innerHTML = h + '</div><button type="button" data-walls="1" class="p3d-link" title="Необязательно: материал и слои наружных стен и тип окон, отделка фасада и влияние на теплопотери">Стены и окна \u25b8</button><div class="p3d-walls" style="display:none"></div>';
     panel.onclick = function (e) {
       var x = e.target.closest && e.target.closest('[data-kpx]');
       if (x) { var vv = kpViews(); vv.splice(parseInt(x.getAttribute('data-kpx'), 10), 1); kpSave(vv); kpRender(); return; }
@@ -1411,7 +1460,7 @@
         if (po) wallsOpen();
         return;
       }
-      if (b.hasAttribute('data-pw') || b.hasAttribute('data-pwadd') || b.hasAttribute('data-pwdel') || b.hasAttribute('data-pwapply') || b.hasAttribute('data-pwreset') || b.hasAttribute('data-gz') || b.hasAttribute('data-gzapply') || b.hasAttribute('data-gzreset')) { wallsClick(b); return; }
+      if (b.hasAttribute('data-pw') || b.hasAttribute('data-pwadd') || b.hasAttribute('data-pwdel') || b.hasAttribute('data-pwapply') || b.hasAttribute('data-pwreset') || b.hasAttribute('data-fc') || b.hasAttribute('data-gz') || b.hasAttribute('data-gzapply') || b.hasAttribute('data-gzreset')) { wallsClick(b); return; }
       if (b.getAttribute('data-kp') === 'add') { kpAdd(); return; }
       if (b.getAttribute('data-more')) {
         var mo = panel.querySelector('.p3d-more'), open = mo.style.display === 'none';
