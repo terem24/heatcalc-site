@@ -1284,6 +1284,8 @@ const Tour = {
                     if (r && r.error) { console.warn('[Tour] отметка не записана:', r.error.message); return null; }
                     const until = r && r.data && r.data.pro_until ? r.data.pro_until : null;
                     if (until) this.applyTrialPro(until);
+                    // Обучение записано: если анкета заполнена и поставщика нет, привязать к поставщику по умолчанию
+                    try { if (typeof app !== 'undefined' && app.tryAutoBindDistributor) app.tryAutoBindDistributor(); } catch (e) { }
                     return until;
                 })
                 .catch(() => null);
