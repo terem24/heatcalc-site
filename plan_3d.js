@@ -1049,7 +1049,7 @@
   var roofSet = (function () {
     var o = null; try { o = JSON.parse(localStorage.getItem('p3d_roof')); } catch (e) { }
     o = o && typeof o === 'object' ? o : {};
-    return { t: ROOF_TYPES.some(function (q) { return q[0] === o.t; }) ? o.t : 'gable', rot: (o.rot | 0) & 3, a: Math.max(10, Math.min(45, (o.a | 0) || 30)), m: ROOF_KINDS.indexOf(o.m) >= 0 ? o.m : 'roof', ch: !!o.ch, dw: !!o.dw };
+    return { t: ROOF_TYPES.some(function (q) { return q[0] === o.t; }) ? o.t : 'gable', rot: (o.rot | 0) & 3, a: Math.max(10, Math.min(45, (o.a | 0) || 30)), m: ROOF_KINDS.indexOf(o.m) >= 0 ? o.m : 'roof', ch: !!o.ch, dw: !!o.dw, oh: isFinite(o.oh) && o.oh !== null ? Math.max(0, Math.min(1, +o.oh)) : 0.45, ph: isFinite(o.ph) && o.ph !== null ? Math.max(0, Math.min(1.2, +o.ph)) : 0.34 };
   })();
   function roofSave() { try { localStorage.setItem('p3d_roof', JSON.stringify(roofSet)); } catch (e) { } }
 
@@ -1061,7 +1061,7 @@
     var wd = bx.x1 - bx.x0, dp = bx.z1 - bx.z0;
     if (wd < 3 || dp < 3) return;
     var wallTop = top; top += 0.04;   // кровля чуть выше верха стен: иначе линии стен z-борятся с её гранью
-    var rs = roofSet, oh = 0.45, cx = (bx.x0 + bx.x1) / 2, cz = (bx.z0 + bx.z1) / 2, rm = texMat(T, mats, rs.m), rt = TEX[rs.m];
+    var rs = roofSet, oh = rs.oh, cx = (bx.x0 + bx.x1) / 2, cz = (bx.z0 + bx.z1) / 2, rm = texMat(T, mats, rs.m), rt = TEX[rs.m];
     var cap = mats['rcap_' + rs.m] = mats['rcap_' + rs.m] || new T.MeshStandardMaterial({ color: new T.Color(rt.base).multiplyScalar(0.78), roughness: 0.7 });
     var wm = wallKind ? texMat(T, mats, wallKind) : (mats.extD = mats.extD || new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, side: T.DoubleSide })), gk = wallKind ? TEX[wallKind] : null;
     // плоская грань: плитка идёт вдоль карниза и вверх по скату; контур - как у стен
@@ -1156,10 +1156,12 @@
       var sg2 = new T.BoxGeometry(wd + 2 * oh, 0.22, dp + 2 * oh);
       var fm = mats.rflat = mats.rflat || new T.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.95 });   // плоская кровля - ровная мембрана, не плитка
       var sm = new T.Mesh(sg2, fm); sm.position.set(cx, top + 0.11, cz); sm.castShadow = true; grp.add(sm);
-      var x0 = bx.x0 - oh + 0.06, x1 = bx.x1 + oh - 0.06, z0 = bx.z0 - oh + 0.06, z1 = bx.z1 + oh - 0.06, py = top + 0.22 + 0.17;
-      bar([x0, py, z0], [x1, py, z0], 0.12, 0.34, W); bar([x0, py, z1], [x1, py, z1], 0.12, 0.34, W);
-      bar([x0, py, z0], [x0, py, z1], 0.12, 0.34, W); bar([x1, py, z0], [x1, py, z1], 0.12, 0.34, W);
-      if (rs.ch) chimney(bx.x1 - 1.1, bx.z0 + 1.1, top + 0.15, top + 1.2);
+      var x0 = bx.x0 - oh + 0.06, x1 = bx.x1 + oh - 0.06, z0 = bx.z0 - oh + 0.06, z1 = bx.z1 + oh - 0.06, ph = rs.ph, py = top + 0.22 + ph / 2;
+      if (ph > 0.02) {   // парапет по периметру плиты; высота и вынос плиты - из настроек
+        bar([x0 - 0.06, py, z0], [x1 + 0.06, py, z0], 0.12, ph, W); bar([x0 - 0.06, py, z1], [x1 + 0.06, py, z1], 0.12, ph, W);
+        bar([x0, py, z0], [x0, py, z1], 0.12, ph, W); bar([x1, py, z0], [x1, py, z1], 0.12, ph, W);
+      }
+      if (rs.ch) chimney(bx.x1 - 1.1, bx.z0 + 1.1, top + 0.15, Math.max(top + 1.2, top + 0.22 + ph + 0.6));
     }
   }
   function roofBlock() {
@@ -1168,6 +1170,8 @@
       h += '<div class="pw-chips"><button type="button" data-rrot="1">\u27f3 ' + (rs.t === 'shed' ? 'Повернуть скат' : 'Повернуть конёк') + '</button></div>';
       h += '<label class="pw-ang">Уклон <input type="range" min="10" max="45" step="1" value="' + rs.a + '" data-ra="1"> <b>' + rs.a + '\u00b0</b></label>';
     }
+    h += '<label class="pw-ang">Вынос карниза <input type="range" min="0" max="1" step="0.05" value="' + rs.oh + '" data-rs="oh"> <b>' + Math.round(rs.oh * 100) + ' см</b></label>';
+    if (rs.t === 'flat') h += '<label class="pw-ang">Парапет <input type="range" min="0" max="1.2" step="0.05" value="' + rs.ph + '" data-rs="ph"> <b>' + Math.round(rs.ph * 100) + ' см</b></label>';
     h += '<div class="pw-chips"><button type="button" data-rx="ch"' + (rs.ch ? ' class="on"' : '') + '>Труба</button>' +
       (rs.t === 'gable' || rs.t === 'hip' ? '<button type="button" data-rx="dw"' + (rs.dw ? ' class="on"' : '') + '>Мансардные окна</button>' : '') + '</div>';
     h += '<div class="pw-sw">' + ROOF_KINDS.map(function (k) {
@@ -1779,6 +1783,11 @@
     panel.oninput = function (e) {
       var t = e.target;
       if (t.id === 'p3d_cut') setCut(parseFloat(t.value));
+      else if (t.getAttribute && t.getAttribute('data-rs') != null) {
+        var rk = t.getAttribute('data-rs'); roofSet[rk] = Math.max(0, Math.min(rk === 'ph' ? 1.2 : 1, parseFloat(t.value) || 0)); roofSave();
+        if (t.nextElementSibling) t.nextElementSibling.textContent = Math.round(roofSet[rk] * 100) + ' см';
+        roofRebuild();
+      }
       else if (t.getAttribute && t.getAttribute('data-ra') != null) {
         roofSet.a = Math.max(10, Math.min(45, parseInt(t.value, 10) || 30)); roofSave();
         if (t.nextElementSibling) t.nextElementSibling.textContent = roofSet.a + '\u00b0';
