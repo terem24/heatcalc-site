@@ -183,7 +183,7 @@
         ew.forEach(function (w) {
           var L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), op = 0;
           (w.ops || []).forEach(function (o) { op += o.w * o.h; });
-          var key = (w.k === 'int' ? 'Внутренняя' : 'Наружная') + '|' + (w.mat || 'не задан') + '|' + Math.round(w.t * 100);
+          var key = (w.k === 'int' ? 'Внутренняя' : 'Наружная') + '|' + (w.mat || 'не задан') + (w.ins ? ' + ' + String(w.ins.mat || 'утеплитель').toLowerCase() + ' ' + Math.round(w.ins.t * 100) + ' см' : '') + '|' + Math.round(w.t * 100);
           var g = gr[key] = gr[key] || { n: 0, len: 0, area: 0 };
           g.n++; g.len += L; g.area += Math.max(0, L * hgt - op);
         });
@@ -505,6 +505,8 @@
       if (tot > 0) st = layers.map(function (l) { return { kind: l.kind, t: l.t * w.t / tot }; });
     }
     if (!st) st = [{ kind: kindOfName(w.mat), t: w.t }];
+    // утеплитель, заданный у этой стены на плане («51 кирпич + 10 пенополистирол»): слой снаружи; в общем пироге он уже есть
+    if (w.k !== 'int' && w.ins && w.ins.t > 0 && (w.mat || !layers)) st = st.concat([{ kind: kindOfName(w.ins.mat) || 'eps', t: w.ins.t }]);
     var fk = facNow();   // фасадная отделка - тонкий слой снаружи наружных стен
     if (w.k !== 'int' && fk) st = st.concat([{ kind: fk, t: FAC_T }]);
     return st;
