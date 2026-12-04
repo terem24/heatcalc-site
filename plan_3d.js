@@ -81,6 +81,7 @@
       '.pw-note{font-size:11px;line-height:1.35;margin:3px 0;color:#475569}' +
       '.pw-note.ok{color:#15803d}.pw-note.bad{color:#b45309}' +
       '.pw-hint{font-size:11px;color:#64748b;line-height:1.35;margin:4px 0}' +
+      '.pw-sub{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748b;margin:10px 0 4px;padding-top:8px;border-top:1px solid #e2e8f0}' +
       '.p3d-panel .pw-go{width:100%;background:#4f6bed;color:#fff;border-radius:10px;padding:7px 8px;margin-top:6px}' +
       '.p3d-panel .pw-go:disabled{background:#9aa8d6;cursor:default}' +
       '.p3d-panel .pw-reset{color:#64748b;font-weight:500;padding:4px}' +
@@ -277,7 +278,7 @@
   }
 
   function teardown() {
-    pieOvr = undefined;
+    pieOvr = undefined; glzOvr = undefined;
     if (!S) return;
     cancelAnimationFrame(S.raf);
     if (S.ro) S.ro.disconnect();
@@ -443,6 +444,18 @@
     ['minwool', 'Минвата', 0.042], ['xps', 'XPS', 0.032], ['plaster_cement', 'Штукатурка', 0.93], ['plaster_gypsum', 'Гипсокартон', 0.21]];
   var PIE_PRESETS = [['Газобетон + утеплитель', [['gas_d500', 300], ['minwool', 100]]], ['Кирпич + утеплитель', [['brick_clay', 380], ['minwool', 100]]],
     ['Керамблок + утеплитель', [['ceramic_block', 380], ['minwool', 50]]], ['Брус', [['wood_pine', 200]]]];
+  // Остекление: те же id и сопротивление R, что в GLAZING_DB (catalog.js); [id, название, R, число стёкол в пакете]
+  var GLZ = [['glz_single', 'Одинарное стекло', 0.17, 1], ['glz_1cam', '1-камерный пакет', 0.38, 2], ['glz_2cam', '2-камерный пакет', 0.51, 3], ['glz_3cam', '3-камерный, i-стекло', 0.80, 4]];
+  var GLZ_DEF = 'glz_2cam';   // по нему калькулятор считает окна, пока остекление не выбрано
+  var glzOvr;   // тип окон, который примеряют в панели 3D; undefined - как в калькуляторе
+  function glzSpec(id) { for (var i = 0; i < GLZ.length; i++) if (GLZ[i][0] === id) return GLZ[i]; return GLZ[2]; }
+  function savedGlz() {
+    var st = null, h = hostApp();
+    if (h && h.state) st = h.state;
+    if (!st) { try { st = JSON.parse(localStorage.getItem('stout_save')); } catch (e) { st = null; } }
+    return st && st.glazingEnabled && st.glazingMatId ? glzSpec(st.glazingMatId)[0] : null;
+  }
+  function glzNow() { return glzOvr !== undefined ? glzOvr : (savedGlz() || GLZ_DEF); }
   var pieOvr;   // слои, которые монтажник примеряет в панели 3D (до передачи в расчёт); undefined - брать из калькулятора
   function hostApp() { try { return (G.radHostApp && G.radHostApp()) || null; } catch (e) { return null; } }
   function pieLambda(id) { for (var i = 0; i < PIE_MATS.length; i++) if (PIE_MATS[i][0] === id) return PIE_MATS[i][2]; return 0; }
@@ -848,9 +861,20 @@
       if (o.k === 'win') {
         piece(s0, s1, 0, Math.min(H, o.sill));            // под окном
         piece(s0, s1, top, H);                            // над окном
-        var gl = new T.Mesh(new T.BoxGeometry(s1 - s0, top - o.sill, 0.04), mats.glass);
-        gl.position.set(w.a[0] + ux * (s0 + s1) / 2, y0 + (o.sill + top) / 2, w.a[1] + uy * (s0 + s1) / 2);
-        gl.rotation.y = rotY; grp.add(gl);
+        // стеклопакет: столько стёкол, сколько в выбранном типе остекления, с дистанционной рамкой по краю
+        var gz = glzSpec(glzNow()), gn = gz[3], gk = 'glz_' + gz[0], gstep = 0.016, gi2, gcx = w.a[0] + ux * (s0 + s1) / 2, gcz = w.a[1] + uy * (s0 + s1) / 2, gcy = y0 + (o.sill + top) / 2;
+        mats[gk] = mats[gk] || new T.MeshStandardMaterial({ color: gn === 4 ? 0x86c9bd : gn === 1 ? 0xb4d6ee : 0x93c5fd, transparent: true, opacity: gn === 1 ? 0.3 : 0.22, roughness: 0.08, metalness: gn === 4 ? 0.3 : 0.05, depthWrite: false });
+        for (gi2 = 0; gi2 < gn; gi2++) {
+          var gl = new T.Mesh(new T.BoxGeometry(s1 - s0 - 0.02, top - o.sill - 0.02, 0.005), mats[gk]);
+          gl.position.set(gcx, gcy, gcz); gl.rotation.y = rotY; gl.translateZ((gi2 - (gn - 1) / 2) * gstep); grp.add(gl);
+        }
+        if (gn > 1) {
+          var gdep = (gn - 1) * gstep + 0.01, gw = s1 - s0 - 0.02, gh = top - o.sill - 0.02;
+          [[0, gh / 2 - 0.007, gw, 0.014], [0, -gh / 2 + 0.007, gw, 0.014], [-gw / 2 + 0.007, 0, 0.014, gh], [gw / 2 - 0.007, 0, 0.014, gh]].forEach(function (q) {
+            var sp = new T.Mesh(new T.BoxGeometry(q[2], q[3], gdep), mats.dark);
+            sp.position.set(gcx, gcy, gcz); sp.rotation.y = rotY; sp.translateX(q[0]); sp.translateY(q[1]); grp.add(sp);
+          });
+        }
         // рама окна: четыре бруска и, у широких окон, средняя перемычка; подоконник выступает наружу
         frameOf(T, grp, mats, w, ux, uy, rotY, (s0 + s1) / 2, y0, s1 - s0, o.sill, top, 0.05, mats.frame);
         var sl = new T.Mesh(new T.BoxGeometry(s1 - s0 + 0.1, 0.03, w.t + 0.1), mats.frame);
@@ -949,7 +973,7 @@
     var elevBy = {}, sewF = -1, wCollF = -1;
     G.DATA.floors.forEach(function (f, i) { if (sewF < 0 && (f.smain || []).length) sewF = i; });
     try { var wc0 = G.DATA.floors[0].water && G.DATA.floors[0].water.coll; if (wc0) wCollF = wc0.fl | 0; } catch (e) { }
-    var wlayers = houseLayers(), caps = [], topKind = null, topBox = null, wallJobs = [], extArea = 0, extT = [];
+    var wlayers = houseLayers(), caps = [], topKind = null, topBox = null, wallJobs = [], extArea = 0, extT = [], winArea = 0;
     var floors = [], elev = 0, minX = 1e9, minZ = 1e9, maxX = -1e9, maxZ = -1e9, totalH = 0, lg = {};
     LAYERS.forEach(function (l) { lg[l[0]] = []; });
     data.forEach(function (fl) {
@@ -999,6 +1023,7 @@
         if (w.k !== 'int') {   // для подсказки о теплопотерях: площадь наружных стен без проёмов и их толщина на плане
           var wl = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), wo = 0; (w.ops || []).forEach(function (o) { wo += o.w * o.h; });
           extArea += Math.max(0, wl * fl.h - wo); extT.push(w.t);
+          (w.ops || []).forEach(function (o) { if (o.k === 'win') winArea += o.w * o.h; });
         }
       });
       // стены (и плита перекрытия) собираются заново, когда монтажник меняет слои в панели: см. rebuildWalls
@@ -1154,7 +1179,7 @@
     var ctl = new m.OC(cam, r.domElement);
     ctl.enableDamping = true; ctl.target.set(cx, totalH / 3, cz); ctl.zoomSpeed = 1.2;
     S = { r: r, scene: scene, cam: cam, ctl: ctl, group: group, raf: 0, ro: null, floors: floors, lg: lg, cx: cx, cz: cz, span: span, totalH: totalH,
-      plane: new T.Plane(new T.Vector3(0, -1, 0), totalH + 1), T: T, fh: 10, caps: caps, rebuildWalls: rebuildWalls, extArea: extArea, extT: extT };
+      plane: new T.Plane(new T.Vector3(0, -1, 0), totalH + 1), T: T, fh: 10, caps: caps, rebuildWalls: rebuildWalls, extArea: extArea, extT: extT, winArea: winArea };
     view('iso');
     uiPanel();
     cutToggle(true);   // по умолчанию - разрез: дом показан с обстановкой, а не закрытой коробкой
@@ -1286,7 +1311,35 @@
     h += '<button type="button" class="pw-go" data-pwapply="1"' + (!P.length || I.same ? ' disabled' : '') + ' title="Записать слои в калькулятор: пересчитаются теплопотери и мощность котла">' + (I.same ? 'Уже в расчёте' : 'Передать в расчёт') + '</button>';
     if (pieOvr !== undefined && !I.same) h += '<button type="button" class="pw-reset" data-pwreset="1">Вернуть как в расчёте</button>';
     if (S.pieMsg) h += '<div class="pw-msg">' + S.pieMsg + '</div>';
+    h += glzBlock();
     el.innerHTML = h;
+  }
+  /** Блок «Окна»: тип остекления на модели, сопротивление, потери через окна плана и передача в расчёт. */
+  function glzBlock() {
+    var id = glzNow(), sp = glzSpec(id), hh = hostApp(), st = hh && hh.state, Tn = null, sv = savedGlz(), cur = sv || GLZ_DEF, A = S.winArea || 0, h = '';
+    try { if (st && st.selectedCity && st.selectedCity.temp !== undefined) Tn = +st.selectedCity.temp; } catch (e) { }
+    var same = id === cur;
+    h += '<div class="pw-sub">Окна</div><div class="pw-chips">' + GLZ.map(function (q) { return '<button type="button" data-gz="' + q[0] + '"' + (q[0] === id ? ' class="on"' : '') + '>' + q[1] + '</button>'; }).join('') + '</div>';
+    h += '<div class="pw-r"><b>R = ' + fmt(sp[2], 2) + '</b> м\u00b2\u00b7\u00b0C/Вт, окон на плане ' + fmt(A, 1) + ' м\u00b2</div>';
+    if (Tn != null && A > 0) {
+      var Q = A * (20 - Tn) / sp[2] / 1000, Qn = A * (20 - Tn) / glzSpec(cur)[2] / 1000;
+      h += '<div class="pw-note">Через окна плана уходит ' + fmt(Q, 1) + ' кВт' + (same ? '.' : '; сейчас в расчёте ' + fmt(Qn, 1) + ' кВт (' + (Q - Qn >= 0 ? '+' : '\u2212') + fmt(Math.abs(Q - Qn), 1) + ').') + '</div>';
+    } else if (hh && Tn == null) h += '<div class="pw-note">Выберите город в калькуляторе: тогда посчитаются теплопотери.</div>';
+    h += '<button type="button" class="pw-go" data-gzapply="1"' + (same ? ' disabled' : '') + ' title="Записать тип остекления в калькулятор: пересчитаются теплопотери окон">' + (same ? 'Уже в расчёте' : 'Окна в расчёт') + '</button>';
+    if (glzOvr !== undefined && !same) h += '<button type="button" class="pw-reset" data-gzreset="1">Вернуть как в расчёте</button>';
+    if (S.glzMsg) h += '<div class="pw-msg">' + S.glzMsg + '</div>';
+    return h;
+  }
+  function glzApply(id) { glzOvr = id; S.glzMsg = ''; S.rebuildWalls(houseLayers()); wallsRender(); }
+  function glzToCalc() {
+    var h = hostApp();
+    if (!h || !h.state) { S.glzMsg = 'Калькулятор не найден: план открыт отдельно. Остекление можно выбрать в калькуляторе.'; wallsRender(); return; }
+    var s = h.state;
+    s.glazingMatId = glzNow(); s.glazingEnabled = true;
+    try { if (h.syncUI) h.syncUI(); if (h.saveState) h.saveState(); if (h.render) h.render(); } catch (e) { console.warn('[plan_3d] передача окон в расчёт:', e); }
+    glzOvr = s.glazingMatId;
+    S.glzMsg = s.detailedRooms ? 'Окна переданы: теплопотери пересчитаны.' : 'Остекление записано, но считается в режиме «Подробно по помещениям»: включите его в калькуляторе.';
+    wallsRender();
   }
   function pieApply() {
     pieOvr = S.pie.map(function (l) { return { id: l.id, thick: l.thick }; });
@@ -1303,6 +1356,9 @@
     else if (b.hasAttribute('data-pwdel')) { S.pie.splice(+g('data-pwdel'), 1); S.pieSel = -1; pieApply(); }
     else if (b.hasAttribute('data-pwreset')) { var sp = savedPie(); S.pie = sp ? sp.map(function (l) { return { id: l.id, thick: l.thick }; }) : []; S.pieSel = -1; pieOvr = undefined; S.pieMsg = ''; S.rebuildWalls(pieToLayers(sp)); wallsRender(); }
     else if (b.hasAttribute('data-pwapply')) wallsToCalc();
+    else if (b.hasAttribute('data-gz')) glzApply(g('data-gz'));
+    else if (b.hasAttribute('data-gzreset')) { glzOvr = undefined; S.glzMsg = ''; S.rebuildWalls(houseLayers()); wallsRender(); }
+    else if (b.hasAttribute('data-gzapply')) glzToCalc();
   }
   function wallsEdit(t) {
     if (!S || !S.pie) return;
@@ -1343,7 +1399,7 @@
     h += '<div style="margin-top:4px;font-weight:700;font-size:11px;letter-spacing:.06em;opacity:.7">СЛОИ <span style="font-weight:400;opacity:.7">трубы ×2</span></div>';
     LAYERS.forEach(function (l) { h += '<label><input type="checkbox" data-l="' + l[0] + '" checked> ' + l[1] + '</label>'; });
     h += '<label title="Двускатная кровля по габариту дома, условная: видна, когда разрез выключен"><input type="checkbox" data-l="roof" checked> Крыша</label>';
-    panel.innerHTML = h + '</div><button type="button" data-walls="1" class="p3d-link" title="Необязательно: материал и слои наружных стен, их влияние на теплопотери">Материалы стен \u25b8</button><div class="p3d-walls" style="display:none"></div>';
+    panel.innerHTML = h + '</div><button type="button" data-walls="1" class="p3d-link" title="Необязательно: материал и слои наружных стен и тип окон, их влияние на теплопотери">Стены и окна \u25b8</button><div class="p3d-walls" style="display:none"></div>';
     panel.onclick = function (e) {
       var x = e.target.closest && e.target.closest('[data-kpx]');
       if (x) { var vv = kpViews(); vv.splice(parseInt(x.getAttribute('data-kpx'), 10), 1); kpSave(vv); kpRender(); return; }
@@ -1351,11 +1407,11 @@
       if (!b) return;
       if (b.getAttribute('data-walls')) {
         var pw = panel.querySelector('.p3d-walls'), po = pw.style.display === 'none';
-        pw.style.display = po ? 'block' : 'none'; b.textContent = 'Материалы стен ' + (po ? '\u25be' : '\u25b8');
+        pw.style.display = po ? 'block' : 'none'; b.textContent = 'Стены и окна ' + (po ? '\u25be' : '\u25b8');
         if (po) wallsOpen();
         return;
       }
-      if (b.hasAttribute('data-pw') || b.hasAttribute('data-pwadd') || b.hasAttribute('data-pwdel') || b.hasAttribute('data-pwapply') || b.hasAttribute('data-pwreset')) { wallsClick(b); return; }
+      if (b.hasAttribute('data-pw') || b.hasAttribute('data-pwadd') || b.hasAttribute('data-pwdel') || b.hasAttribute('data-pwapply') || b.hasAttribute('data-pwreset') || b.hasAttribute('data-gz') || b.hasAttribute('data-gzapply') || b.hasAttribute('data-gzreset')) { wallsClick(b); return; }
       if (b.getAttribute('data-kp') === 'add') { kpAdd(); return; }
       if (b.getAttribute('data-more')) {
         var mo = panel.querySelector('.p3d-more'), open = mo.style.display === 'none';
