@@ -22950,3 +22950,72 @@ body.dark-mode .est-rail-dot::after { background: #e5e7eb; color: #111827; }
 :is([style*="background:var(--primary"], [style*="background: var(--primary"], [style*="background-color:var(--primary"], [style*="background-color: var(--primary"]):is([style*="color:#fff"], [style*="color: #fff"], [style*="color:white"], [style*="color: white"]) {
     color: var(--on-primary, #fff) !important;
 }
+
+/* Вкладка «Опросные листы»: карточка действий, воронка, пустое состояние */
+.olx-hero {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px;
+    margin: 14px 0 18px; padding: 18px 20px; border: 1px solid var(--border); border-radius: 16px;
+    background: var(--primary-light, rgba(59, 130, 246, .08));
+}
+.olx-hero-text { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.olx-hero-text b { font-size: 16px; color: var(--text-main); }
+.olx-hero-text span { font-size: 13px; line-height: 1.45; color: var(--text-sec); }
+.olx-acts { display: flex; flex-wrap: wrap; gap: 10px; }
+.olx-act {
+    font: inherit; display: grid; grid-template-columns: 22px auto; column-gap: 10px; row-gap: 1px; align-items: center; text-align: left;
+    padding: 10px 16px; min-height: 52px; border-radius: 12px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text-main);
+    transition: transform .12s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.olx-act svg { grid-row: 1 / 3; width: 22px; height: 22px; color: var(--primary); }
+.olx-act-t { font-size: 14px; font-weight: 700; }
+.olx-act small { font-size: 11.5px; color: var(--text-sec); }
+.olx-act:hover { border-color: var(--primary); box-shadow: 0 4px 14px rgba(0, 0, 0, .08); }
+.olx-act:active { transform: scale(.98); }
+.olx-act-main { background: var(--primary); border-color: var(--primary); color: #fff; }
+.olx-act-main svg, .olx-act-main small { color: #fff; opacity: .92; }
+.olx-act-main:hover { border-color: var(--primary); filter: brightness(1.06); }
+
+.olx-funnel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 8px; }
+.olx-pers { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
+.olx-per {
+    font: inherit; font-size: 12px; font-weight: 700; padding: 5px 12px; border: 0; border-radius: 999px;
+    background: transparent; color: var(--text-sec); cursor: pointer;
+}
+.olx-per.on { background: var(--primary); color: #fff; }
+.olx-funnel { display: grid; gap: 8px; grid-template-columns: repeat(3, 1fr); }
+.olx-funnel5 { grid-template-columns: repeat(5, 1fr); }
+.olx-funnel3 { grid-template-columns: repeat(3, 1fr); }
+.olx-step {
+    font: inherit; text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px;
+    border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text-main);
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+button.olx-step { cursor: pointer; }
+button.olx-step:hover { border-color: var(--primary); box-shadow: 0 4px 14px rgba(0, 0, 0, .08); }
+.olx-step.on { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.olx-step-n { font-size: 26px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.olx-step.zero .olx-step-n { color: var(--text-sec); }
+.olx-step-l { font-size: 12.5px; font-weight: 700; color: var(--text-main); }
+.olx-step-bar { height: 5px; border-radius: 3px; background: var(--border); overflow: hidden; margin-top: 2px; }
+.olx-step-bar i { display: block; height: 100%; border-radius: 3px; background: var(--primary); transition: width .4s cubic-bezier(.2, .8, .2, 1); }
+.olx-step-c { font-size: 11px; color: var(--text-sec); }
+.olx-total { margin: 10px 2px 4px; font-size: 13px; color: var(--text-sec); }
+.olx-total b { color: var(--text-main); }
+
+.olx-empty { margin-top: 18px; padding: 20px; border: 1px dashed var(--border); border-radius: 16px; }
+.olx-empty-t { font-size: 15px; font-weight: 700; margin-bottom: 12px; }
+.olx-how { margin: 0; padding: 0; list-style: none; counter-reset: olx; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.olx-how li { counter-increment: olx; display: flex; flex-direction: column; gap: 3px; padding-left: 38px; position: relative; font-size: 13px; }
+.olx-how li::before {
+    content: counter(olx); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px;
+    background: var(--primary-light, rgba(59, 130, 246, .12)); color: var(--primary);
+}
+.olx-how span { color: var(--text-sec); font-size: 12px; line-height: 1.4; }
+@media (max-width: 760px) {
+    .olx-funnel5 { grid-template-columns: repeat(2, 1fr); }
+    .olx-how { grid-template-columns: 1fr; }
+    .olx-acts { width: 100%; }
+    .olx-act { flex: 1 1 100%; }
+}
