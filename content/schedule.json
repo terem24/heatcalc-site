@@ -711,9 +711,9 @@
    "freq": 6800,
    "audience": "owner",
    "data_block": "подбор по теплоотдаче",
-   "status": "queued",
+   "status": "published",
    "date": "2026-12-05",
-   "published_at": null,
+   "published_at": "2026-12-05",
    "words": 713
   },
   {
