@@ -164,30 +164,10 @@
     return best ? best.k : key;
   }
 
-  function tankSize(vol) {
-    if (!vol) return null;
-    if (vol <= 12) return { d: 280, h: 330 };
-    if (vol <= 18) return { d: 280, h: 425 };
-    if (vol <= 24) return { d: 320, h: 455 };
-    if (vol <= 35) return { d: 365, h: 480 };
-    if (vol <= 50) return { d: 410, h: 550 };
-    if (vol <= 80) return { d: 480, h: 640 };
-    return { d: 500, h: 780 };
-  }
-  function boilerTankSize(vol, wall) {
-    if (wall) return { d: 500, h: 900, wall: true };
-    if (!vol || vol <= 160) return { d: 530, h: 1200 };
-    if (vol <= 200) return { d: 584, h: 1300 };
-    if (vol <= 300) return { d: 640, h: 1700 };
-    return { d: 700, h: 1900 };
-  }
-
-  // Электрический водонагреватель висит на стене: габариты по паспорту SEW (Ø425,
-  // высота по объёму), низ на 900 мм от пола — под прибор, не выше глаз.
-  function elWhSize(vol) {
-    var h = !vol || vol <= 30 ? 515 : vol <= 50 ? 675 : vol <= 80 ? 1000 : 1210;
-    return { d: 425, h: h, wall: true, z: 900, el: true };
-  }
+  // Габариты баков и бойлера лежат в boiler_wall.js: одни и те же числа для сметы, этого листа и режима «Прогулка».
+  function tankSize(vol) { return window.boilerWall.tankSize(vol); }
+  function boilerTankSize(vol, wall) { return window.boilerWall.boilerTankSize(vol, wall); }
+  function elWhSize(vol) { return window.boilerWall.elWhSize(vol); }
 
   /** Контекст компоновки: реальные габариты и состав, из схемы + сметы */
   function buildCtx(scheme, items) {
@@ -247,6 +227,7 @@
         indirect: (scheme.indirect && scheme.indirect.vol) || (scheme.elWh && scheme.elWh.vol) || null
       },
       loops: loops,
+      ovr: (function () { try { return (JSON.parse(localStorage.getItem('stout_save')) || {}).boilerWallOvr || null; } catch (e) { return null; } })(),
       tp: !!scheme.tp,
       // Общие сепараторы каскада (два котла и больше): один на подаче и один на обратке перед гидроразделителем. У одного котла
       // сепараторы стоят в обвязке самого котла и на лист компоновки не выносятся. Размер — из позиции сметы.

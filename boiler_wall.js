@@ -82,8 +82,80 @@
       blocks.indirect = { x: x + C.gap / 2, w: ctx.indirect.d };
       x += ctx.indirect.d + C.gap;
     }
+    // Положение, которое монтажник задал в режиме «Прогулка» (plan_walk.js): сдвиги блоков от расчётного места, мм.
+    // Сдвиги, а не абсолютные координаты: расчётное место зависит от состава (баки, число котлов), а сдвиг остаётся смыслом «ближе или дальше».
+    var o = ctx.ovr;
+    if (o && typeof o === 'object') {
+      (blocks.boilers || []).forEach(function (b, i) { b.x += +((o.boilers || [])[i]) || 0; });
+      ['hydro', 'tankH', 'tankD', 'indirect'].forEach(function (k) { if (blocks[k]) blocks[k].x += +o[k] || 0; });
+    }
     blocks.W = x + C.gap;
     return blocks;
+  }
+
+  // Габариты баков и бойлера по объёму: одни и те же числа для сметы, листа компоновки и режима «Прогулка».
+  function tankSize(vol) {
+    if (!vol) return null;
+    if (vol <= 12) return { d: 280, h: 330 };
+    if (vol <= 18) return { d: 280, h: 425 };
+    if (vol <= 24) return { d: 320, h: 455 };
+    if (vol <= 35) return { d: 365, h: 480 };
+    if (vol <= 50) return { d: 410, h: 550 };
+    if (vol <= 80) return { d: 480, h: 640 };
+    return { d: 500, h: 780 };
+  }
+  function boilerTankSize(vol, wall) {
+    if (wall) return { d: 500, h: 900, wall: true };
+    if (!vol || vol <= 160) return { d: 530, h: 1200 };
+    if (vol <= 200) return { d: 584, h: 1300 };
+    if (vol <= 300) return { d: 640, h: 1700 };
+    return { d: 700, h: 1900 };
+  }
+  function elWhSize(vol) {
+    var h = !vol || vol <= 30 ? 515 : vol <= 50 ? 675 : vol <= 80 ? 1000 : 1210;
+    return { d: 425, h: h, wall: true, z: 900, el: true };
+  }
+
+  /**
+   * Список блоков стены с габаритами для 3D: { id, kind, name, x, base, w, d, z, h, key, i }.
+   * x - с учётом сдвигов ctx.ovr, base - расчётное место (без них). Глубина d - от стены в помещение, z - низ над полом, мм.
+   */
+  function items(ctx) {
+    var B = plan(ctx), B0 = plan(Object.assign({}, ctx, { ovr: null })), out = [];
+    var bW = ctx.boilerW || C.boilerW, eW = ctx.elW || C.elW;
+    (B.boilers || []).forEach(function (b, i) {
+      var gas = b.gas;
+      out.push({ id: 'boiler' + i, key: 'boilers', i: i, kind: gas ? 'gas' : 'el', name: gas ? 'Газовый котёл' : 'Электрический котёл', x: b.x, base: B0.boilers[i].x, w: b.w, d: gas ? (ctx.boilerD || C.boilerD) : (ctx.elD || C.elD), z: 1350, h: b.h });
+    });
+    if (B.hydro) out.push({ id: 'hydro', key: 'hydro', kind: 'hydro', name: 'Гидравлический разделитель', x: B.hydro.x, base: B0.hydro.x, w: B.hydro.w, d: 120, z: 900, h: 800 });
+    if (B.tankH) out.push({ id: 'tankH', key: 'tankH', kind: 'tank', name: 'Расширительный бак отопления', x: B.tankH.x, base: B0.tankH.x, w: B.tankH.w, d: B.tankH.w, z: 900, h: (ctx.tankH && ctx.tankH.h) || 400 });
+    if (B.tankD) out.push({ id: 'tankD', key: 'tankD', kind: 'tank', name: 'Расширительный бак ГВС', x: B.tankD.x, base: B0.tankD.x, w: B.tankD.w, d: B.tankD.w, z: 900, h: (ctx.tankD && ctx.tankD.h) || 400 });
+    if (B.indirect) {
+      var ind = ctx.indirect || {};
+      out.push({ id: 'indirect', key: 'indirect', kind: 'boiler', name: ind.el ? 'Электрический водонагреватель' : 'Бойлер косвенного нагрева', x: B.indirect.x, base: B0.indirect.x, w: B.indirect.w, d: B.indirect.w, z: ind.z || 0, h: ind.h || 1200 });
+    }
+    return out;
+  }
+
+  /** Пересечения блоков вдоль стены (зазор между корпусами не меньше gap мм): список { a, b } по id. Пусто - раскладка допустима. */
+  function overlaps(list, gap) {
+    var g = gap == null ? 30 : gap, out = [], i, j;
+    for (i = 0; i < list.length; i++) for (j = i + 1; j < list.length; j++) {
+      var a = list[i], b = list[j];
+      // выше или ниже друг друга не пересекаются: настенный бак над напольным бойлером и так далее
+      if (a.z >= b.z + b.h || b.z >= a.z + a.h) continue;
+      if (a.x < b.x + b.w + g && b.x < a.x + a.w + g) out.push({ a: a.id, b: b.id });
+    }
+    return out;
+  }
+
+  /** Расстояние от оси ближайшего котла до оси бойлера, мм; без бойлера или котлов - null. */
+  function tankSpan(ctx) {
+    var B = plan(ctx);
+    if (!B.indirect || !B.boilers || !B.boilers.length) return null;
+    var tx = B.indirect.x + B.indirect.w / 2, best = null;
+    B.boilers.forEach(function (b) { var d = Math.abs(tx - (b.x + b.w / 2)); if (best == null || d < best) best = d; });
+    return best;
   }
 
   /**
@@ -105,5 +177,5 @@
     return a.length ? Math.max.apply(null, a) : 0;
   }
 
-  window.boilerWall = { C: C, plan: plan, spans: spans, boilerSpan: boilerSpan };
+  window.boilerWall = { C: C, plan: plan, spans: spans, boilerSpan: boilerSpan, items: items, overlaps: overlaps, tankSpan: tankSpan, tankSize: tankSize, boilerTankSize: boilerTankSize, elWhSize: elWhSize };
 })();

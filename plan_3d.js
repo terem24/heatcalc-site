@@ -1555,9 +1555,9 @@
       fl.zones.forEach(function (z) {
         if (z.type !== 'boiler') return;
         var c = z.seed || z.pts[0], bo = new T.Mesh(rbGeo(T, 0.55, 0.8, 0.4, 0.05), mats.white);
-        bo.position.set(c[0], elev + 0.4, c[1]); bo.castShadow = true; gl.fix.add(bo);
-        var dsp = new T.Mesh(new T.BoxGeometry(0.22, 0.1, 0.01), new T.MeshBasicMaterial({ color: BLUE })); dsp.position.set(c[0], elev + 0.62, c[1] + 0.205); gl.fix.add(dsp);
-        var tk = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 1.35, 28), mats.white); tk.position.set(c[0] + 0.75, elev + 0.675, c[1]); tk.castShadow = true; gl.fix.add(tk);
+        bo.userData.boilerStub = true; bo.position.set(c[0], elev + 0.4, c[1]); bo.castShadow = true; gl.fix.add(bo);
+        var dsp = new T.Mesh(new T.BoxGeometry(0.22, 0.1, 0.01), new T.MeshBasicMaterial({ color: BLUE })); dsp.userData.boilerStub = true; dsp.position.set(c[0], elev + 0.62, c[1] + 0.205); gl.fix.add(dsp);
+        var tk = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 1.35, 28), mats.white); tk.userData.boilerStub = true; tk.position.set(c[0] + 0.75, elev + 0.675, c[1]); tk.castShadow = true; gl.fix.add(tk);
       });
       if (fl.walls.length) {
         topBox = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 };
