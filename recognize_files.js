@@ -764,6 +764,20 @@ const RecognizeFiles = {
      * Прежний путь остаётся первым: на дизайн-проектах ничего не меняется.
      */
     sheetTitle(lines, gost) {
+        const t = this.sheetTitleOld(lines, gost);
+        if (!gost || /^[А-ЯЁ]/.test(t)) return t;
+        // Штамп из CAD стоит посреди текста листа, а в конце — примечания и
+        // легенда («- марка перемычки», «4. Все решения…»). Название листа —
+        // перед строкой «Лист Стадия Листов» («ПЛАН 1 ЭТАЖА ЗДАНИЯ» на АБК).
+        const k = lines.findIndex(s => /^Лист\s*Стадия/i.test(s));
+        for (let i = k - 1; k > 0 && i >= 0 && i >= k - 10; i--) {
+            const s = (lines[i] || '').trim();
+            if (s.length >= 4 && s.length <= 90 && this.SHEET_TITLE_RE.test(s)) return s;
+        }
+        return t;
+    },
+
+    sheetTitleOld(lines, gost) {
         const head = () => lines.find(s => s.length <= 90 && this.SHEET_TITLE_RE.test(s)) || '';
         if (!gost) {
             const h = head();
@@ -1241,6 +1255,32 @@ const RecognizeFiles = {
             if (total !== null && Math.abs(sum - total) > 0.05) continue;
             return { rows, total: total !== null ? total : Math.round(sum * 100) / 100,
                 heatTotal, src: 'lines' };
+        }
+        return this.explicationPlain(lines);
+    },
+
+    /**
+     * Экспликация архитектурного листа (АР, CAD): заголовок «Экспликация
+     * помещений 1-го этажа», строки «5 Кухня-столовая 17,4» без «м²», итог
+     * «Общая площадь помещений 1-го этажа: 100,0». Площади округлены до 0,1,
+     * поэтому итог сходится с допуском 0,05 на строку.
+     */
+    explicationPlain(lines) {
+        for (let h = 0; h < lines.length; h++) {
+            if (!/^экспликац\S*\s+помещен/i.test(lines[h]) || lines[h].length > 60) continue;
+            const rows = [];
+            let total = null;
+            for (let i = h + 1; i < lines.length && i < h + 80; i++) {
+                const m = lines[i].match(/^(\d{1,3})\s+([А-Яа-яЁё].*?)\s+(\d{1,4}[.,]\d{1,2})$/);
+                if (m) { rows.push({ num: m[1], name: m[2].trim(), area: parseFloat(m[3].replace(',', '.')), heat: null }); continue; }
+                const t = lines[i].match(/^общая\s+площадь.*?:\s*(\d{1,5}[.,]\d{1,2})$/i);
+                if (t && rows.length) total = parseFloat(t[1].replace(',', '.'));
+                if (rows.length) break;     // шапка (Номер / Площадь / Кат.) — пропускаем, строки пошли — дальше итог
+            }
+            if (rows.length < 2) continue;
+            const sum = rows.reduce((a, r) => a + r.area, 0);
+            if (total !== null && Math.abs(sum - total) > 0.05 * rows.length + 0.05) continue;
+            return { rows, total: total !== null ? total : Math.round(sum * 100) / 100, heatTotal: null, src: 'lines' };
         }
         return null;
     },
