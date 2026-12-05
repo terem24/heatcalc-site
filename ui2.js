@@ -612,7 +612,7 @@
       return new Promise(function (resolve, reject) {
         if (window.hcSendLead) return resolve();
         var sc = document.createElement('script');
-        sc.src = 'lead_send.js?v=2'; sc.onload = function () { window.hcSendLead ? resolve() : reject(new Error('no sender')); };
+        sc.src = 'lead_send.js?v=3'; sc.onload = function () { window.hcSendLead ? resolve() : reject(new Error('no sender')); };
         sc.onerror = function () { reject(new Error('load')); };
         document.head.appendChild(sc);
       });
