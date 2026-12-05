@@ -4866,7 +4866,11 @@ function loadPdfPlan(file, done) {
           }
           var fiPage = cur;
           return pdfDoc.getPage(pno).then(function (page) {
-            return renderPdfPage(page).then(function () { return vectorFurniture(page, fiPage); });
+            return renderPdfPage(page).then(function () { return vectorFurniture(page, fiPage); }).then(function () {
+              // экспликация листа: названия и площади комнат (по ним назовём комнаты, найденные по стенам)
+              if (!PROJECT_PAGES || !window.RecognizeFiles || !RecognizeFiles.pageExplication) return;
+              return RecognizeFiles.pageExplication(page).then(function (t) { if (t && t.rows && t.rows.length) PROJ_EXPL[fiPage] = t.rows; }, function () { });
+            });
           });
         });
       });
@@ -5025,6 +5029,48 @@ function planCropBox(page) {
     return (b.x1 - b.x0 > w.wPt * 0.25 && b.y1 - b.y0 > w.hPt * 0.25) ? b : null;
   }, function () { return null; });
 }
+
+/** Экспликация помещений листа проекта по этажам: [{ num, name, area }]. */
+var PROJ_EXPL = {};
+
+/**
+ * Названия комнат плана из проекта. Комната по стенам названия не имеет, а на листе есть таблица «номер, название,
+ * площадь» и подписи площадей у комнат. Сначала подпись площади внутри контура (она совпадает со строкой таблицы
+ * с точностью до округления), потом остаток — по ближайшей площади (до 15 %), жадно от самой близкой пары.
+ * Занятое имя второй раз не берётся; чего не сопоставили — остаётся пустым, это видно в списке зон.
+ */
+window.nameRoomsFromExpl = function (f) {
+  var fi = DATA.floors.indexOf(f), rows = PROJ_EXPL[fi];
+  if (!rows || !rows.length || !f.pxPerM) return 0;
+  var zones = (f.zones || []).filter(function (z) { return z.type === 'room' && !z.name && z.pts && z.pts.length > 2; });
+  if (!zones.length) return 0;
+  var ppm2 = f.pxPerM * f.pxPerM, used = {}, named = 0;
+  var m2 = function (z) { var s = 0, p = z.pts; for (var i = 0, j = p.length - 1; i < p.length; j = i++) s += (p[j][0] + p[i][0]) * (p[j][1] - p[i][1]); return Math.abs(s / 2) / ppm2; };
+  var take = function (z, ri) { used[ri] = 1; z.name = rows[ri].name; z.explNum = rows[ri].num; named++; };
+  var labels = PDF_AREAS[fi] || [];
+  zones.forEach(function (z) {
+    var inz = labels.filter(function (L) { return pip([L.x, L.y], z.pts); });
+    if (inz.length !== 1) return;                                  // 0 подписей — по площади ниже; 2 и больше — не угадываем
+    // у нескольких строк таблицы площадь может совпасть («Коворкинг 23,0» и «Лестница 23,0»): решает название рядом с подписью на плане
+    var nm = String(inz[0].name || '').toLowerCase().replace(/ё/g, 'е'), best = -1, bd = 0.0611;
+    rows.forEach(function (r, ri) {
+      if (used[ri]) return;
+      var rn = String(r.name || '').toLowerCase().replace(/ё/g, 'е'), key = rn.replace(/[^а-яa-z]/g, '').slice(0, 5);
+      var d = Math.abs(r.area - inz[0].m2) - (key.length >= 4 && nm.indexOf(key) >= 0 ? 0.03 : 0);
+      if (d < bd) { bd = d; best = ri; }
+    });
+    if (best >= 0) take(z, best);
+  });
+  var pairs = [];
+  zones.forEach(function (z, zi) {
+    if (z.name) return;
+    var a = m2(z);
+    rows.forEach(function (r, ri) { if (!used[ri]) { var d = Math.abs(r.area - a) / Math.max(r.area, a); if (d <= 0.15) pairs.push({ zi: zi, ri: ri, d: d }); } });
+  });
+  pairs.sort(function (p, q) { return p.d - q.d; });
+  pairs.forEach(function (p) { if (!zones[p.zi].name && !used[p.ri]) take(zones[p.zi], p.ri); });
+  return named;
+};
 
 /** Рамка и масштаб выреза по этажам: пункты листа -> пиксели подложки (нужно, чтобы перенести найденную мебель). */
 var VEC_BOX = {};
@@ -10956,7 +11002,7 @@ renderTabs(); draw(); renderZones();
 // мастер открыли с уже загруженным планом — тоже сразу на весь экран
 if (UFH && F().img && fsPref() !== '0') setTimeout(fsAuto, 0);
 </script>
-<script src="plan_walls.js?v=2.26"></script>
+<script src="plan_walls.js?v=2.27"></script>
 <script src="plan_revit.js?v=1.3"></script>
 <script src="plan_trace.js?v=1.6"></script>
 <script src="plan_fit.js?v=1.2"></script>
