@@ -368,9 +368,10 @@
       if (!r) return '<div class="u-sub">Считаю…</div>';
       if (r.error) return '<div class="u-empty">Не получилось посчитать: ' + esc(r.error) + '</div>';
       var top = r.items.slice().sort(function (a, b) { return (b.sum || 0) - (a.sum || 0); }).slice(0, 4);
-      return '<div class="u-sub" style="font-weight:500">Предварительно</div>' +
-        '<div class="u-total d">' + rub(r.total) + '</div>' +
-        '<div class="u-sub" style="font-size:14px">Оборудование ' + rub(r.eq) + ' · Монтаж ' + rub(r.works) + '</div>' +
+      var mon = this.montageOn();
+      return '<div class="u-sub" style="font-weight:500">' + (mon ? 'Предварительно' : 'Оборудование, предварительно') + '</div>' +
+        '<div class="u-total d">' + rub(mon ? r.total : r.eq) + '</div>' +
+        '<div class="u-sub" style="font-size:14px">' + (mon ? 'Оборудование ' + rub(r.eq) + ' · Монтаж ' + rub(r.works) : 'Монтажа в вашем регионе пока нет') + '</div>' +
         '<div class="u-list" style="margin-top:16px">' + top.map(function (it) {
           return '<div class="u-pr">' + imgHtml(it.id || it.originalId) + '<div class="u-pmeta"><div class="u-pn">' + shortName(it.name) + '</div><div class="u-sub">' + esc(it.brand || '') + (it.q > 1 ? ' · ' + it.q + ' ' + esc(it.unit || 'шт') : '') + '</div></div><div class="u-ps">' + rub(it.sum) + '</div></div>';
         }).join('') +
@@ -394,6 +395,7 @@
     },
     calcNow: function () {
       var app = this.app, p = this.p;
+      this.checkMontage();
       try {
         // Каждый раз от снимка: прошлые пробы и чужие настройки сметы не накапливаются
         app.state = JSON.parse(this.snap);
@@ -456,13 +458,51 @@
       }).join('');
       this._groups = groups;
       return '<div id="ui2-est">' + (html || '<div class="u-empty">Смета пустая — проверьте параметры.</div>') +
-        '<div class="u-hint u-sub" style="margin-left:20px">' + ico('check', 'u-ok', 'width:15px;height:15px') + 'Посчитано тем же расчётом, что и калькулятор монтажника: теплопотери, подбор, обвязка</div></div>';
+        '<div class="u-hint u-sub" style="margin-left:20px">' + ico('check', 'u-ok', 'width:15px;height:15px') + 'Посчитано тем же расчётом, что и калькулятор монтажника: теплопотери, подбор, обвязка</div>' +
+        (this.montageOn() ? '' : '<div class="u-hint u-sub" style="margin-left:20px">' + ico('ring', '', 'width:15px;height:15px') + 'Мастеров-партнёров в вашем регионе пока нет, поэтому в смете только оборудование</div>') + '</div>';
     },
     openSec: function (gi) {
       var g = this._groups && this._groups[gi]; if (!g) return;
       this._openSec = this._openSec || {}; this._openSec[g.title] = true;
       var est = document.getElementById('ui2-est'); if (est) est.outerHTML = this.estimateBody();
     },
+    // ---------- есть ли кому монтировать ----------
+    // Монтаж предлагаем только там, где он включён (функция базы lead_region_state: режим региона
+    // в админке или достаточно мастеров). Регион — по городу расчёта (CITY_REGION_MAP). Пока ответа
+    // нет или функции ещё нет в базе — монтаж предлагаем, как раньше.
+    mt: null,
+    regionOf: function () {
+      try { return (this.app && this.app.regionByCityName && this.app.regionByCityName(this.p && this.p.city)) || ''; } catch (e) { return ''; }
+    },
+    checkMontage: function () {
+      var self = this, rg = this.regionOf();
+      if (this.mt && this.mt.region === rg) return;
+      var mt = this.mt = { region: rg, on: null };
+      var sb = (typeof supabaseClient !== 'undefined') ? supabaseClient : null;
+      if (!sb) { mt.on = true; return; }
+      Promise.resolve(sb.rpc('lead_region_state', { p_region: rg })).then(function (r) {
+        if (self.mt !== mt) return;
+        mt.on = r && !r.error && r.data ? !!r.data.on : true;
+        self.refreshMontage();
+      }, function () { if (self.mt === mt) { mt.on = true; self.refreshMontage(); } });
+    },
+    montageOn: function () { return !this.mt || this.mt.on !== false; },
+    refreshMontage: function () {
+      if (this.step === 2) { var card = document.getElementById('ui2-card'); if (card) card.innerHTML = this.cardHtml(); }
+      else if (this.step === 3) {
+        var est = document.getElementById('ui2-est'); if (est) est.outerHTML = this.estimateBody();
+        var cap = document.getElementById('ui2-capsule'); if (cap) cap.outerHTML = this.capsuleHtml();
+      } else if (this.step === 4) this.render();
+    },
+    // Ссылка на этот расчёт для своего мастера: он откроет полную смету в калькуляторе
+    shareCalc: function (btn) {
+      var url = location.origin + '/?opros=' + this.calcPayload();
+      var done = function () { if (btn) { var was = btn.textContent; btn.textContent = 'Ссылка скопирована'; setTimeout(function () { btn.textContent = was; }, 2200); } };
+      if (navigator.share) { navigator.share({ title: 'Смета отопления дома', url: url }).catch(function () { }); return; }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function () { window.prompt('Скопируйте ссылку:', url); });
+      else window.prompt('Скопируйте ссылку:', url);
+    },
+
     // Был ли приложен план дома. Пока в новом виде плана нет, поле p.plan появится вместе с загрузкой плана:
     // с планом мастер выезжает на замер, без плана проверяет расчёт, цены и наличие.
     hasPlan: function () { return !!(this.p && this.p.plan); },
@@ -494,12 +534,38 @@
       document.querySelectorAll('#ui2 .u-in[aria-invalid]').forEach(function (x) { x.removeAttribute('aria-invalid'); });
       if (field) { var f = document.getElementById('ui2-l-' + field); if (f) { f.setAttribute('aria-invalid', 'true'); try { f.focus(); } catch (e2) { } } }
     },
-    viewLead: function () {
-      var L = this.lead, r = this.result || {};
-      var row = function (id, label, type, ph, auto, extra) {
-        return '<label class="u-rw u-fr" for="ui2-l-' + id + '"><span>' + label + '</span><input class="u-in" id="ui2-l-' + id + '" type="' + type + '" placeholder="' + ph + '" autocomplete="' + auto + '" ' + (extra || '') +
-          ' value="' + esc(L[id]) + '" oninput="UI2.onLead(\'' + id + '\', this)"></label>';
+    leadRow: function (id, label, type, ph, auto, extra) {
+      return '<label class="u-rw u-fr" for="ui2-l-' + id + '"><span>' + label + '</span><input class="u-in" id="ui2-l-' + id + '" type="' + type + '" placeholder="' + ph + '" autocomplete="' + auto + '" ' + (extra || '') +
+        ' value="' + esc(this.lead[id]) + '" oninput="UI2.onLead(\'' + id + '\', this)"></label>';
+    },
+    // Шаг 4 там, где монтировать некому: своему мастеру, в калькулятор, или «сообщите, когда появится мастер»
+    viewNoMaster: function () {
+      var L = this.lead, rg = (this.mt && this.mt.region) || '';
+      var opt = function (title, sub, js) {
+        return '<div class="u-rw u-more" onclick="' + js + '"><div class="u-pmeta"><div class="u-pn">' + title + '</div><div class="u-sub">' + sub + '</div></div><span class="u-val">›</span></div>';
       };
+      return '<div class="u-narrow">' +
+        '<a class="u-back" onclick="UI2.go(3)">' + ico('back', '', 'width:16px;height:16px;stroke-width:2.2') + 'Смета</a>' +
+        '<h1>Мастера рядом пока нет.<br><span>Оборудование можно поставить своим мастером.</span></h1>' +
+        '<div class="u-grp" style="margin-top:28px">' +
+        opt('Отправить смету своему мастеру', 'Ссылка откроет полный расчёт со схемой', 'UI2.shareCalc(this.querySelector(\'.u-pn\'))') +
+        opt('Открыть в калькуляторе', 'Распечатать, поменять позиции, собрать заказ', 'UI2.keepInCalc()') +
+        '</div>' +
+        '<div class="u-cap">Сообщим, когда появится мастер' + (rg ? ' в регионе «' + esc(rg) + '»' : '') + '</div>' +
+        '<div class="u-grp">' +
+        this.leadRow('name', 'Имя', 'text', 'Как к вам обращаться', 'name') +
+        this.leadRow('phone', 'Телефон', 'tel', '+7', 'tel', 'inputmode="tel" maxlength="18"') +
+        '</div>' +
+        '<input type="text" id="ui2-l-website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0;height:0;width:0" aria-hidden="true">' +
+        '<label class="u-consent"><input type="checkbox" id="ui2-l-consent"' + (L.consent ? ' checked' : '') + ' onchange="UI2.onLead(\'consent\', this)"><span>Согласен, что мои имя и телефон сохранят, чтобы сообщить мне, когда в регионе появится мастер</span></label>' +
+        '<div class="u-err" id="ui2-lerr" style="display:' + (L.err ? 'block' : 'none') + '">' + esc(L.err) + '</div>' +
+        '<button type="button" class="u-cta" id="ui2-lsend" onclick="UI2.sendLead(\'wait\')"' + (L.busy ? ' disabled' : '') + '>' + (L.busy ? 'Отправляем…' : 'Сообщите мне') + '</button>' +
+        '</div>';
+    },
+    viewLead: function () {
+      if (!this.montageOn()) return this.viewNoMaster();
+      var L = this.lead, r = this.result || {};
+      var row = this.leadRow.bind(this);
       return '<div class="u-narrow">' +
         '<a class="u-back" onclick="UI2.go(3)">' + ico('back', '', 'width:16px;height:16px;stroke-width:2.2') + 'Смета</a>' +
         '<h1>Куда позвонить?<br><span>' + (this.hasPlan() ? 'Мастер замерит дом и пришлёт точную смету.' : 'Мастер проверит расчёт и пришлёт точную смету.') + '</span></h1>' +
@@ -515,7 +581,7 @@
         '<div class="u-hint u-sub" style="justify-content:center;text-align:center;margin-top:14px">Расчёт дома' + (r.total ? ' (предварительно ' + rub(r.total) + ')' : '') + ' уйдёт мастеру вместе с заявкой</div>' +
         '</div>';
     },
-    leadCheck: function () {
+    leadCheck: function (kind) {
       var L = this.lead, name = L.name.trim(), letters = name.replace(/[^A-Za-zА-Яа-яЁё]/g, '');
       var raw = L.phone.trim(), d = raw.replace(/\D/g, '');
       if (!name) return ['Напишите, как к вам обращаться', 'name'];
@@ -524,7 +590,7 @@
       if (!/^(\+?7|8|9)/.test(raw)) return ['Нужен российский номер: +7 и десять цифр', 'phone'];
       if (d.length !== 11) return ['В номере 11 цифр: +7 и десять цифр номера', 'phone'];
       if (/^(\d)\1+$/.test(d.slice(1))) return ['Проверьте номер: в нём все цифры одинаковые', 'phone'];
-      if (!L.place.trim()) return ['Напишите, где дом: посёлок или район', 'place'];
+      if (kind !== 'wait' && !L.place.trim()) return ['Напишите, где дом: посёлок или район', 'place'];
       if (!L.consent) return ['Отметьте согласие: без него заявку не передать', 'consent'];
       return null;
     },
@@ -545,26 +611,31 @@
         comment: 'Из нового вида, дом ' + p.area + ' м²' };
       return btoa(unescape(encodeURIComponent(JSON.stringify(d)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     },
-    sendLead: function () {
+    sendLead: function (kind) {
       var self = this, L = this.lead, p = this.p, r = this.result || {};
+      kind = kind === 'wait' ? 'wait' : 'montage';
       if (L.busy) return;
-      var bad = this.leadCheck();
+      var bad = this.leadCheck(kind);
       if (bad) { this.leadErr(bad[0], bad[1] === 'consent' ? null : bad[1]); return; }
+      var rg = this.regionOf();
       L.busy = true; this.leadErr('');
       var btn = document.getElementById('ui2-lsend'); if (btn) { btn.disabled = true; btn.textContent = 'Отправляем…'; }
       var works = ['boiler']; if (p.rad) works.push('heating'); if (p.tp) works.push('ufh');
       var sys = p.rad && p.tp ? 'радиаторы и тёплый пол' : p.tp ? 'тёплый пол' : 'радиаторы';
+      var sum = kind === 'wait' ? r.eq : r.total;
       var body = {
-        works: works, place: L.place.trim(), area: String(Math.max(1, Math.min(9999, Math.round(p.area)))),
-        name: L.name.trim(), phone: L.phone.trim(),
-        comment: 'Из нового вида\nДом: ' + p.area + ' м², ' + (p.floors === 2 ? '2 этажа' : '1 этаж') + ', ' + (p.fuel === 'gas' ? 'газ' : 'электричество') + ', ' + sys +
-          ', ' + (p.hw ? 'горячая вода от котла' : 'вода отдельно') + (r.total ? '\nПредварительно: ' + rub(r.total) : ''),
+        works: works, place: kind === 'wait' ? (L.place.trim() || p.city || rg || 'не указано') : L.place.trim(),
+        area: String(Math.max(1, Math.min(9999, Math.round(p.area)))),
+        name: L.name.trim(), phone: L.phone.trim(), region: rg, kind: kind,
+        comment: (kind === 'wait' ? 'Ждёт мастера: в регионе монтаж пока не предлагается\n' : '') + 'Из нового вида\nДом: ' + (p.city ? p.city + ', ' : '') + p.area + ' м², ' + (p.floors === 2 ? '2 этажа' : '1 этаж') + ', ' + (p.fuel === 'gas' ? 'газ' : 'электричество') + ', ' + sys +
+          ', ' + (p.hw ? 'горячая вода от котла' : 'вода отдельно') + (sum ? '\nПредварительно' + (kind === 'wait' ? ', оборудование' : '') + ': ' + rub(sum) : ''),
         website: (document.getElementById('ui2-l-website') || {}).value || '', consent: true,
         page: location.pathname + '?ui2', src: 'ui2', calc: this.calcPayload()
       };
-      var fail = function (m) { L.busy = false; if (UI2.step === 4) { var b = document.getElementById('ui2-lsend'); if (b) { b.disabled = false; b.textContent = 'Отправить заявку'; } UI2.leadErr(m); } };
+      var label = kind === 'wait' ? 'Сообщите мне' : 'Отправить заявку';
+      var fail = function (m) { L.busy = false; if (UI2.step === 4) { var b = document.getElementById('ui2-lsend'); if (b) { b.disabled = false; b.textContent = label; } UI2.leadErr(m); } };
       this.ensureSender().then(function () { return window.hcSendLead(body); }).then(function (res) {
-        if (res.status === 200 && res.data && res.data.ok) { L.busy = false; L.id = res.data.id || ''; self.go(5); return; }
+        if (res.status === 200 && res.data && res.data.ok) { L.busy = false; L.id = res.data.id || ''; L.kind = kind; self.go(5); return; }
         fail(res.status === 429 ? 'Заявок за час уже много. Попробуйте позже.' : res.status === 422 ? 'Проверьте имя, телефон и адрес.' : 'Не получилось отправить. Попробуйте ещё раз.');
       }, function () { fail('Нет связи. Проверьте интернет и попробуйте ещё раз.'); });
     },
@@ -576,6 +647,14 @@
         return '<div class="u-rw u-st"><span class="u-dot' + (on ? ' on' : '') + '">' + ico(on ? 'check' : 'ring', '', 'width:18px;height:18px;stroke-width:2.2') + '</span>' +
           '<div class="u-pmeta"><div class="u-pn">' + title + '</div><div class="u-sub">' + sub + '</div></div></div>';
       };
+      if (this.lead.kind === 'wait') {
+        return '<div class="u-narrow u-center">' +
+          '<div class="u-done">' + ico('check', '', 'width:30px;height:30px;stroke-width:2.4') + '</div>' +
+          '<h1>Записали.<br><span>Позвоним, когда в регионе появится мастер.</span></h1>' +
+          '<button type="button" class="u-cta" style="margin-top:32px" onclick="UI2.go(3)">Вернуться к смете</button>' +
+          '<button type="button" class="u-btn2" style="margin-top:12px;width:100%" onclick="UI2.shareCalc(this)">Отправить смету своему мастеру</button>' +
+          '</div>';
+      }
       return '<div class="u-narrow u-center">' +
         '<div class="u-done">' + ico('check', '', 'width:30px;height:30px;stroke-width:2.4') + '</div>' +
         '<h1>Заявка у мастера.<br><span>Позвонит в рабочий день.</span></h1>' +
@@ -716,11 +795,11 @@
 
     capsuleHtml: function () {
       if (this.step !== 3) return '';
-      var r = this.result || {};
-      return '<div class="u-capsule" id="ui2-capsule"><div style="line-height:1.15"><div class="u-sub">Предварительно, с монтажом</div>' +
-        '<div class="d" style="font-size:24px;font-weight:600;letter-spacing:-.8px">' + (r.total ? rub(r.total) : '—') + '</div></div>' +
+      var r = this.result || {}, mon = this.montageOn(), sum = mon ? r.total : r.eq;
+      return '<div class="u-capsule" id="ui2-capsule"><div style="line-height:1.15"><div class="u-sub">' + (mon ? 'Предварительно, с монтажом' : 'Оборудование, предварительно') + '</div>' +
+        '<div class="d" style="font-size:24px;font-weight:600;letter-spacing:-.8px">' + (sum ? rub(sum) : '—') + '</div></div>' +
         '<button type="button" class="u-btn2" style="margin-left:auto" onclick="UI2.keepInCalc()">Открыть в калькуляторе</button>' +
-        '<button type="button" class="u-cta" onclick="UI2.go(4)">Получить точную смету</button></div>';
+        '<button type="button" class="u-cta" onclick="UI2.go(4)">' + (mon ? 'Получить точную смету' : 'Что дальше') + '</button></div>';
     }
   };
 
