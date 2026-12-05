@@ -257,6 +257,7 @@
     // те же расчёты, что делает «Сохранить»: подводки, вода, канализация
     try { if (G.computeLeads) G.computeLeads(); if (G.computeVk) G.computeVk(); if (G.computeSewerMain) G.computeSewerMain(); if (G.computeWaterTrunks) G.computeWaterTrunks(); }
     catch (e) { console.error('[plan_3d] расчёт трасс:', e); }
+    try { (G.DATA.floors || []).forEach(function (f, i) { if (f.furn === undefined && G.detectFurniture) G.detectFurniture(i, false); }); } catch (e) { console.warn('[plan_3d] мебель на плане:', e); }
     var data = G.walls3d ? G.walls3d() : [];
     if (!hasWalls(data)) { if (G.hint) G.hint('3D строится по стенам: сначала нарисуйте их на шаге «Стены».'); return; }
     if (G.mode && G.mode !== 'select') G.setMode(G.mode);   // выйти из режима рисования (повторный вызов гасит его)
@@ -988,10 +989,74 @@
       cyl(0.012, 0.22, 0, 0.08, 0.88, mats.brass);
       box(Math.min(W - 0.1, 0.8), 0.7, 0.02, 0, 0.012, 1.2, mats.mirror, false, 0.03);    // зеркало над раковиной
     } else if (nm === 'plant') plant(0, D / 2, 1.2);
+    else if (nm === 'psofa') {                                                          // диван с плана: габариты и место как на плане
+      var hs = 0.12;
+      [[-1, 0.12], [1, 0.12], [-1, D - 0.12], [1, D - 0.12]].forEach(function (p) { leg(p[0] * (W / 2 - 0.1), p[1], hs, mats.brass); });
+      var bk = Math.min(0.24, D * 0.28), ar = Math.min(0.16, W * 0.08);
+      box(W, 0.28, D, 0, D / 2, hs, mats.sofa, false, 0.09);
+      box(W, 0.46, bk, 0, bk / 2, hs + 0.28, mats.sofa, false, 0.09);
+      [-1, 1].forEach(function (sg) { box(ar, 0.3, D, sg * (W / 2 - ar / 2), D / 2, hs + 0.28, mats.sofa, false, 0.07); });
+      var ns = Math.max(1, Math.round((W - 2 * ar) / 0.75)), sw2 = (W - 2 * ar) / ns;
+      for (i = 0; i < ns; i++) {
+        box(sw2 - 0.02, 0.14, D - bk - 0.04, -W / 2 + ar + sw2 * (i + 0.5), bk + (D - bk) / 2, hs + 0.28, mats.linen2, false, 0.07);
+        box(sw2 - 0.05, 0.34, 0.13, -W / 2 + ar + sw2 * (i + 0.5), bk + 0.07, hs + 0.42, mats.linen2, false, 0.07);
+      }
+      if (W > 1.6) { box(0.4, 0.38, 0.12, -W / 2 + ar + 0.3, bk + 0.2, hs + 0.42, mats.accent, false, 0.05); box(0.4, 0.38, 0.12, W / 2 - ar - 0.3, bk + 0.2, hs + 0.42, mats.sage, false, 0.05); }
+    } else if (nm === 'pchair') {                                                       // стул/кресло лицом по n
+      var cs = Math.min(W, D);
+      box(cs, 0.06, cs, 0, D / 2, 0.42, mats.accent, false, 0.12);
+      box(cs, 0.36, 0.05, 0, 0.04, 0.5, mats.accent, false, 0.1);
+      [[-1, 1], [1, 1], [-1, -1], [1, -1]].forEach(function (q) { leg(q[0] * (cs / 2 - 0.05), D / 2 + q[1] * (cs / 2 - 0.05), 0.42, mats.dark); });
+    } else if (nm === 'proundtable') {                                                  // круглый стол диаметром W
+      var rr = Math.min(W, D) / 2;
+      cyl(rr, 0.04, 0, D / 2, 0.72, mats.wood, rr);
+      cyl(0.07, 0.72, 0, D / 2, 0, mats.dark, 0.09);
+      cyl(rr * 0.45, 0.02, 0, D / 2, 0.005, mats.dark, rr * 0.45);
+      vase(0, D / 2, 0.76, 1.1);
+    } else if (nm === 'ptable') {                                                       // стол или обеденный прямоугольный
+      box(W, 0.04, D, 0, D / 2, 0.72, mats.wood, false, 0.04);
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q) { leg(q[0] * (W / 2 - 0.07), D / 2 + q[1] * (D / 2 - 0.07), 0.72, mats.dark); });
+      vase(0, D / 2, 0.76, 1.1);
+    } else if (nm === 'pbed') {                                                         // кровать по габаритам плана
+      var bq = Math.min(0.1, D * 0.06), dbl2 = Math.min(W, D) > 1.3;
+      box(W + 0.1, 1.0, bq, 0, bq / 2, 0, mats.sofa, false, 0.08);
+      box(W, 0.3, D - bq, 0, bq + (D - bq) / 2, 0.1, mats.wood, false, 0.05);
+      box(W - 0.04, 0.22, D - bq - 0.06, 0, bq + (D - bq) / 2, 0.36, mats.linen, false, 0.06);
+      box(W - 0.05, 0.05, (D - bq) * 0.62, 0, bq + (D - bq) * 0.68, 0.57, mats.sofa, false, 0.03);
+      box(W - 0.04, 0.035, 0.36, 0, D - 0.28, 0.6, mats.accent, false, 0.015);
+      if (dbl2) { box(0.62, 0.13, 0.38, -W / 4, bq + 0.3, 0.58, mats.linen, false, 0.06); box(0.62, 0.13, 0.38, W / 4, bq + 0.3, 0.58, mats.linen, false, 0.06); }
+      else box(0.5, 0.13, 0.36, 0, bq + 0.3, 0.58, mats.linen, false, 0.06);
+    } else if (nm === 'pcabinet') {                                                     // шкаф, комод или тумба: высота по глубине
+      var ch = D < 0.45 ? 1.9 : (D < 0.6 ? 2.1 : 0.85);
+      box(W, ch, D, 0, D / 2, 0.06, mats.furn, false, 0.012); box(W, 0.06, D - 0.04, 0, D / 2 - 0.02, 0, mats.dark, false, 0);
+      var ncb = Math.max(2, Math.round(W / 0.55));
+      for (i = 1; i < ncb; i++) box(0.006, ch - 0.06, 0.004, -W / 2 + W * i / ncb, D + 0.001, 0.09, mats.dark, false, 0);
+      for (i = 0; i < ncb; i++) box(0.012, Math.min(0.4, ch * 0.3), 0.018, -W / 2 + W * (i + 0.5) / ncb + 0.15, D + 0.012, ch * 0.5, mats.brass, false, 0.004);
+    }
+  }
+
+  /** Мебель, найденная на плане (PlanFurn): места, габариты и повороты - с плана, не выдуманные. Лицом - от ближайшей стены. */
+  function planFurnish(T, grp, fl, z, elev, mats, items) {
+    var KIND = { sofa: 'psofa', chair: 'pchair', roundtable: 'proundtable', table: 'ptable', bed: 'pbed', cabinet: 'pcabinet' };
+    var g = new T.Group(), tables = items.filter(function (m) { return m.kind === 'table' || m.kind === 'roundtable'; });
+    function dWall(p) { var best = 1e9; (fl.walls || []).forEach(function (w) { var dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((p[0] - w.a[0]) * dx + (p[1] - w.a[1]) * dz) / l2)); best = Math.min(best, Math.hypot(p[0] - w.a[0] - dx * t, p[1] - w.a[1] - dz * t) - (w.t || 0.15) / 2); }); return best; }
+    items.forEach(function (m) {
+      var nm = KIND[m.kind]; if (!nm) return;
+      var a = m.ang * Math.PI / 180, n = [-Math.sin(a), Math.cos(a)], hd = m.d / 2, A = [m.x + n[0] * hd, m.y + n[1] * hd], B = [m.x - n[0] * hd, m.y - n[1] * hd];
+      if (m.kind === 'chair' && tables.length) {          // стул лицом к ближайшему столу
+        var tb = tables.reduce(function (b, t) { return !b || Math.hypot(t.x - m.x, t.y - m.y) < Math.hypot(b.x - m.x, b.y - m.y) ? t : b; }, null);
+        if ((tb.x - m.x) * n[0] + (tb.y - m.y) * n[1] < 0) n = [-n[0], -n[1]];
+      } else if (dWall(A) < dWall(B)) n = [-n[0], -n[1]];     // ближе к стене - спинка у стены, лицом в комнату
+      var sd = { c: [m.x - n[0] * hd, m.y - n[1] * hd], n: n, len: m.w };
+      buildBlock(T, g, { sd: sd, w: m.w, d: m.d, name: nm }, elev, mats);
+    });
+    grp.add(g);
   }
 
   function furnish(T, grp, fl, z, elev, mats, hasFix) {
     var nm = z.name || '', kind = null, i;
+    var own = (fl.furn || []).filter(function (m) { return G.PlanFit && G.PlanFit.inPoly([m.x, m.y], z.pts); });
+    if (own.length) { planFurnish(T, grp, fl, z, elev, mats, own); return; }   // что есть на плане - то и рисуем, не сочиняем
     for (i = 0; i < FURN.length; i++) if (FURN[i][0].test(nm)) { kind = FURN[i][1]; break; }
     if (!kind || !G.PlanFit) return;
     var blocks = G.PlanFit.layout(kind, { pts: z.pts }, fl, hasFix);
@@ -1366,7 +1431,7 @@
         return (ly.fix || []).some(function (q) { return q.t !== 'riser' && q.x / pm >= bb.x0 && q.x / pm <= bb.x1 && q.y / pm >= bb.z0 && q.y / pm <= bb.z1; });
       };
       fl.zones.forEach(function (z) {
-        if (z.type === 'cold' || !z.name) return;
+        if (z.type === 'cold' || (!z.name && !(fl.furn || []).length)) return;
         var kz = JSON.stringify(z.pts); if (seenFurn[kz]) return; seenFurn[kz] = 1;
         try { furnish(T, gl.furn, fl, z, elev, mats, hasFixIn(z)); } catch (e) { console.warn('[plan_3d] мебель:', e); }
       });
@@ -1836,12 +1901,19 @@
     wallsRender();
   }
 
+  function furnLabel() {
+    var n = 0, had = false;
+    (G.DATA.floors || []).forEach(function (f) { if (f.furn) { had = true; n += f.furn.length; } });
+    return had ? 'Мебель с плана: ' + n + ' · найти заново' : 'Найти мебель на плане';
+  }
+
   function uiPanel() {
     panel = document.createElement('div'); panel.className = 'p3d-panel';
     var h = '<div class="p3d-ph" title="Потяните, чтобы переместить панель"><span>ВИД И СЛОИ</span><button type="button" data-col="1" title="Свернуть или развернуть панель">–</button></div>' +
       '<div class="p3d-segrow"><button type="button" data-v="iso" class="on">Изометрия</button><button type="button" data-v="top">Сверху</button><button type="button" data-v="cut" id="p3d_cutbtn">Разрез</button><button type="button" data-v="eng" id="p3d_engbtn" title="Стены, окна, двери, пол и мебель становятся прозрачными: видна только инженерка, её можно крутить">Инженерка</button></div>' +
       '<div class="p3d-kp"><button type="button" class="kpadd" data-kp="add" title="Снимок текущего ракурса попадёт в коммерческое предложение, в раздел «Ваш дом». Можно до трёх видов">В КП: добавить этот вид</button><div class="p3d-kpl"></div><div class="kpn"></div></div>' +
       '<button type="button" data-asm="1" class="p3d-link" title="Короткий ролик: стены растут вверх, затем фасад, крыша и обстановка">\u25b6 Сборка дома</button>' +
+      '<button type="button" data-furn="1" class="p3d-link" title="Мебель берётся с подложки плана (контуры внутри комнат). Там, где её не нашли, стоит условная по названию комнаты. Нажмите, чтобы найти заново">' + furnLabel() + '</button>' +
       '<button type="button" data-more="1" class="p3d-link">Слои и срез ▸</button><div class="p3d-more" style="display:none;flex-direction:column;gap:7px">' +
       '<label title="Срез по высоте: убирает всё выше выбранной отметки">Срез <input type="range" id="p3d_cut" min="0.3" max="' + (S.totalH + 0.5).toFixed(2) + '" step="0.1" value="' + (S.totalH + 0.5).toFixed(2) + '"></label>';
     h += '<div style="margin-top:4px;font-weight:700;font-size:11px;letter-spacing:.06em;opacity:.7">ЭТАЖИ</div>';
@@ -1857,6 +1929,10 @@
       if (x) { var vv = kpViews(); vv.splice(parseInt(x.getAttribute('data-kpx'), 10), 1); kpSave(vv); kpRender(); return; }
       var b = e.target.closest && e.target.closest('button');
       if (!b) return;
+      if (b.hasAttribute('data-furn')) {
+        try { (G.DATA.floors || []).forEach(function (f, i) { if (G.detectFurniture) G.detectFurniture(i, true); }); } catch (e2) { console.warn('[plan_3d] мебель:', e2); }
+        close3d(); open3d(); return;
+      }
       if (b.hasAttribute('data-col')) { setCol(!panel.classList.contains('col')); return; }
       if (b.getAttribute('data-walls')) {
         var pw = panel.querySelector('.p3d-walls'), po = pw.style.display === 'none';
