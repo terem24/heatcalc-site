@@ -1853,6 +1853,8 @@
       if (f.zones.some(function (z) { return z.type !== 'cold' && inside(fc.seed, z.pts); })) return;
       f.zones.push({ type: 'room', name: '', pts: fc.pts, src: 'walls', seed: fc.seed, geo: fc.geo }); made++;
     });
+    // План из проекта: названия комнат — из экспликации (по подписи площади в контуре, затем по близкой площади)
+    if (create && made && G.nameRoomsFromExpl) { try { G.nameRoomsFromExpl(f); } catch (e) { console.error('[plan_walls] названия из экспликации:', e); } }
     return { made: made, kept: kept, gone: gone };
   }
   function afterWallEdit() {
