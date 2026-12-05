@@ -160,7 +160,32 @@
     setFloor(0, true);
     S.walk = { cam: cam, tick: tick, resize: resize, exit: exit };
     teleportTo(bestRoom(f0.fl), true);
-    toast(W.boilerNote || 'Кликните по виду, чтобы управлять мышью', !!W.boilerNote);
+    var ri = 0; try { ctx.floors.forEach(function (f, k) { ri += routeIssues(k).length; }); } catch (e) { }
+    W.routeN = ri;
+    toast(W.boilerNote || (ri ? 'Трассы труб: ' + ri + ' замеч., K - показать на плане' : 'Кликните по виду, чтобы управлять мышью'), !!W.boilerNote || ri > 0);
+  }
+
+  // ── проверка трасс труб (plan_routes.js): предупреждение, не запрет. K - показать места красными метками на этаже.
+  function routeIssues(fi) {
+    var f = W.ctx.floors[fi]; if (!f || !G.PlanRoutes || !f.ly) return [];
+    if (f.routeIs) return f.routeIs;
+    var pm = f.ppm || 100, m = function (p) { return [p[0] / pm, p[1] / pm]; }, sets = [];
+    (f.ly.radRoutes || []).forEach(function (sg) { sets.push({ name: 'Радиаторы', pts: [m(sg.a), m(sg.b)] }); });
+    (f.ly.wl || []).forEach(function (l) { sets.push({ name: 'Вода', pts: (l.pts || []).map(m) }); });
+    var wtr = (G.DATA && G.DATA.floors[f.i] && G.DATA.floors[f.i].wtr) || [];
+    wtr.forEach(function (l) { sets.push({ name: 'Вода', pts: (l.pts || []).map(m) }); });
+    try { f.routeIs = G.PlanRoutes.check({ walls: f.fl.walls || [], sets: sets }); } catch (e) { console.warn('[plan_walk] проверка трасс:', e); f.routeIs = []; }
+    return f.routeIs;
+  }
+  function showRoutes() {
+    var T = W.T, f = W.ctx.floors[W.fi], is = routeIssues(W.fi);
+    if (W.routeMarks) { W.routeMarks.forEach(function (o) { W.S.scene.remove(o); if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); W.extras = W.extras.filter(function (o) { return W.routeMarks.indexOf(o) < 0; }); W.routeMarks = null; toast('Метки трасс скрыты', false); return; }
+    if (!is.length) { toast('Трассы этажа: замечаний нет', false); return; }
+    W.routeMarks = is.map(function (q) {
+      var mk = new T.Mesh(new T.SphereGeometry(0.12, 16, 12), new T.MeshBasicMaterial({ color: q.kind === 'cross' ? 0xf59e0b : 0xef4444, transparent: true, opacity: 0.8, depthTest: false }));
+      mk.renderOrder = 999; mk.position.set(q.pt[0], f.elev + 0.3, q.pt[1]); W.S.scene.add(mk); W.extras.push(mk); return mk;
+    });
+    toast('Трассы: ' + is.length + ' замеч. - ' + is[0].msg + (is.length > 1 ? ' (и ещё ' + (is.length - 1) + ')' : ''), true);
   }
 
   function bestRoom(fl) {
@@ -194,7 +219,7 @@
     });
     top += '<select data-room>' + opts + '</select><button type="button" data-undo>Отменить</button><button type="button" data-reset>Вернуть мебель</button><button type="button" class="exit" data-exit>Выйти</button></div>';
     h.innerHTML = '<div class="p3w-cross"></div><div class="p3w-tip"></div>' + top +
-      '<div class="p3w-help"><span class="x" data-hmin>_</span><b>Прогулка</b><div class="body">WASD или стрелки: идти, Shift: бежать<br>Мышь: смотреть<br><b>E</b>: открыть дверь или окно<br><b>Клик</b> или <b>F</b>: взять и поставить мебель<br><b>R</b> или колесо: повернуть, <b>Del</b>: убрать<br><b>Z</b>: отменить, правая кнопка: вернуть на место<br><b>Esc</b>: выйти</div></div>' +
+      '<div class="p3w-help"><span class="x" data-hmin>_</span><b>Прогулка</b><div class="body">WASD или стрелки: идти, Shift: бежать<br>Мышь: смотреть<br><b>E</b>: открыть дверь или окно<br><b>Клик</b> или <b>F</b>: взять и поставить мебель<br><b>R</b> или колесо: повернуть, <b>Del</b>: убрать<br><b>Z</b>: отменить, правая кнопка: вернуть на место<br><b>T/G</b>, <b>V/B</b>: высота и отступ от стены у взятого прибора котельной<br><b>K</b>: проверка трасс труб<br><b>Esc</b>: выйти</div></div>' +
       '<canvas class="p3w-map" width="340" height="340"></canvas><div class="p3w-toast"></div><div class="p3w-lock" style="display:none">Кликните по виду, чтобы управлять мышью</div><div class="p3w-stick"><i></i></div>';
     W.box.appendChild(h);
     W.hud = h; W.tip = h.querySelector('.p3w-tip'); W.cross = h.querySelector('.p3w-cross'); W.map = h.querySelector('.p3w-map'); W.toastEl = h.querySelector('.p3w-toast'); W.lockEl = h.querySelector('.p3w-lock');
@@ -219,7 +244,7 @@
   }
 
   // ── управление ─────────────────────────────────────────────────────
-  var GAME = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, ShiftLeft: 1, ShiftRight: 1, KeyE: 1, KeyF: 1, KeyR: 1, KeyZ: 1, Delete: 1, Backspace: 1, KeyX: 1, Space: 1, KeyT: 1, KeyG: 1, KeyV: 1, KeyB: 1 };
+  var GAME = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, ShiftLeft: 1, ShiftRight: 1, KeyE: 1, KeyF: 1, KeyR: 1, KeyZ: 1, Delete: 1, Backspace: 1, KeyX: 1, Space: 1, KeyT: 1, KeyG: 1, KeyV: 1, KeyB: 1, KeyK: 1 };
   function isField(t) { return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); }
 
   function bind() {
@@ -234,6 +259,7 @@
       if (e.code === 'KeyE') useDoor();
       else if (e.code === 'KeyF') useItem();
       else if (e.code === 'KeyR') rotateHeld(Math.PI / 2);
+      else if (e.code === 'KeyK') showRoutes();
       else if (W.heldB && (e.code === 'KeyT' || e.code === 'KeyG')) tuneBlock(0, e.code === 'KeyT' ? 50 : -50);
       else if (W.heldB && (e.code === 'KeyV' || e.code === 'KeyB')) tuneBlock(e.code === 'KeyV' ? 50 : -50, 0);
       else if (e.code === 'Delete' || e.code === 'Backspace' || e.code === 'KeyX') removeItem();
