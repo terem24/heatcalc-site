@@ -171,29 +171,30 @@
       '.r3-lbl{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}' +
       '.r3-hint{position:absolute;right:12px;bottom:10px;font:11px system-ui,Arial,sans-serif;color:#64748B}' +
       /* навигация: «домой» слева от куба, ракурсы 1–N столбиком справа внизу; легенда цветов труб слева внизу */
-      '.r3-home{position:absolute;z-index:2;right:106px;top:22px;width:32px;height:32px;border:1px solid rgba(15,23,42,.14);border-radius:9px;background:rgba(255,255,255,.92);color:#334155;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}' +
+      /* все кнопки на сцене (домой, ракурсы, помещение, легенда) — одного вида: высота 34, скругление 10, одна рамка и тень, как панель сверху */
+      '.r3-home,.r3-views button,.r3-roomb,.r3-leg{border:1px solid rgba(15,23,42,.12);border-radius:10px;background:rgba(255,255,255,.94);color:#334155;box-shadow:0 2px 8px rgba(15,23,42,.12);box-sizing:border-box;font:500 12.5px system-ui,Arial,sans-serif;cursor:pointer;transition:background .12s,color .12s,box-shadow .12s}' +
+      '.r3-home{position:absolute;z-index:2;right:106px;top:22px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;padding:0}' +
       '.r3-home svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}' +
-      '.r3-views{position:absolute;z-index:2;right:14px;bottom:32px;display:flex;flex-direction:column;gap:6px}' +
-      '.r3-views button{width:34px;height:30px;border:1px solid rgba(15,23,42,.14);border-radius:8px;background:rgba(255,255,255,.92);color:#334155;font:600 12.5px system-ui,Arial,sans-serif;cursor:pointer;padding:0;transition:background .12s,color .12s}' +
-      '.r3-home:hover,.r3-views button:hover{background:#fff;box-shadow:0 2px 8px rgba(15,23,42,.15)}' +
+      '.r3-views{position:absolute;z-index:2;right:14px;bottom:34px;display:flex;flex-direction:column;gap:6px}' +
+      '.r3-views button{width:34px;height:34px;padding:0;font-weight:600;font-size:13px}' +
+      '.r3-home:hover,.r3-views button:hover,.r3-roomb:hover,.r3-leg:hover{background:#fff;box-shadow:0 3px 12px rgba(15,23,42,.18)}' +
       '.r3-views button.on{background:#2563EB;border-color:#2563EB;color:#fff}' +
-      '.r3-leg{position:absolute;z-index:2;left:12px;bottom:10px;display:flex;flex-wrap:wrap;gap:4px 12px;padding:6px 10px;border-radius:9px;background:rgba(255,255,255,.88);color:#334155;font:500 11.5px system-ui,Arial,sans-serif;cursor:pointer;user-select:none;max-width:calc(100% - 90px)}' +
-      '.r3-leg:hover{background:#fff;box-shadow:0 2px 8px rgba(15,23,42,.15)}.r3-leg.off{color:#64748B}' +
+      '.r3-leg{position:absolute;z-index:2;left:12px;bottom:12px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-height:34px;padding:6px 12px;user-select:none;max-width:calc(100% - 90px)}' +
+      '.r3-leg.off{color:#64748B}' +
       '.r3-leg span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.r3-leg i{width:16px;height:5px;border-radius:3px}' +
       /* помещение: кнопка с итогом проверки над легендой, панель слева */
-      '.r3-roomb{position:absolute;z-index:3;left:12px;bottom:44px;display:flex;align-items:center;gap:7px;padding:6px 11px;border:1px solid rgba(15,23,42,.14);border-radius:9px;background:rgba(255,255,255,.92);color:#0F172A;font:500 12.5px system-ui,Arial,sans-serif;cursor:pointer}' +
-      '.r3-roomb i{width:8px;height:8px;border-radius:50%;background:#16A34A}.r3-roomb.warn i{background:#F59E0B}.r3-roomb.bad i{background:#EF4444}.r3-roomb.bad{color:#B91C1C}' +
+      '.r3-roomb{position:absolute;z-index:3;left:12px;bottom:54px;display:flex;align-items:center;gap:8px;height:34px;padding:0 12px}' +
+      '.r3-roomb i{width:8px;height:8px;border-radius:50%;background:#16A34A}.r3-roomb.warn i{background:#F59E0B}.r3-roomb.bad i{background:#EF4444}.r3-roomb.bad{color:#B91C1C}.r3-roomb.on{background:#2563EB;border-color:#2563EB;color:#fff}.r3-roomb.on i{box-shadow:0 0 0 2px #fff}' +
       '.r3-room{position:absolute;z-index:6;left:12px;top:70px;bottom:84px;width:330px;overflow:auto;padding:10px 12px 12px;border-radius:12px;background:rgba(15,23,42,.92);color:#fff;font:12.5px/1.35 system-ui,Arial,sans-serif;box-shadow:0 6px 22px rgba(15,23,42,.35)}' +
       '.r3-room .hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}.r3-room .hd b{font-size:14px}.r3-room .hd button{border:0;background:none;color:#fff;font-size:20px;cursor:pointer;line-height:1}' +
       '.r3-room .note{opacity:.7;font-size:11.5px;margin-bottom:6px}.r3-room .sub{margin:9px 0 4px;font-weight:600;opacity:.85}' +
       '.r3-room .gr{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 8px;align-items:end}.r3-room .gr.mv{grid-template-columns:auto auto 1fr auto}.r3-room label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;opacity:.95}' +
-      '.r3-room input,.r3-room select{width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.1);color:#fff;font:12.5px system-ui,Arial,sans-serif}.r3-room select{padding:5px 3px}.r3-room option{color:#0F172A}' +
-      '.r3-room .mv button{border:0;border-radius:7px;padding:6px 11px;background:rgba(255,255,255,.16);color:#fff;font:600 13px system-ui,Arial,sans-serif;cursor:pointer}.r3-room .mv button.on{background:#2563EB}' +
+      '.r3-room input,.r3-room select{width:100%;height:34px;box-sizing:border-box;padding:0 8px;border:1px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.1);color:#fff;font:12.5px system-ui,Arial,sans-serif}.r3-room select{padding:0 4px}.r3-room option{color:#0F172A}' +
+      '.r3-room .mv button{height:34px;border:0;border-radius:7px;padding:0 12px;background:rgba(255,255,255,.16);color:#fff;font:600 13px system-ui,Arial,sans-serif;cursor:pointer}.r3-room .mv button.on{background:#2563EB}' +
       '.r3-room .ck div{padding:2px 0 2px 14px;position:relative}.r3-room .ck div:before{content:"";position:absolute;left:2px;top:7px;width:8px;height:8px;border-radius:50%;background:#16A34A}.r3-room .ck .warn:before{background:#F59E0B}.r3-room .ck .bad:before{background:#EF4444}' +
       '.r3-room .rs{margin-top:10px;width:100%;border:0;border-radius:8px;padding:8px;background:rgba(255,255,255,.16);color:#fff;font:12.5px system-ui,Arial,sans-serif;cursor:pointer}' +
-      'body.dark-mode .r3-roomb{background:rgba(36,39,44,.92);border-color:rgba(255,255,255,.16);color:#CBD5E1}' +
-      'body.dark-mode .r3-home,body.dark-mode .r3-views button,body.dark-mode .r3-leg{background:rgba(36,39,44,.92);border-color:rgba(255,255,255,.16);color:#CBD5E1}' +
-      'body.dark-mode .r3-views button.on{background:#2563EB;border-color:#2563EB;color:#fff}' +
+            'body.dark-mode .r3-home,body.dark-mode .r3-views button,body.dark-mode .r3-leg,body.dark-mode .r3-roomb{background:rgba(36,39,44,.92);border-color:rgba(255,255,255,.16);color:#CBD5E1}' +
+      'body.dark-mode .r3-views button.on,body.dark-mode .r3-roomb.on{background:#2563EB;border-color:#2563EB;color:#fff}' +
       '.r3-pk{position:absolute;z-index:4;transform:translate(-50%,0);min-width:120px;max-width:170px;text-align:center;padding:7px 10px;border-radius:11px;background:rgba(255,255,255,.92);color:#0F172A;font:12px/1.3 system-ui,Arial,sans-serif;box-shadow:0 4px 16px rgba(15,23,42,.2);cursor:pointer;transition:background .15s,transform .15s}' +
       '.r3-pk b{display:block;font-weight:600;font-size:12px}.r3-pk span{display:block;opacity:.7;margin-top:1px}.r3-pk i{display:inline-block;margin:4px 2px 0;padding:1px 9px;border-radius:99px;background:#2563EB;color:#fff;font-style:normal;font-size:11px}' +
       '.r3-pk.cur i{background:#16A34A}.r3-pk.hv{background:#fff;transform:translate(-50%,0) scale(1.06)}' +
@@ -212,9 +213,9 @@
       '.r3-pk{min-width:104px;max-width:148px;padding:6px 8px;font-size:11.5px}.r3-pk i{padding:3px 10px;margin:3px 2px 0;font-size:11px}' +
       '.r3-tg{max-width:calc(100% - 16px)}' +
       '.r3-hint{display:none}' +
-      '.r3-home{top:122px;right:80px}.r3-views{bottom:calc(14px + env(safe-area-inset-bottom,0px));right:8px;gap:5px}.r3-views button{width:32px;height:28px}' +
-      '.r3-leg{bottom:calc(10px + env(safe-area-inset-bottom,0px));left:8px;font-size:11px}' +
-      '.r3-roomb{left:8px;bottom:calc(42px + env(safe-area-inset-bottom,0px))}' +
+      '.r3-home{top:122px;right:80px}.r3-views{bottom:calc(14px + env(safe-area-inset-bottom,0px));right:8px;gap:6px}' +
+      '.r3-leg{bottom:calc(12px + env(safe-area-inset-bottom,0px));left:8px;font-size:11.5px;max-width:calc(100% - 64px)}' +
+      '.r3-roomb{left:8px;bottom:calc(54px + env(safe-area-inset-bottom,0px))}' +
       '.r3-room{left:0;right:0;top:auto;bottom:0;width:auto;max-height:58%;border-radius:14px 14px 0 0;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}' +
       '}';
     document.head.appendChild(st);
@@ -909,9 +910,45 @@
     var b = S.eqBox, fy = S.fy;
     return { w: b.max.x - b.min.x, top: b.max.y - fy, depth: Math.max(0, b.max.z - S.zb), x0: b.min.x };
   }
+  // Зазоры до стен, потолка и пола по паспортам. Нет данных в паспорте — минимум 10 см (решение владельца 05.12.2026).
+  // Котлы STOUT STATUS: паспорт, п. 6.1, рис. 6 — сбоку от стен 0,5 м, до потолка 0,8 м, до пола 0,8 м (для обслуживания).
+  // Бойлер STOUT SWH (OptiBase): паспорт, разд. «Монтаж» — до стены не менее 50 мм, над бойлером не менее 1 м (чистка, анод).
+  // Haier, ROMMER и прочие узлы — паспорт с расстояниями не найден, берём минимум.
+  var CLEAR_MIN = 0.1;
+  function clearOf(Ly) {
+    if (Ly.kind === 'boiler' && /^status/.test(Ly.key)) return { n: 'Котёл STOUT STATUS', side: 0.5, top: 0.8, bot: 0.8, pass: true, src: 'паспорт котла, рис. 6' };
+    if (Ly.kind === 'dhw' && Ly.fid === 'w0' && !(A && A.state && A.state.brandMode === 'rommer'))
+      return { n: 'Бойлер', side: 0.05, top: 1.0, bot: 0, pass: true, src: 'паспорт бойлера STOUT: 50 мм до стены, 1 м сверху' };
+    if (Ly.kind === 'dhw' && Ly.fid === 'w0') return { n: 'Бойлер', side: CLEAR_MIN, top: CLEAR_MIN, bot: 0, src: 'паспорт не найден, минимум 10 см' };
+    var nm = { boiler: 'Котёл', hydro: 'Коллектор с группами', ufhmix: 'Узел подмеса', dhw: 'Расширительный бак' }[Ly.kind];
+    return nm ? { n: nm, side: CLEAR_MIN, top: CLEAR_MIN, bot: 0, src: 'паспорт не найден, минимум 10 см' } : null;
+  }
+  // узлы сцены с их зазорами (габарит — по модели); считаются один раз после сборки
+  function clearItems() {
+    if (S.clr) return S.clr;
+    var T = S.T, out = [];
+    (S.spec.layers || []).forEach(function (Ly) {
+      var o = S.lobj && S.lobj[Ly.fid], c = clearOf(Ly); if (!o || !c) return;
+      // у котла паспорт меряет от корпуса, а не от кранов и труб под ним: берётся деталь «корпус_котла», если она есть в модели
+      var body = null; if (Ly.kind === 'boiler') o.traverse(function (m) { if (!body && m.isMesh && /^корпус_котла/.test(m.name)) body = m; });
+      var b = new T.Box3().setFromObject(body || o); if (b.isEmpty()) return;
+      out.push(Object.assign({ b: b }, c));
+    });
+    return (S.clr = out);
+  }
+  // сколько места нужно слева и справа от габарита оборудования, чтобы каждый узел отстоял от стены на свой зазор, и высота с зазором до потолка
+  function clearNeed() {
+    var e = eqInfo(), L = 0, R = 0, H = 0, bx = S.eqBox;
+    clearItems().forEach(function (it) {
+      L = Math.max(L, it.side - (it.b.min.x - bx.min.x));
+      R = Math.max(R, it.side - (bx.max.x - it.b.max.x));
+      H = Math.max(H, it.b.max.y - S.fy + it.top);
+    });
+    return { L: Math.max(0, L), R: Math.max(0, R), H: Math.max(H, e.top) };
+  }
   function roomDefault() {
-    var e = eqInfo(), L = Math.max(2.6, r2(e.w + 1.1)), D = Math.max(2.4, r2(e.depth + 1.8)), H = Math.max(2.7, r2(e.top + 0.3));
-    return { L: L, D: D, H: H, auto: true, off: r2((L - e.w) / 2),
+    var e = eqInfo(), cn = clearNeed(), L = Math.max(2.6, r2(e.w + Math.max(cn.L, 0.55) + Math.max(cn.R, 0.55))), D = Math.max(2.4, r2(e.depth + 1.8)), H = Math.max(2.7, r2(cn.H + 0.05));
+    return { L: L, D: D, H: H, auto: true, off: r2(Math.max(cn.L, (L - e.w) / 2)),
       door: { wall: 'l', at: r2(Math.max(0.3, D - 1.2)), w: ROOM.door[0] },
       win: { wall: 'r', at: r2(Math.max(0.3, Math.min(D - 0.8, D * 0.55) - ROOM.win[0] / 2)), w: ROOM.win[0], sill: ROOM.win[2], h: ROOM.win[1] } };
   }
@@ -945,9 +982,10 @@
   }
   // авторасстановка: оборудование по центру стены; мешает окно или дверь за ним — ближайшее к центру свободное место
   function autoOff(c) {
-    var e = eqInfo(), mid = (c.L - e.w) / 2, best = null;
+    var e = eqInfo(), cn = clearNeed(), mid = (c.L - e.w) / 2, best = null;
     if (mid < 0) return r2(mid);
     for (var off = 0.05; off <= c.L - e.w - 0.05 + 1e-6; off += 0.05) {
+      if (off < cn.L - 1e-3 || c.L - e.w - off < cn.R - 1e-3) continue;          // зазоры до боковых стен по паспортам
       if (openIssues(c, off, 0.05).some(function (x) { return x.lvl === 'bad'; })) continue;
       if (best === null || Math.abs(off - mid) < Math.abs(best - mid)) best = off;
     }
@@ -981,6 +1019,16 @@
     if (pass < 0) push('bad', 'Глубина помещения ' + nf(c.D) + ' м меньше глубины оборудования ' + nf(e.depth) + ' м');
     else if (pass < ROOM.pass) push('warn', 'Проход перед оборудованием ' + nf(pass) + ' м: для обслуживания нужно не меньше ' + nf(ROOM.pass) + ' м (по практике монтажа)');
     else push('ok', 'Проход перед оборудованием ' + nf(pass) + ' м');
+    // зазоры каждого узла до боковых стен, потолка и пола — по паспорту, без паспорта 10 см
+    var x0 = S.eqBox.min.x - c.off, x1 = x0 + c.L, yt = S.fy + c.H, bad0 = out.length;
+    clearItems().forEach(function (it) {
+      var m = [], ok = function (have, need, what) { if (have < need - 0.005) m.push(what + ' ' + nf(Math.max(0, have)) + ' м, нужно не меньше ' + nf(need)); };
+      ok(it.b.min.x - x0, it.side, 'до левой стены'); ok(x1 - it.b.max.x, it.side, 'до правой стены');
+      ok(yt - it.b.max.y, it.top, 'до потолка');
+      if (it.bot) ok(it.b.min.y - S.fy, it.bot, 'до пола');
+      if (m.length) push(it.pass ? 'bad' : 'warn', it.n + ': ' + m.join('; ') + ' (' + it.src + ')');
+    });
+    if (out.length === bad0) push('ok', 'Зазоры до стен и потолка по паспортам соблюдены');
     openIssues(c, c.off, -0.01).forEach(function (x) { out.push(x); });
     if (c.door && c.win && c.door.wall === c.win.wall && c.door.at < c.win.at + c.win.w && c.win.at < c.door.at + c.door.w) push('bad', 'Дверь и окно на одной стене перекрывают друг друга');
     return out;
@@ -1083,7 +1131,7 @@
     var R = S.room; if (!R) return;
     var btn = S.wrap.querySelector('.r3-roomb'), pan = S.wrap.querySelector('.r3-room'); if (!btn) return;
     var c = R.cfg, lv = R.check.some(function (x) { return x.lvl === 'bad'; }) ? 'bad' : R.check.some(function (x) { return x.lvl === 'warn'; }) ? 'warn' : 'ok';
-    btn.className = 'r3-roomb ' + lv;
+    btn.className = 'r3-roomb ' + lv + (pan.style.display === 'none' ? '' : ' on');
     btn.innerHTML = '<i></i>Помещение ' + nf(c.L) + ' × ' + nf(c.D) + ' м' + (lv === 'bad' ? ': не помещается' : lv === 'warn' ? ': есть замечания' : '');
     if (pan.style.display === 'none') return;
     var inp = function (f, v, st) { return '<input type="number" inputmode="decimal" step="' + (st || 0.05) + '" min="0" data-f="' + f + '" value="' + r2(v) + '">'; };
@@ -1114,7 +1162,7 @@
     pan.addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('button[data-r]'); if (!b) return;
       var r = b.getAttribute('data-r');
-      if (r === 'close') { pan.style.display = 'none'; return; }
+      if (r === 'close') { pan.style.display = 'none'; roomUi(); return; }
       if (r === 'reset') { A.state.boilerRoom = null; try { A.saveState(); } catch (x) { } buildRoom(); drawViews(); msg('Помещение подобрано под оборудование'); return; }
       if (r === 'auto') roomSet(function (c) { c.auto = !c.auto; });
       if (r === 'left' || r === 'right') roomSet(function (c) { c.auto = false; c.off = r2(c.off + (r === 'left' ? -0.05 : 0.05)); });
