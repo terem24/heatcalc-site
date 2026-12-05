@@ -187,7 +187,7 @@
       '.r3-roomb i{width:8px;height:8px;border-radius:50%;background:#16A34A}.r3-roomb.warn i{background:#F59E0B}.r3-roomb.bad i{background:#EF4444}.r3-roomb.bad{color:#B91C1C}.r3-roomb.on{background:#2563EB;border-color:#2563EB;color:#fff}.r3-roomb.on i{box-shadow:0 0 0 2px #fff}' +
       '.r3-room{position:absolute;z-index:6;left:12px;top:70px;bottom:84px;width:330px;overflow:auto;padding:10px 12px 12px;border-radius:12px;background:rgba(15,23,42,.92);color:#fff;font:12.5px/1.35 system-ui,Arial,sans-serif;box-shadow:0 6px 22px rgba(15,23,42,.35)}' +
       '.r3-room .hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}.r3-room .hd b{font-size:14px}.r3-room .hd button{border:0;background:none;color:#fff;font-size:20px;cursor:pointer;line-height:1}' +
-      '.r3-room .note{opacity:.7;font-size:11.5px;margin-bottom:6px}.r3-room .sub{margin:9px 0 4px;font-weight:600;opacity:.85}' +
+      '.r3-room .note{opacity:.7;font-size:11.5px;margin-bottom:6px}.r3-room .note.src{opacity:1;padding:6px 8px;border-radius:7px;background:rgba(37,99,235,.28)}.r3-room input:disabled{opacity:.6}.r3-room .sub{margin:9px 0 4px;font-weight:600;opacity:.85}' +
       '.r3-room .gr{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 8px;align-items:end}.r3-room .gr.mv{grid-template-columns:auto auto 1fr auto}.r3-room label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;opacity:.95}' +
       '.r3-room input,.r3-room select{width:100%;height:34px;box-sizing:border-box;padding:0 8px;border:1px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.1);color:#fff;font:12.5px system-ui,Arial,sans-serif}.r3-room select{padding:0 4px}.r3-room option{color:#0F172A}' +
       '.r3-room .mv button{height:34px;border:0;border-radius:7px;padding:0 12px;background:rgba(255,255,255,.16);color:#fff;font:600 13px system-ui,Arial,sans-serif;cursor:pointer}.r3-room .mv button.on{background:#2563EB}' +
@@ -962,9 +962,45 @@
         door: s.door ? { wall: WALL_NAME[s.door.wall] ? s.door.wall : 'l', at: +s.door.at || 0, w: num(s.door.w, 0.6, 1.6, ROOM.door[0]) } : d.door,
         win: s.win === null ? null : s.win ? { wall: WALL_NAME[s.win.wall] ? s.win.wall : 'r', at: +s.win.at || 0, w: num(s.win.w, 0.4, 3, ROOM.win[0]), sill: ROOM.win[2], h: ROOM.win[1] } : d.win };
     }
+    linkCard(c, s);
     [c.door, c.win].forEach(function (o) { if (o) o.at = Math.max(0, Math.min(wallLen(c, o.wall) - o.w, o.at)); });
     if (c.auto) c.off = autoOff(c);
     return c;
+  }
+  // ── связка с карточкой помещения «Котельная» (расчёт по комнатам). Карточка — главный источник: площадь, окна, высота этажа.
+  // Длины стены в карточке нет, она хранится там же полем boilerL (длина стены с оборудованием); глубина = площадь / длина.
+  // Окно на виде — первое окно карточки (ширина, высота, подоконник); на какой стене и где оно — раскладка вида (state.boilerRoom).
+  // Правка длины, глубины или окна в 3D пишется в карточку и пересчитывает смету; правка площади в карточке меняет глубину на виде
+  function boilerCard() {
+    var st = A && A.state; if (!st || !st.detailedRooms || !Array.isArray(st.rooms)) return null;
+    return st.rooms.filter(function (r) { return (r.roomKind || (A.detectRoomKind && A.detectRoomKind(r.name))) === 'boiler'; })[0] || null;
+  }
+  function cardH(r) {
+    var st = A.state, nh = (parseInt(r.floor) || 1) === 2 ? (st.h2 || 2.7) : (st.h1 || 2.7);
+    return r.doubleHeight && r.customHeight > nh ? +r.customHeight : +nh;
+  }
+  function linkCard(c, s) {
+    var r = boilerCard(); c.card = null; if (!r) return;
+    var area = parseFloat(String(r.area).replace(',', '.')) || 0, L = +r.boilerL > 0 ? +r.boilerL : c.L;
+    c.L = r2(L); if (area > 0) c.D = r2(area / L); c.H = r2(cardH(r));
+    var ws = r.windows || [], w = ws[0], lay = s && s.win;
+    if (!w) c.win = null;
+    else c.win = { wall: lay && WALL_NAME[lay.wall] ? lay.wall : 'r', at: lay ? +lay.at || 0 : r2(Math.max(0.3, c.D * 0.55 - (parseFloat(w.width) || 1) / 2)),
+      w: parseFloat(w.width) || 1, h: A.winHeight ? A.winHeight(w) : ROOM.win[1], sill: A.winSill ? A.winSill(w) : ROOM.win[2] };
+    c.card = { name: r.name || 'Котельная', area: area, nWin: ws.reduce(function (n, x) { return n + (parseInt(x.count) || 1); }, 0) };
+  }
+  // изменения вида → в карточку: длина стены, площадь, первое окно (добавить, убрать, ширина); затем пересчёт сметы
+  function cardWrite(c) {
+    var r = boilerCard(); if (!r) return false;
+    r.boilerL = r2(c.L);
+    var area = Math.round(c.L * c.D * 10) / 10;
+    if (Math.abs(area - (parseFloat(r.area) || 0)) > 0.04) r.area = area;
+    r.windows = r.windows || [];
+    if (!c.win) { if (r.windows.length) r.windows.shift(); }
+    else if (!r.windows.length) r.windows.push({ id: Date.now(), width: r2(c.win.w), isPan: false });
+    else if (Math.abs((parseFloat(r.windows[0].width) || 0) - c.win.w) > 0.004) r.windows[0].width = r2(c.win.w);
+    try { A.syncRoomsToState(); A.renderRoomsUI(); A.render(); } catch (e) { console.warn('[3D] карточка котельной не обновилась:', e); }
+    return true;
   }
   // прямоугольники, занятые оборудованием (в координатах сцены): узлы и отрезки труб — по ним проверяется заход на окно и дверь
   function eqRects() {
@@ -1136,23 +1172,27 @@
     if (pan.style.display === 'none') return;
     var inp = function (f, v, st) { return '<input type="number" inputmode="decimal" step="' + (st || 0.05) + '" min="0" data-f="' + f + '" value="' + r2(v) + '">'; };
     var sel = function (f, v, none) { return '<select data-f="' + f + '">' + (none ? '<option value=""' + (v ? '' : ' selected') + '>нет</option>' : '') + ['l', 'r', 'f', 'b'].map(function (k) { return '<option value="' + k + '"' + (v === k ? ' selected' : '') + '>' + WALL_NAME[k] + '</option>'; }).join('') + '</select>'; };
-    var dr = c.door, wn = c.win;
+    var dr = c.door, wn = c.win, cd = c.card;
     pan.innerHTML = '<div class="hd"><b>Помещение котельной</b><button type="button" data-r="close" aria-label="Закрыть">×</button></div>' +
-      '<div class="note">Размеры задаются здесь и хранятся в смете. От угла: на стенах слева и справа — от стены с оборудованием, на остальных — от левого угла.</div>' +
-      '<div class="gr"><label title="Длина стены, у которой стоит оборудование">Длина, м' + inp('L', c.L) + '</label><label>Глубина, м' + inp('D', c.D) + '</label><label>Высота, м' + inp('H', c.H) + '</label></div>' +
+      (cd ? '<div class="note src">Связано с помещением «' + esc(cd.name) + '» расчёта по комнатам: площадь ' + nf(cd.area) + ' м² и окно меняются и там, теплопотери пересчитываются. Высота — высота этажа из параметров объекта.' + (cd.nWin > 1 ? ' В карточке окон ' + cd.nWin + ', на виде — первое.' : '') + '</div>'
+        : '<div class="note">Размеры задаются здесь и хранятся в смете. Если включить расчёт по комнатам и добавить помещение «Котельная», размеры будут связаны с ним.</div>') +
+      '<div class="note">От угла: на стенах слева и справа — от стены с оборудованием, на остальных — от левого угла.</div>' +
+      '<div class="gr"><label title="Длина стены, у которой стоит оборудование">Длина, м' + inp('L', c.L) + '</label><label>Глубина, м' + inp('D', c.D) + '</label><label>Высота, м' + (cd ? '<input type="text" disabled value="' + nf(c.H) + '" title="Высота этажа: меняется в параметрах объекта">' : inp('H', c.H)) + '</label></div>' +
       '<div class="sub">Дверь</div><div class="gr"><label>Стена' + sel('door.wall', dr && dr.wall) + '</label><label>От угла, м' + inp('door.at', dr.at) + '</label><label>Ширина, м' + inp('door.w', dr.w) + '</label></div>' +
       '<div class="sub">Окно</div><div class="gr"><label>Стена' + sel('win.wall', wn && wn.wall, true) + '</label>' + (wn ? '<label>От угла, м' + inp('win.at', wn.at) + '</label><label>Ширина, м' + inp('win.w', wn.w) + '</label>' : '') + '</div>' +
       '<div class="sub">Оборудование на стене</div><div class="gr mv"><button type="button" data-r="auto" class="' + (c.auto ? 'on' : '') + '" title="Оборудование по центру стены, в обход окна и двери за ним">Авто</button>' +
       '<button type="button" data-r="left" aria-label="Левее">‹</button><label>От левого угла, м' + inp('off', c.off) + '</label><button type="button" data-r="right" aria-label="Правее">›</button></div>' +
       '<div class="sub">Проверка</div><div class="ck">' + R.check.map(function (x) { return '<div class="' + x.lvl + '">' + esc(x.t) + '</div>'; }).join('') + '</div>' +
-      '<button type="button" data-r="reset" class="rs">Подобрать помещение под оборудование</button>';
+      '<button type="button" data-r="reset" class="rs">' + (cd ? 'Сбросить расстановку: дверь, окно, оборудование' : 'Подобрать помещение под оборудование') + '</button>';
   }
   // правка из панели: текущие настройки + изменение → в смету, комната строится заново (оборудование и трубы не трогаются)
   function roomSet(fn) {
     var c = JSON.parse(JSON.stringify(S.room.cfg));
     fn(c);
+    var card = c.card; delete c.card;
     A.state.boilerRoom = c; try { A.saveState(); } catch (e) { }
-    buildRoom(); drawViews();
+    if (card) cardWrite(c);           // карточка помещения и смета: render() пересоберёт вид, если от площади поменялось оборудование
+    if (S && S.room) { buildRoom(); drawViews(); }
   }
   function bindRoomUi() {
     var wrap = S.wrap, pan = wrap.querySelector('.r3-room');
@@ -1163,7 +1203,7 @@
       var b = e.target.closest && e.target.closest('button[data-r]'); if (!b) return;
       var r = b.getAttribute('data-r');
       if (r === 'close') { pan.style.display = 'none'; roomUi(); return; }
-      if (r === 'reset') { A.state.boilerRoom = null; try { A.saveState(); } catch (x) { } buildRoom(); drawViews(); msg('Помещение подобрано под оборудование'); return; }
+      if (r === 'reset') { if (S.room.cfg.card && A.state.boilerRoom) { var k = A.state.boilerRoom; A.state.boilerRoom = { L: k.L, D: k.D, H: k.H }; } else A.state.boilerRoom = null; try { A.saveState(); } catch (x) { } buildRoom(); drawViews(); msg(S.room.cfg.card ? 'Расстановка сброшена, размеры — по карточке помещения' : 'Помещение подобрано под оборудование'); return; }
       if (r === 'auto') roomSet(function (c) { c.auto = !c.auto; });
       if (r === 'left' || r === 'right') roomSet(function (c) { c.auto = false; c.off = r2(c.off + (r === 'left' ? -0.05 : 0.05)); });
     });
