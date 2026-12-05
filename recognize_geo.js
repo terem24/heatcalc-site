@@ -65,18 +65,21 @@ const RecognizeGeo = {
         };
         const FILL = new Set([OPS.fill, OPS.eoFill, OPS.fillStroke, OPS.eoFillStroke,
             OPS.closeFillStroke, OPS.closeEOFillStroke].filter(v => v !== undefined));
-        let ctm = [1, 0, 0, 1, 0, 0], fillColor = '#000000';
+        let ctm = [1, 0, 0, 1, 0, 0], fillColor = '#000000', strokeColor = '#000000', lw = 1;
         const stack = [], segs = [], fills = [];
         let pending = null;          // контуры последнего constructPath
         for (let i = 0; i < list.fnArray.length; i++) {
             const fn = list.fnArray[i], a = list.argsArray[i];
-            if (fn === OPS.save) stack.push([ctm, fillColor]);
-            else if (fn === OPS.restore) { const s = stack.pop(); if (s) [ctm, fillColor] = s; }
+            if (fn === OPS.save) stack.push([ctm, fillColor, strokeColor, lw]);
+            else if (fn === OPS.restore) { const s = stack.pop(); if (s) [ctm, fillColor, strokeColor, lw] = s; }
             else if (fn === OPS.transform) ctm = mul(ctm, a);
             else if (fn === OPS.paintFormXObjectBegin) {
                 stack.push([ctm, fillColor]);
                 if (Array.isArray(a[0]) && a[0].length === 6) ctm = mul(ctm, a[0]);
             } else if (fn === OPS.paintFormXObjectEnd) { const s = stack.pop(); if (s) [ctm, fillColor] = s; }
+            else if (fn === OPS.setStrokeRGBColor) strokeColor = hex(a);
+            else if (fn === OPS.setStrokeGray) strokeColor = hex([a[0] * 255, a[0] * 255, a[0] * 255]);
+            else if (fn === OPS.setLineWidth) lw = a[0];
             else if (fn === OPS.setFillRGBColor) fillColor = hex(a);
             else if (fn === OPS.setFillGray) fillColor = hex([a[0] * 255, a[0] * 255, a[0] * 255]);
             else if (fn === OPS.constructPath) {
@@ -84,7 +87,7 @@ const RecognizeGeo = {
                 let k = 0, cur = null, start = null;
                 const polys = [];
                 let poly = null;
-                const push = (p, q) => { if (p && q && (p[0] !== q[0] || p[1] !== q[1])) segs.push([p, q]); };
+                const push = (p, q) => { if (p && q && (p[0] !== q[0] || p[1] !== q[1])) { const sg = [p, q]; sg.c = strokeColor; sg.w = lw; segs.push(sg); } };
                 for (const op of ops) {
                     if (op === OPS.moveTo) {
                         cur = ap(ctm, co[k], co[k + 1]); start = cur; k += 2;
@@ -196,6 +199,41 @@ const RecognizeGeo = {
     },
 
     /**
+     * Стены по штриховке: короткие (до 6 pt) серые штрихи одного цвета, их
+     * тысячи; размерные и выносные линии — длинные, штриховкой не считаются.
+     * Каждый штрих — узкий прямоугольник в своей группе (чётно-нечётная
+     * заливка внутри группы сняла бы наложения). null — штриховки нет.
+     */
+    hatchPolys(paths) {
+        const { wPt, hPt } = paths;
+        const by = new Map();
+        for (const s of paths.segs) {
+            const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/.exec(s.c || '');
+            if (!m) continue;
+            const [r, g, b] = [m[1], m[2], m[3]].map(h => parseInt(h, 16));
+            const lum = (r + g + b) / 3;
+            if (Math.abs(r - g) > 12 || Math.abs(g - b) > 12 || lum < 60 || lum > 215) continue;
+            const dx = (s[1][0] - s[0][0]) / 100 * wPt, dy = (s[1][1] - s[0][1]) / 100 * hPt;
+            if (Math.hypot(dx, dy) > 6) continue;
+            if (!by.has(s.c)) by.set(s.c, []);
+            by.get(s.c).push(s);
+        }
+        let best = null;
+        for (const a of by.values()) if (!best || a.length > best.length) best = a;
+        if (!best || best.length < 300) return null;
+        const E = 1.3;                     // pt: на сколько штрих «толстеет» — штрихи сливаются в сплошную полосу
+        const out = [];
+        for (const s of best) {
+            const x0 = s[0][0] / 100 * wPt, y0 = s[0][1] / 100 * hPt, x1 = s[1][0] / 100 * wPt, y1 = s[1][1] / 100 * hPt;
+            const l = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / l, uy = (y1 - y0) / l, nx = -uy, ny = ux;
+            const q = [[x0 - ux * E + nx * E, y0 - uy * E + ny * E], [x1 + ux * E + nx * E, y1 + uy * E + ny * E],
+                [x1 + ux * E - nx * E, y1 + uy * E - ny * E], [x0 - ux * E - nx * E, y0 - uy * E - ny * E]];
+            out.push([q.map(([x, y]) => [x / wPt * 100, y / hPt * 100])]);
+        }
+        return out;
+    },
+
+    /**
      * Стены листа — то, что нужно для карты, без остального чертежа:
      * { polys, wPt, hPt, scale }. Хранится в наборе листов проекта, пока
      * помещения не прочитаны (карта строится по их подписям).
@@ -204,7 +242,13 @@ const RecognizeGeo = {
         const paths = await this.pagePaths(page);
         if (!paths) return null;
         const color = this.wallColor(paths.fills);
-        if (!color) return null;
+        if (!color) {
+            // Стены без заливки — штриховкой (АР из CAD: контур и частая серая
+            // штриховка газобетона).
+            const hp = this.hatchPolys(paths);
+            delete page._geoPaths;
+            return hp ? { polys: hp, wPt: paths.wPt, hPt: paths.hPt, scale: this.scaleOf(sheetText), hatch: true } : null;
+        }
         const polys = paths.fills.filter(f => f.color === color).map(f => f.polys);
         delete page._geoPaths;          // лист большой — список операций не держим
         return { polys, wPt: paths.wPt, hPt: paths.hPt, scale: this.scaleOf(sheetText) };
