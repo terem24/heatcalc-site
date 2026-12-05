@@ -648,7 +648,10 @@
   }
   function pipeInfo() {
     var BW = window.boilerWall, sp = BW.spans(curCtx()), ts = BW.tankSpan(curCtx()), t = [];
-    if (sp.length) t.push('котёл - узел ' + fm(Math.max.apply(null, sp)));
+    if (sp.length) {
+      var ex = BW.extras ? BW.extras(curCtx()) : [], tot = sp.map(function (v, i) { var e = ex[Math.min(i, ex.length - 1)] || { dy: 0, dz: 0 }; return v + e.dy + e.dz; });
+      t.push('котёл - узел ' + fm(Math.max.apply(null, tot)));
+    }
     if (ts != null) t.push('котёл - бойлер ' + fm(ts));
     return t;
   }
@@ -715,7 +718,11 @@
     var nz = function (q) { return !!q && Object.keys(q).some(function (k) { return !!q[k]; }); };
     var any = ovr && (ovr.hydro || ovr.tankH || ovr.tankD || ovr.indirect || (ovr.boilers || []).some(Boolean) || nz(ovr.dy) || nz(ovr.dz));
     ovr = any ? clone(ovr) : null;
-    if (ovr) { var ts = BW.tankSpan(curCtx(ovr)); if (ts != null) ovr.tankSpanMm = Math.round(ts); }
+    if (ovr) {
+      var ts = BW.tankSpan(curCtx(ovr)); if (ts != null) ovr.tankSpanMm = Math.round(ts);
+      var te = BW.tankExtra && BW.tankExtra(curCtx(ovr));
+      if (te) ovr.tankExtraMm = Math.round(te); else delete ovr.tankExtraMm;
+    }
     B.ovr = ovr || {};
     try { B.app.setBoilerWallOvr(ovr); } catch (e) { console.warn('[plan_walk] пересчёт сметы:', e); toast('Смета не пересчиталась: ' + (e && e.message || e), true); }
     layoutBlocks(); W.heldB = null; W.ghost.visible = false;
