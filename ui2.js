@@ -505,10 +505,10 @@
       var body = {
         works: works, place: L.place.trim(), area: String(Math.max(1, Math.min(9999, Math.round(p.area)))),
         name: L.name.trim(), phone: L.phone.trim(),
-        comment: 'ТЕСТ нового дизайна\nДом: ' + p.area + ' м², ' + (p.floors === 2 ? '2 этажа' : '1 этаж') + ', ' + (p.fuel === 'gas' ? 'газ' : 'электричество') + ', ' + sys +
+        comment: 'Из нового вида\nДом: ' + p.area + ' м², ' + (p.floors === 2 ? '2 этажа' : '1 этаж') + ', ' + (p.fuel === 'gas' ? 'газ' : 'электричество') + ', ' + sys +
           ', ' + (p.hw ? 'горячая вода от котла' : 'вода отдельно') + (r.total ? '\nПредварительно: ' + rub(r.total) : ''),
         website: (document.getElementById('ui2-l-website') || {}).value || '', consent: true,
-        page: location.pathname + '?ui2', src: 'test-ui2', calc: this.calcPayload()
+        page: location.pathname + '?ui2', src: 'ui2', calc: this.calcPayload()
       };
       var fail = function (m) { L.busy = false; if (UI2.step === 4) { var b = document.getElementById('ui2-lsend'); if (b) { b.disabled = false; b.textContent = 'Отправить заявку'; } UI2.leadErr(m); } };
       this.ensureSender().then(function () { return window.hcSendLead(body); }).then(function (res) {
