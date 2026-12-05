@@ -335,7 +335,7 @@
     g.fillText(text.slice(0, 14), 44, sub ? 29 : 40);
     if (sub) { g.fillStyle = '#7b8aa3'; g.font = '19px system-ui,sans-serif'; g.fillText(sub, 44, 56); }
     var tx = new T.CanvasTexture(c);
-    var sp = new T.Sprite(new T.SpriteMaterial({ map: tx, depthTest: false, transparent: true }));
+    var sp = new T.Sprite(new T.SpriteMaterial({ map: tx, depthTest: true, depthWrite: false, transparent: true }));
     sp.scale.set(1.45, 0.45, 1); sp.renderOrder = 10;
     return sp;
   }
@@ -1448,7 +1448,7 @@
         if (z.name) {
           var sp = label(T, z.name, (Math.round(polyArea(z.pts) * 10) / 10 + '').replace('.', ',') + ' м²');
           var c = z.seed || z.pts[0];
-          sp.position.set(c[0], elev + 0.25, c[1]); gl.floor.add(sp);
+          sp.position.set(c[0], elev + 1.0, c[1]); sp.userData.lblEl = elev; gl.floor.add(sp);
         }
       });
       // мебель по названиям комнат; у санузла без приборов из плана - условные ванна, унитаз, раковина
@@ -1737,6 +1737,11 @@
       if (!o.userData.cs || o.userData.origMat) return;          // призрак «только инженерка» тень не бросает и так
       o.castShadow = v == null || o.userData.y0 < v;
     });
+    // подписи комнат: стены и плиты их закрывают (иначе 1 этаж просвечивает сквозь фасад);
+    // поверх всего - только подписи этажа, по которому идёт разрез
+    var lbls = [], top = -1e9;
+    S.group.traverse(function (o) { if (o.isSprite && o.userData.lblEl != null) { lbls.push(o); if (v != null && o.userData.lblEl < v) top = Math.max(top, o.userData.lblEl); } });
+    lbls.forEach(function (o) { var m = o.material, dt = !(v != null && o.userData.lblEl === top); if (m.depthTest !== dt) { m.depthTest = dt; m.needsUpdate = true; } });
   }
 
   // ── ролик «Сборка дома»: стены растут вверх (на срезе видны слои), затем фасад, крыша и обстановка ──
