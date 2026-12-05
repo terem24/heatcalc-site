@@ -125,7 +125,7 @@ body.dark-mode #ui2, body.dark-mode .ui2-pill {
   #ui2 .u-start h1 { font-size: 38px; }
   #ui2 .u-compose { margin-top: 28px; }
   #ui2 .u-chips { justify-content: flex-start; }
-  #ui2 .u-shelf { margin-top: 36px; }
+  #ui2 .u-shelf { display: none; }
   #ui2 .u-tiles { grid-template-columns: repeat(2, minmax(0,1fr)); }
   #ui2 .u-tile { flex-direction: column; height: auto; padding: 10px 10px 14px; text-align: center; gap: 8px; }
   #ui2 .u-tile img { width: 100%; height: 92px; }
