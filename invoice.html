@@ -5499,6 +5499,18 @@
             const dataParam = getDataParam();
             invoiceId = id;
 
+            // Заказчик пришёл сюда из нового вида кнопкой «Обычная страница сметы»: даём путь назад
+            try {
+                if (id && localStorage.getItem('hc_ui2_final') === id && !document.getElementById('ui2_back')) {
+                    const a = document.createElement('a');
+                    a.id = 'ui2_back';
+                    a.href = '/?ui2=1&final=' + encodeURIComponent(id);
+                    a.textContent = 'Новый вид сметы';
+                    a.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:9990;padding:10px 16px;border-radius:20px;background:#0a84ff;color:#fff;font:600 14px Inter,system-ui,sans-serif;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.25)';
+                    document.body.appendChild(a);
+                }
+            } catch (e) { }
+
             const preloader = document.getElementById('preloader');
             const errorScreen = document.getElementById('error_screen');
             const invoiceContent = document.getElementById('invoice_content');
