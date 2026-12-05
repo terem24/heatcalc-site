@@ -686,6 +686,25 @@
     },
 
     // ---------- шаг 5: заявка принята ----------
+    // Когда позвонит мастер: медиана по региону (lead_response_hours, не меньше 5 заявок за 90 дней),
+    // иначе — «в рабочий день». Пока ответа нет, показываем «в рабочий день» и перерисовываем.
+    rt: null,
+    callWhen: function () {
+      var self = this, rg = this.regionOf(), rt = this.rt;
+      if (!rt || rt.region !== rg) {
+        rt = this.rt = { region: rg, h: null };
+        var sb = (typeof supabaseClient !== 'undefined') ? supabaseClient : null;
+        if (sb && rg) Promise.resolve(sb.rpc('lead_response_hours', { p_region: rg })).then(function (r) {
+          if (self.rt !== rt || !r || r.error || !r.data || !(r.data.hours > 0)) return;
+          rt.h = r.data.hours;
+          if (self.step === 5 && self.lead.kind !== 'wait') self.render();
+        }, function () { });
+      }
+      if (!(rt.h > 0)) return 'Позвонит в рабочий день.';
+      if (rt.h <= 1) return 'Обычно звонит в течение часа.';
+      if (rt.h < 24) return 'Обычно звонит в течение ' + Math.ceil(rt.h) + ' ч.';
+      return 'Обычно звонит в течение ' + Math.ceil(rt.h / 24) + ' дн.';
+    },
     viewSent: function () {
       var id = this.lead.id;
       var step = function (on, title, sub) {
@@ -702,7 +721,7 @@
       }
       return '<div class="u-narrow u-center">' +
         '<div class="u-done">' + ico('check', '', 'width:30px;height:30px;stroke-width:2.4') + '</div>' +
-        '<h1>Заявка у мастера.<br><span>Позвонит в рабочий день.</span></h1>' +
+        '<h1>Заявка у мастера.<br><span>' + esc(this.callWhen()) + '</span></h1>' +
         '<div class="u-grp" style="margin-top:32px;text-align:left">' +
         step(true, 'Заявка принята', id ? 'Номер ' + esc(id) : 'Мы её получили') +
         (this.hasPlan()
