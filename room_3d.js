@@ -192,6 +192,7 @@
       '.r3-room input,.r3-room select{width:100%;height:34px;box-sizing:border-box;padding:0 8px;border:1px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.1);color:#fff;font:12.5px system-ui,Arial,sans-serif}.r3-room select{padding:0 4px}.r3-room option{color:#0F172A}' +
       '.r3-room .mv button{height:34px;border:0;border-radius:7px;padding:0 12px;background:rgba(255,255,255,.16);color:#fff;font:600 13px system-ui,Arial,sans-serif;cursor:pointer}.r3-room .mv button.on{background:#2563EB}' +
       '.r3-room .ck div{padding:2px 0 2px 14px;position:relative}.r3-room .ck div:before{content:"";position:absolute;left:2px;top:7px;width:8px;height:8px;border-radius:50%;background:#16A34A}.r3-room .ck .warn:before{background:#F59E0B}.r3-room .ck .bad:before{background:#EF4444}' +
+      '.r3-room .gr.one{grid-template-columns:1fr}.r3-room .gr.two{grid-template-columns:1fr 1fr}.r3-room .ops div{padding:1px 0;opacity:.92}' +
       '.r3-room .rs{margin-top:10px;width:100%;border:0;border-radius:8px;padding:8px;background:rgba(255,255,255,.16);color:#fff;font:12.5px system-ui,Arial,sans-serif;cursor:pointer}' +
             'body.dark-mode .r3-home,body.dark-mode .r3-views button,body.dark-mode .r3-leg,body.dark-mode .r3-roomb{background:rgba(36,39,44,.92);border-color:rgba(255,255,255,.16);color:#CBD5E1}' +
       'body.dark-mode .r3-views button.on,body.dark-mode .r3-roomb.on{background:#2563EB;border-color:#2563EB;color:#fff}' +
@@ -962,8 +963,10 @@
         door: s.door ? { wall: WALL_NAME[s.door.wall] ? s.door.wall : 'l', at: +s.door.at || 0, w: num(s.door.w, 0.6, 1.6, ROOM.door[0]) } : d.door,
         win: s.win === null ? null : s.win ? { wall: WALL_NAME[s.win.wall] ? s.win.wall : 'r', at: +s.win.at || 0, w: num(s.win.w, 0.4, 3, ROOM.win[0]), sill: ROOM.win[2], h: ROOM.win[1] } : d.win };
     }
-    linkCard(c, s);
-    [c.door, c.win].forEach(function (o) { if (o) o.at = Math.max(0, Math.min(wallLen(c, o.wall) - o.w, o.at)); });
+    if (s && s.pw != null) c.pw = +s.pw;
+    if (!linkPlan(c)) linkCard(c, s);
+    if (c.door) c.door.k = c.door.k || 'door'; if (c.win) c.win.k = 'win';
+    opsOf(c).forEach(function (o) { o.at = Math.max(0, Math.min(wallLen(c, o.wall) - o.w, o.at)); });
     if (c.auto) c.off = autoOff(c);
     return c;
   }
@@ -1002,6 +1005,69 @@
     try { A.syncRoomsToState(); A.renderRoomsUI(); A.render(); } catch (e) { console.warn('[3D] карточка котельной не обновилась:', e); }
     return true;
   }
+  // все проёмы помещения: дверь, окно и остальные из плана дома (k: door, win, gate)
+  function opsOf(c) { return [c.door, c.win].concat(c.more || []).filter(Boolean); }
+  // ── связка с планом дома: зона «Котельная» редактора планов. План главнее карточки: контур, высота этажа, окна и двери берутся
+  // оттуда, в 3D они только показываются, менять — в плане («Изменить в плане»). Своё у вида — какая сторона контура служит
+  // стеной с оборудованием (state.boilerRoom.pw, номер стороны) и сдвиг оборудования вдоль неё.
+  // Комната вида — прямоугольник: стена с оборудованием — выбранная сторона, глубина — до дальней точки контура.
+  // Непрямоугольный контур упрощается до описанного прямоугольника, панель об этом пишет
+  function planZone() {
+    var P = A && A.currentPlans && A.currentPlans(), fl = (P && P.floors) || [];
+    for (var i = 0; i < fl.length; i++) {
+      var f = fl[i]; if (!f) continue;
+      var z = (f.zones || []).filter(function (q) { return q && q.type === 'boiler' && q.pts && q.pts.length > 2; })[0];
+      if (z) return { f: f, i: i, z: z, pm: +f.pxPerM || 100 };
+    }
+    return null;
+  }
+  function planSides(pz) {
+    var p = pz.z.pts.map(function (q) { return [q[0] / pz.pm, q[1] / pz.pm]; }), a2 = 0, out = [];
+    p.forEach(function (q, i) { var n = p[(i + 1) % p.length]; a2 += q[0] * n[1] - n[0] * q[1]; });
+    p.forEach(function (a, i) {
+      var b = p[(i + 1) % p.length], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); if (l < 0.05) return;
+      var u = [dx / l, dy / l];
+      out.push({ n: out.length, a: a, b: b, len: l, u: u, nv: a2 > 0 ? [-u[1], u[0]] : [u[1], -u[0]] });      // nv — внутрь помещения
+    });
+    return { pts: p, sides: out };
+  }
+  // проёмы плана в системе комнаты со стороной s за оборудованием: u — вправо вдоль неё, v — вглубь
+  function planLayout(pz, ps, s) {
+    var r = [s.nv[1], -s.nv[0]], us = ps.pts.map(function (q) { return (q[0] - s.a[0]) * r[0] + (q[1] - s.a[1]) * r[1]; });
+    var u0 = Math.min.apply(null, us), L = Math.max.apply(null, us) - u0;
+    var D = Math.max.apply(null, ps.pts.map(function (q) { return (q[0] - s.a[0]) * s.nv[0] + (q[1] - s.a[1]) * s.nv[1]; }));
+    var wm = {}, ops = []; (pz.f.walls || []).forEach(function (w) { wm[w.id] = w; });
+    (pz.f.openings || []).forEach(function (o) {
+      var w = wm[o.wid]; if (!w || !(o.w > 0)) return;
+      var wl = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1, wu = [(w.b[0] - w.a[0]) / wl, (w.b[1] - w.a[1]) / wl];
+      var cx = w.a[0] / pz.pm + wu[0] * o.o, cy = w.a[1] / pz.pm + wu[1] * o.o;
+      var u = (cx - s.a[0]) * r[0] + (cy - s.a[1]) * r[1] - u0, v = (cx - s.a[0]) * s.nv[0] + (cy - s.a[1]) * s.nv[1];
+      var along = Math.abs(wu[0] * r[0] + wu[1] * r[1]) > 0.9, across = Math.abs(wu[0] * s.nv[0] + wu[1] * s.nv[1]) > 0.9, tol = 0.45;
+      var c = along && u > 0 && u < L ? [['b', Math.abs(v)], ['f', Math.abs(D - v)]] : across && v > 0 && v < D ? [['l', Math.abs(u)], ['r', Math.abs(L - u)]] : [];
+      c.sort(function (p, q) { return p[1] - q[1]; });
+      if (!c.length || c[0][1] > tol) return;
+      var k = o.k === 'win' ? 'win' : o.k === 'gate' ? 'gate' : 'door', wall = c[0][0], mid = wall === 'b' || wall === 'f' ? u : v;
+      ops.push({ k: k, wall: wall, at: r2(mid - o.w / 2), w: r2(o.w), h: r2(+o.h || (k === 'win' ? ROOM.win[1] : ROOM.door[1])), sill: k === 'win' ? r2(o.sill != null ? +o.sill : ROOM.win[2]) : 0 });
+    });
+    return { L: r2(L), D: r2(D), ops: ops, rect: ps.pts.length === 4 && ps.pts.every(function (q) { var e = (q[0] - s.a[0]) * r[0] + (q[1] - s.a[1]) * r[1] - u0, f = (q[0] - s.a[0]) * s.nv[0] + (q[1] - s.a[1]) * s.nv[1]; return (Math.abs(e) < 0.03 || Math.abs(e - L) < 0.03) && (Math.abs(f) < 0.03 || Math.abs(f - D) < 0.03); }) };
+  }
+  function linkPlan(c) {
+    var pz = planZone(); c.plan = null; if (!pz) return false;
+    var ps = planSides(pz); if (!ps.sides.length) return false;
+    var ew = S && S.eqBox ? eqInfo().w : 1, lays = ps.sides.map(function (s) { return planLayout(pz, ps, s); });
+    var pw = c.pw != null && ps.sides[c.pw] ? c.pw : -1;
+    if (pw < 0) {          // сторона по умолчанию: оборудование помещается, за ним нет проёмов, длиннее; не помещается нигде — самая длинная
+      var sc = function (i) { var s = ps.sides[i], fr = !lays[i].ops.some(function (o) { return o.wall === 'b'; }); return s.len >= ew ? 1000 + (fr ? 100 : 0) + s.len : s.len * 10 + (fr ? 1 : 0); };
+      pw = 0; ps.sides.forEach(function (s, i) { if (sc(i) > sc(pw)) pw = i; });
+    }
+    var ly = lays[pw], st = A.state, h = pz.i ? (+st.h2 || 2.7) : (+st.h1 || 2.7);
+    c.pw = pw; c.L = ly.L; c.D = ly.D; c.H = r2(h);
+    var ds = ly.ops.filter(function (o) { return o.k !== 'win'; }), ws = ly.ops.filter(function (o) { return o.k === 'win'; });
+    c.door = ds[0] || null; c.win = ws[0] || null; c.more = ds.slice(1).concat(ws.slice(1));
+    c.plan = { name: pz.z.name || 'Котельная', floor: pz.i + 1, rect: ly.rect, area: r2(Math.abs(ps.pts.reduce(function (s, q, i) { var n = ps.pts[(i + 1) % ps.pts.length]; return s + q[0] * n[1] - n[0] * q[1]; }, 0)) / 2),
+      sides: ps.sides.map(function (s, i) { var b = lays[i].ops.filter(function (o) { return o.wall === 'b'; }); return { len: r2(s.len), t: b.length ? b.map(function (o) { return o.k === 'win' ? 'окно' : o.k === 'gate' ? 'ворота' : 'дверь'; }).join(', ') : '' }; }) };
+    return true;
+  }
   // прямоугольники, занятые оборудованием (в координатах сцены): узлы и отрезки труб — по ним проверяется заход на окно и дверь
   function eqRects() {
     var out = [], T = S.T;
@@ -1013,7 +1079,7 @@
   function backHits(c, off, o, pad) {
     if (!o || o.wall !== 'b') return false;
     pad = pad || 0;
-    var e = eqInfo(), x0 = e.x0 - off, ua = x0 + o.at - pad, ub = x0 + o.at + o.w + pad, ya = S.fy + (o === c.win ? o.sill : 0), yb = S.fy + (o === c.win ? o.sill + o.h : ROOM.door[1]);
+    var e = eqInfo(), x0 = e.x0 - off, ua = x0 + o.at - pad, ub = x0 + o.at + o.w + pad, ya = S.fy + (o.k === 'win' ? o.sill : 0), yb = S.fy + (o.k === 'win' ? o.sill + o.h : (o.h || ROOM.door[1]));
     return eqRects().some(function (b) { return b.max.x > ua && b.min.x < ub && b.max.y > ya && b.min.y < yb; });
   }
   // авторасстановка: оборудование по центру стены; мешает окно или дверь за ним — ближайшее к центру свободное место
@@ -1030,15 +1096,15 @@
   // окно и дверь против оборудования, сдвинутого на off: pad > 0 — с запасом (для авторасстановки), pad < 0 — допуск (для проверки)
   function openIssues(c, off, pad) {
     var e = eqInfo(), out = [], push = function (lvl, t) { out.push({ lvl: lvl, t: t }); }, rgt = c.L - (off + e.w);
-    [['door', 'Дверь'], ['win', 'Окно']].forEach(function (q) {
-      var o = c[q[0]]; if (!o) return;
+    opsOf(c).forEach(function (o) {
+      var q = [o.k === 'win' ? 'win' : 'door', o.k === 'win' ? 'Окно' : o.k === 'gate' ? 'Ворота' : 'Дверь'];
       if (backHits(c, off, o, pad)) push('bad', q[1] + ' на стене за оборудованием: оборудование его закрывает');
       // дверь при открытии описывает квадрат со стороной в ширину полотна; оборудование в нём — дверь упрётся
       if (q[0] === 'door') {
         var sw = o.w + pad;
         var hit = o.wall === 'l' ? off < sw && o.at < e.depth + pad : o.wall === 'r' ? rgt < sw && o.at < e.depth + pad
           : o.wall === 'f' ? c.D - sw < e.depth && o.at < off + e.w + pad && o.at + o.w + pad > off : false;
-        if (hit) push('bad', 'Дверь ' + WALL_NAME[o.wall] + ' при открытии упрётся в оборудование');
+        if (hit) push('bad', q[1] + ' ' + WALL_NAME[o.wall] + ' при открытии упрётся в оборудование');
       } else if ((o.wall === 'l' && off < 0.1 && o.at < e.depth) || (o.wall === 'r' && rgt < 0.1 && o.at < e.depth))
         push('warn', 'Окно ' + WALL_NAME[o.wall] + ' частично закрыто оборудованием');
     });
@@ -1066,7 +1132,8 @@
     });
     if (out.length === bad0) push('ok', 'Зазоры до стен и потолка по паспортам соблюдены');
     openIssues(c, c.off, -0.01).forEach(function (x) { out.push(x); });
-    if (c.door && c.win && c.door.wall === c.win.wall && c.door.at < c.win.at + c.win.w && c.win.at < c.door.at + c.door.w) push('bad', 'Дверь и окно на одной стене перекрывают друг друга');
+    var os = opsOf(c);
+    os.forEach(function (p, i) { os.slice(i + 1).forEach(function (q) { if (p.wall === q.wall && p.at < q.at + q.w && q.at < p.at + p.w) push('bad', 'Проёмы на стене ' + WALL_NAME[p.wall] + ' перекрывают друг друга'); }); });
     return out;
   }
   function wall() {
@@ -1114,8 +1181,10 @@
     Object.keys(WD).forEach(function (k) {
       var W = WD[k], objs = [], ext = W.ax === 'x' ? t : 0;           // задняя и передняя стены перекрывают углы боковых
       var holes = [];
-      if (cfg.door && cfg.door.wall === k) holes.push({ a: cfg.door.at, b: cfg.door.at + cfg.door.w, ya: fy, yb: fy + ROOM.door[1], k: 'door' });
-      if (cfg.win && cfg.win.wall === k) holes.push({ a: cfg.win.at, b: cfg.win.at + cfg.win.w, ya: fy + cfg.win.sill, yb: fy + cfg.win.sill + cfg.win.h, k: 'win' });
+      opsOf(cfg).forEach(function (o) {
+        if (o.wall !== k) return;
+        holes.push(o.k === 'win' ? { a: o.at, b: o.at + o.w, ya: fy + o.sill, yb: fy + o.sill + o.h, k: 'win' } : { a: o.at, b: o.at + o.w, ya: fy, yb: fy + Math.min(o.h || ROOM.door[1], H - 0.05), k: 'door' });
+      });
       holes.sort(function (p, q) { return p.a - q.a; });
       // перекрытые проёмы склеиваются в один, чтобы стена не строилась кусками внахлёст (о перекрытии говорит проверка)
       var hs = []; holes.forEach(function (hh) { var lst = hs[hs.length - 1]; if (lst && hh.a < lst.b) { lst.b = Math.max(lst.b, hh.b); lst.ya = Math.min(lst.ya, hh.ya); lst.yb = Math.max(lst.yb, hh.yb); lst.k = 'mix'; } else hs.push(Object.assign({}, hh)); });
@@ -1133,7 +1202,7 @@
       var cw = 0.07, cp = 0.015;
       hs.forEach(function (hh) {
         if (hh.k === 'door') {
-          var dh = ROOM.door[1];
+          var dh = hh.yb - fy;
           bxw(W, white, hh.a - cw, hh.a, fy, fy + dh + cw, -cp, 0, objs); bxw(W, white, hh.b, hh.b + cw, fy, fy + dh + cw, -cp, 0, objs);
           bxw(W, white, hh.a, hh.b, fy + dh, fy + dh + cw, -cp, 0, objs);
           bxw(W, leafM, hh.a + 0.01, hh.b - 0.01, fy + 0.01, fy + dh - 0.01, t / 2 - 0.02, t / 2 + 0.02, objs);
@@ -1172,24 +1241,41 @@
     if (pan.style.display === 'none') return;
     var inp = function (f, v, st) { return '<input type="number" inputmode="decimal" step="' + (st || 0.05) + '" min="0" data-f="' + f + '" value="' + r2(v) + '">'; };
     var sel = function (f, v, none) { return '<select data-f="' + f + '">' + (none ? '<option value=""' + (v ? '' : ' selected') + '>нет</option>' : '') + ['l', 'r', 'f', 'b'].map(function (k) { return '<option value="' + k + '"' + (v === k ? ' selected' : '') + '>' + WALL_NAME[k] + '</option>'; }).join('') + '</select>'; };
-    var dr = c.door, wn = c.win, cd = c.card;
+    var dr = c.door, wn = c.win, cd = c.card, pl = c.plan;
+    var mv = '<div class="sub">Оборудование на стене</div><div class="gr mv"><button type="button" data-r="auto" class="' + (c.auto ? 'on' : '') + '" title="Оборудование по центру стены, в обход окна и двери за ним">Авто</button>' +
+      '<button type="button" data-r="left" aria-label="Левее">‹</button><label>От левого угла, м' + inp('off', c.off) + '</label><button type="button" data-r="right" aria-label="Правее">›</button></div>' +
+      '<div class="sub">Проверка</div><div class="ck">' + R.check.map(function (x) { return '<div class="' + x.lvl + '">' + esc(x.t) + '</div>'; }).join('') + '</div>';
+    if (pl) {
+      var ro = function (t, v) { return '<label>' + t + '<input type="text" disabled value="' + v + '"></label>'; };
+      var opName = function (o) { return o.k === 'win' ? 'Окно' : o.k === 'gate' ? 'Ворота' : 'Дверь'; };
+      var ops = opsOf(c);
+      pan.innerHTML = '<div class="hd"><b>Помещение котельной</b><button type="button" data-r="close" aria-label="Закрыть">×</button></div>' +
+        '<div class="note src">Взято из плана дома: помещение «' + esc(pl.name) + '», ' + pl.floor + ' этаж, ' + nf(pl.area) + ' м². Размеры, окна и двери меняются в плане, здесь — только расстановка оборудования.' +
+        (pl.rect ? '' : ' Контур не прямоугольный: на виде — описанный прямоугольник.') + '</div>' +
+        '<div class="gr">' + ro('Длина, м', nf(c.L)) + ro('Глубина, м', nf(c.D)) + ro('Высота, м', nf(c.H)) + '</div>' +
+        '<div class="sub">Стена с оборудованием</div><div class="gr one"><label>Сторона контура<select data-f="pw">' + pl.sides.map(function (sd, i) {
+          return '<option value="' + i + '"' + (i === c.pw ? ' selected' : '') + '>' + (i + 1) + ': ' + nf(sd.len) + ' м' + (sd.t ? ', ' + sd.t : '') + '</option>'; }).join('') + '</select></label></div>' +
+        '<div class="sub">Окна и двери</div><div class="ops">' + (ops.length ? ops.map(function (o) {
+          return '<div>' + opName(o) + ' ' + nf(o.w) + ' м — ' + WALL_NAME[o.wall] + ', от угла ' + nf(o.at) + ' м' + (o.k === 'win' ? ', подоконник ' + nf(o.sill) + ' м' : '') + '</div>'; }).join('') : '<div>В плане у помещения нет окон и дверей</div>') + '</div>' +
+        mv +
+        '<div class="gr two"><button type="button" data-r="plan" class="rs">Изменить в плане</button><button type="button" data-r="reset" class="rs">Сбросить расстановку</button></div>';
+      return;
+    }
     pan.innerHTML = '<div class="hd"><b>Помещение котельной</b><button type="button" data-r="close" aria-label="Закрыть">×</button></div>' +
       (cd ? '<div class="note src">Связано с помещением «' + esc(cd.name) + '» расчёта по комнатам: площадь ' + nf(cd.area) + ' м² и окно меняются и там, теплопотери пересчитываются. Высота — высота этажа из параметров объекта.' + (cd.nWin > 1 ? ' В карточке окон ' + cd.nWin + ', на виде — первое.' : '') + '</div>'
         : '<div class="note">Размеры задаются здесь и хранятся в смете. Если включить расчёт по комнатам и добавить помещение «Котельная», размеры будут связаны с ним.</div>') +
       '<div class="note">От угла: на стенах слева и справа — от стены с оборудованием, на остальных — от левого угла.</div>' +
       '<div class="gr"><label title="Длина стены, у которой стоит оборудование">Длина, м' + inp('L', c.L) + '</label><label>Глубина, м' + inp('D', c.D) + '</label><label>Высота, м' + (cd ? '<input type="text" disabled value="' + nf(c.H) + '" title="Высота этажа: меняется в параметрах объекта">' : inp('H', c.H)) + '</label></div>' +
-      '<div class="sub">Дверь</div><div class="gr"><label>Стена' + sel('door.wall', dr && dr.wall) + '</label><label>От угла, м' + inp('door.at', dr.at) + '</label><label>Ширина, м' + inp('door.w', dr.w) + '</label></div>' +
+      (dr ? '<div class="sub">Дверь</div><div class="gr"><label>Стена' + sel('door.wall', dr.wall) + '</label><label>От угла, м' + inp('door.at', dr.at) + '</label><label>Ширина, м' + inp('door.w', dr.w) + '</label></div>' : '') +
       '<div class="sub">Окно</div><div class="gr"><label>Стена' + sel('win.wall', wn && wn.wall, true) + '</label>' + (wn ? '<label>От угла, м' + inp('win.at', wn.at) + '</label><label>Ширина, м' + inp('win.w', wn.w) + '</label>' : '') + '</div>' +
-      '<div class="sub">Оборудование на стене</div><div class="gr mv"><button type="button" data-r="auto" class="' + (c.auto ? 'on' : '') + '" title="Оборудование по центру стены, в обход окна и двери за ним">Авто</button>' +
-      '<button type="button" data-r="left" aria-label="Левее">‹</button><label>От левого угла, м' + inp('off', c.off) + '</label><button type="button" data-r="right" aria-label="Правее">›</button></div>' +
-      '<div class="sub">Проверка</div><div class="ck">' + R.check.map(function (x) { return '<div class="' + x.lvl + '">' + esc(x.t) + '</div>'; }).join('') + '</div>' +
+      mv +
       '<button type="button" data-r="reset" class="rs">' + (cd ? 'Сбросить расстановку: дверь, окно, оборудование' : 'Подобрать помещение под оборудование') + '</button>';
   }
   // правка из панели: текущие настройки + изменение → в смету, комната строится заново (оборудование и трубы не трогаются)
   function roomSet(fn) {
     var c = JSON.parse(JSON.stringify(S.room.cfg));
     fn(c);
-    var card = c.card; delete c.card;
+    var card = c.card; delete c.card; if (c.plan) { card = null; delete c.more; } delete c.plan;
     A.state.boilerRoom = c; try { A.saveState(); } catch (e) { }
     if (card) cardWrite(c);           // карточка помещения и смета: render() пересоберёт вид, если от площади поменялось оборудование
     if (S && S.room) { buildRoom(); drawViews(); }
@@ -1203,7 +1289,9 @@
       var b = e.target.closest && e.target.closest('button[data-r]'); if (!b) return;
       var r = b.getAttribute('data-r');
       if (r === 'close') { pan.style.display = 'none'; roomUi(); return; }
-      if (r === 'reset') { if (S.room.cfg.card && A.state.boilerRoom) { var k = A.state.boilerRoom; A.state.boilerRoom = { L: k.L, D: k.D, H: k.H }; } else A.state.boilerRoom = null; try { A.saveState(); } catch (x) { } buildRoom(); drawViews(); msg(S.room.cfg.card ? 'Расстановка сброшена, размеры — по карточке помещения' : 'Помещение подобрано под оборудование'); return; }
+      if (r === 'plan') { if (A.openPlanEditor) A.openPlanEditor(); return; }
+      if (r === 'reset') { if (S.room.cfg.plan) { A.state.boilerRoom = null; try { A.saveState(); } catch (x) { } buildRoom(); drawViews(); msg('Расстановка сброшена, помещение — по плану дома'); return; }
+        if (S.room.cfg.card && A.state.boilerRoom) { var k = A.state.boilerRoom; A.state.boilerRoom = { L: k.L, D: k.D, H: k.H }; } else A.state.boilerRoom = null; try { A.saveState(); } catch (x) { } buildRoom(); drawViews(); msg(S.room.cfg.card ? 'Расстановка сброшена, размеры — по карточке помещения' : 'Помещение подобрано под оборудование'); return; }
       if (r === 'auto') roomSet(function (c) { c.auto = !c.auto; });
       if (r === 'left' || r === 'right') roomSet(function (c) { c.auto = false; c.off = r2(c.off + (r === 'left' ? -0.05 : 0.05)); });
     });
@@ -1213,6 +1301,7 @@
       roomSet(function (c) {
         if (f === 'win.wall') { if (!raw) c.win = null; else { c.win = c.win || { at: 0.5, w: ROOM.win[0] }; c.win.wall = raw; } return; }
         if (f === 'door.wall') { c.door.wall = raw; return; }
+        if (f === 'pw') { c.pw = +raw; c.auto = true; return; }
         if (!isFinite(v)) return;
         var p = f.split('.');
         if (p.length === 2) c[p[0]][p[1]] = v; else c[f] = v;
@@ -1221,6 +1310,18 @@
     });
   }
 
+  // план дома сохранён в соседней вкладке (или вернулись в калькулятор): помещение на открытом виде перестраивается,
+  // если из плана пришло другое. Калькулятор забирает план своим обработчиком storage, поэтому сверка — после него
+  function planRefresh() {
+    setTimeout(function () {
+      if (!S || !S.room || !S.wrap || !S.wrap.isConnected) return;
+      var was = JSON.stringify(S.room.cfg), c; try { c = JSON.stringify(roomCfg()); } catch (e) { return; }
+      if (c === was) return;
+      buildRoom(); drawViews(); msg(S.room.cfg.plan ? 'Помещение обновлено по плану дома' : 'Помещение обновлено');
+    }, 60);
+  }
+  window.addEventListener('storage', function (e) { if (!e.key || e.key === 'floor_plans_v1') planRefresh(); });
+  window.addEventListener('focus', planRefresh);
   // стена, что оказалась между камерой и комнатой (камера снаружи за её плоскостью), не рисуется — комната видна в разрезе с любой стороны
   function roomCull(force) {
     var R = S.room; if (!R) return;
