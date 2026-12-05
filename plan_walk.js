@@ -219,7 +219,7 @@
   }
 
   // ── управление ─────────────────────────────────────────────────────
-  var GAME = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, ShiftLeft: 1, ShiftRight: 1, KeyE: 1, KeyF: 1, KeyR: 1, KeyZ: 1, Delete: 1, Backspace: 1, KeyX: 1, Space: 1 };
+  var GAME = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, ShiftLeft: 1, ShiftRight: 1, KeyE: 1, KeyF: 1, KeyR: 1, KeyZ: 1, Delete: 1, Backspace: 1, KeyX: 1, Space: 1, KeyT: 1, KeyG: 1, KeyV: 1, KeyB: 1 };
   function isField(t) { return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); }
 
   function bind() {
@@ -234,6 +234,8 @@
       if (e.code === 'KeyE') useDoor();
       else if (e.code === 'KeyF') useItem();
       else if (e.code === 'KeyR') rotateHeld(Math.PI / 2);
+      else if (W.heldB && (e.code === 'KeyT' || e.code === 'KeyG')) tuneBlock(0, e.code === 'KeyT' ? 50 : -50);
+      else if (W.heldB && (e.code === 'KeyV' || e.code === 'KeyB')) tuneBlock(e.code === 'KeyV' ? 50 : -50, 0);
       else if (e.code === 'Delete' || e.code === 'Backspace' || e.code === 'KeyX') removeItem();
     };
     L.ku = function (e) { if (W) delete W.keys[e.code]; };
@@ -261,7 +263,7 @@
       if (e.pointerType === 'touch') return touchUp(e);
       if (W.noLock && W.drag) { if (W.drag.moved < 6) useAny(); W.drag = null; }
     };
-    L.wheel = function (e) { if (!W) return; e.preventDefault(); if (W.held) rotateHeld(e.deltaY > 0 ? Math.PI / 12 : -Math.PI / 12); };
+    L.wheel = function (e) { if (!W) return; e.preventDefault(); if (W.heldB) tuneBlock(e.shiftKey ? (e.deltaY > 0 ? -50 : 50) : 0, e.shiftKey ? 0 : (e.deltaY > 0 ? -50 : 50)); else if (W.held) rotateHeld(e.deltaY > 0 ? Math.PI / 12 : -Math.PI / 12); };
     L.ctx = function (e) { e.preventDefault(); };
     L.plc = function () {
       if (!W) return;
@@ -414,7 +416,7 @@
     }
     W.hov = found;
     var txt = '';
-    if (W.heldB) txt = 'Клик: поставить на стене   правая кнопка: вернуть';
+    if (W.heldB) txt = 'Клик: поставить   колесо или T/G: высота' + (W.heldB.it.hang ? '' : ' (напольный - не меняется)') + '   Shift+колесо или V/B: от стены   правая кнопка: вернуть';
     else if (found && found.blk) txt = 'Клик или F: передвинуть по стене - ' + found.blk.name;
     else if (W.held) txt = 'Клик: поставить   R: повернуть   правая кнопка: вернуть';
     else if (found && found.door) txt = 'E или клик: ' + (found.door.target ? 'закрыть ' : 'открыть ') + (found.door.kind === 'win' ? 'окно' : 'дверь');
@@ -521,8 +523,8 @@
     if (need > W.B.L + 1) W.boilerNote = 'Оборудование занимает ' + fm(need) + ', а стена котельной ' + fm(W.B.L) + ': не помещается';
   }
   function blockRect(b, x) {
-    var B = W.B, u = B.u, n = B.n, p0 = [B.a[0] + u[0] * x / 1000, B.a[1] + u[1] * x / 1000], p1 = [p0[0] + u[0] * b.w / 1000, p0[1] + u[1] * b.w / 1000];
-    return [p0, p1, [p1[0] + n[0] * b.d / 1000, p1[1] + n[1] * b.d / 1000], [p0[0] + n[0] * b.d / 1000, p0[1] + n[1] * b.d / 1000]];
+    var B = W.B, u = B.u, n = B.n, y = (b.y || 0) / 1000, p0 = [B.a[0] + u[0] * x / 1000 + n[0] * y, B.a[1] + u[1] * x / 1000 + n[1] * y], p1 = [p0[0] + u[0] * b.w / 1000, p0[1] + u[1] * b.w / 1000], d = b.d / 1000;
+    return [p0, p1, [p1[0] + n[0] * d, p1[1] + n[1] * d], [p0[0] + n[0] * d, p0[1] + n[1] * d]];
   }
   var BCOL = { gas: 0xf1f4f8, el: 0xe9eef5, hydro: 0xa8b3c2, boiler: 0xf7f9fb };
   function makeBlock(b) {
@@ -604,7 +606,7 @@
     });
   }
   function placeMesh(m, b, x) {
-    var B = W.B, f = W.ctx.floors[B.fi], c = [B.a[0] + B.u[0] * (x + b.w / 2) / 1000 + B.n[0] * b.d / 2000, B.a[1] + B.u[1] * (x + b.w / 2) / 1000 + B.n[1] * b.d / 2000];
+    var B = W.B, f = W.ctx.floors[B.fi], c = [B.a[0] + B.u[0] * (x + b.w / 2) / 1000 + B.n[0] * (b.d / 2 + (b.y || 0)) / 1000, B.a[1] + B.u[1] * (x + b.w / 2) / 1000 + B.n[1] * (b.d / 2 + (b.y || 0)) / 1000];
     m.position.set(c[0], f.elev + (b.z + b.h / 2) / 1000, c[1]);
   }
   function layoutBlocks() {
@@ -625,7 +627,7 @@
     return t;
   }
   function grabBlock(b) {
-    W.heldB = { it: b, prevX: b.x, x: b.x, bad: '' };
+    W.heldB = { it: b, prevX: b.x, x: b.x, y: b.y || 0, z: b.z, bad: '' };
     W.hi.visible = false; toast('Взято: ' + b.name + '. Ведите вдоль стены, клик - поставить, правая кнопка - вернуть', false);
   }
   function holdBlock(f) {
@@ -635,20 +637,45 @@
       var s = ((pt.x - B.a[0]) * B.u[0] + (pt.z - B.a[1]) * B.u[1]) * 1000 - it.w / 2;
       h.x = Math.max(0, Math.min(Math.max(0, B.L - it.w), Math.round(s / 10) * 10));
     }
-    var list = B.items.map(function (q) { return q.id === it.id ? Object.assign({}, q, { x: h.x }) : q; }), bad = BW.overlaps(list, 30)[0], other = null;
+    var cur = Object.assign({}, it, { x: h.x, y: h.y, z: h.z }), list = B.items.map(function (q) { return q.id === it.id ? cur : q; }), bad = BW.overlaps(list, 30)[0], other = null;
     if (bad) { var oid = bad.a === it.id ? bad.b : (bad.b === it.id ? bad.a : null); if (oid) other = B.items.filter(function (q) { return q.id === oid; })[0]; }
     h.bad = bad && other ? 'пересекается с «' + other.name + '»' : '';
-    placeMesh(B.mesh[it.id], it, h.x);
-    var rc = blockRect(it, h.x), pos = W.ghost.geometry.attributes.position, y = f.elev + 0.03, i;
+    if (!h.bad && !blockInRoom(cur)) h.bad = 'выходит за стены котельной';
+    placeMesh(B.mesh[it.id], cur, h.x);
+    var rc = blockRect(cur, h.x), pos = W.ghost.geometry.attributes.position, y = f.elev + 0.03, i;
     for (i = 0; i < 4; i++) pos.setXYZ(i, rc[i][0], y, rc[i][1]);
     pos.needsUpdate = true; W.ghost.visible = true; W.ghost.material.color.setHex(h.bad ? 0xef4444 : 0x22c55e);
     W.hi.visible = false;
+  }
+  /** Глубина (мм от стены) и высота (мм) удерживаемого прибора. Напольные по высоте не двигаются; предел глубины 600 мм, высоты - потолок. */
+  function tuneBlock(dDepth, dLift) {
+    var h = W.heldB; if (!h) return;
+    var it = h.it, hmax = Math.max(it.z0 || 0, 2300 - it.h);
+    h.y = Math.max(0, Math.min(600, (h.y || 0) + dDepth));
+    if (dLift) {
+      if (!it.hang) { toast('Напольный прибор по высоте не двигается', false); return; }
+      h.z = Math.max(150, Math.min(hmax, (h.z || it.z) + dLift));
+    }
+    toast('От стены ' + Math.round(h.y) + ' мм, низ на высоте ' + Math.round(h.z) + ' мм', false);
+  }
+  /** Все углы основания внутри контура котельной (PlanFit.inPoly), с запасом 3 см от стен не проверяется: стены пересекает только глубина. */
+  function blockInRoom(b) {
+    var B = W.B, P = B.zone.pts;
+    var rc = blockRect(b, b.x), cx = (rc[0][0] + rc[2][0]) / 2, cz = (rc[0][1] + rc[2][1]) / 2;
+    return rc.every(function (p) {      // углы чуть внутрь: при глубине 0 основание лежит ровно на стене
+      var d = Math.hypot(cx - p[0], cz - p[1]) || 1;
+      return G.PlanFit.inPoly([p[0] + (cx - p[0]) / d * 0.02, p[1] + (cz - p[1]) / d * 0.02], P);
+    });
   }
   function placeBlock() {
     var h = W.heldB, B = W.B; if (!h) return;
     if (h.bad) { toast('Сюда нельзя: ' + h.bad, true); return; }
     var it = h.it, dx = Math.round(h.x - it.base), o = clone(B.ovr) || {}, prev = clone(B.ovr);
     if (it.key === 'boilers') { o.boilers = o.boilers || []; o.boilers[it.i] = dx; } else o[it.key] = dx;
+    o.dy = o.dy || {}; o.dz = o.dz || {};
+    o.dy[it.id] = Math.round(h.y || 0) || 0; o.dz[it.id] = it.hang ? Math.round(h.z - it.z0) : 0;
+    if (!o.dy[it.id]) delete o.dy[it.id];
+    if (!o.dz[it.id]) delete o.dz[it.id];
     W.undo.push({ ovr: prev || null });
     setBoilerOvr(o, 'Поставлено: ' + it.name);
   }
@@ -659,7 +686,8 @@
   /** Записать сдвиги в калькулятор, пересчитать смету и обновить вид; msg - первая часть сообщения. */
   function setBoilerOvr(ovr, msg) {
     var B = W.B, BW = window.boilerWall, before = pipeInfo();
-    var any = ovr && (ovr.hydro || ovr.tankH || ovr.tankD || ovr.indirect || (ovr.boilers || []).some(Boolean));
+    var nz = function (q) { return !!q && Object.keys(q).some(function (k) { return !!q[k]; }); };
+    var any = ovr && (ovr.hydro || ovr.tankH || ovr.tankD || ovr.indirect || (ovr.boilers || []).some(Boolean) || nz(ovr.dy) || nz(ovr.dz));
     ovr = any ? clone(ovr) : null;
     if (ovr) { var ts = BW.tankSpan(curCtx(ovr)); if (ts != null) ovr.tankSpanMm = Math.round(ts); }
     B.ovr = ovr || {};
