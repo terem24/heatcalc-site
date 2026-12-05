@@ -1643,6 +1643,8 @@
     (function loop() {
       if (!S) return;
       S.raf = requestAnimationFrame(loop);
+      // сменили этаж в плане, пока 3D открыто: разрез переезжает на него (если разрез включён и не идёт «Сборка дома»)
+      if (S.cutFl !== (G.cur | 0)) { S.cutFl = G.cur | 0; if (S.r.clippingPlanes.length && !S.asm) cutToggle(true); }
       if (S.walk) { S.walk.tick(); S.r.render(S.scene, S.walk.cam); return; }
       S.ctl.update();
       S.r.render(S.scene, S.cam);
@@ -1706,6 +1708,7 @@
     var b = document.getElementById('p3d_cutbtn'), rg = document.getElementById('p3d_cut');
     var on2 = typeof force === 'boolean' ? force : (S.r.clippingPlanes.length === 0);
     var v = on2 ? cutAtFloor() : S.totalH + 0.5;
+    S.cutFl = G.cur | 0;
     setCut(v); if (rg) rg.value = v;
     if (b) b.classList.toggle('on', on2);
   }
