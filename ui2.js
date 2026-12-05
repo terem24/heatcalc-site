@@ -155,6 +155,7 @@
       document.body.appendChild(root);
       document.documentElement.style.overflow = 'hidden';
       document.documentElement.classList.add('ui2-open');
+      try { if (window.Tour && Tour.stop) Tour.stop(); } catch (e) { }
       this._onResize = this._onResize || function () { UI2.fitSoon(); };
       window.addEventListener('resize', this._onResize);
       root.addEventListener('input', this._onResize);
