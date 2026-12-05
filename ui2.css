@@ -160,6 +160,14 @@ html.ui2-open .hc-cookie-banner, html.ui2-open .hc-cookie-overlay, html.ui2-open
 @media (max-width: 900px) { #ui2 .u-theme { width: 32px; height: 32px; } }
 
 html.ui2-open, html.ui2-open body { overflow: hidden !important; }
+/* Под новым видом не должно быть видно старую страницу: на телефоне при прокрутке адресная строка и жесты
+   сдвигают нижний край окна, и из-за него выглядывали переключатели «Узел ввода ХВС» и «Скважинный насос».
+   Старую страницу прячем (окна, подтверждения и вход лежат отдельно в body и остаются), фон окна красим
+   в цвет темы, прокрутку нового вида не передаём странице под ним. */
+html.ui2-open { background: #FBFBFD; }
+html.ui2-open:has(body.dark-mode) { background: #000; }
+html.ui2-open #page_scale_wrapper, html.ui2-open body > footer { visibility: hidden !important; }
+#ui2 { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 
 /* Шаги 4–5: заявка и «заявка принята» */
 #ui2 .u-narrow { max-width: 560px; margin: 0 auto; padding-top: 28px; position: relative; }
