@@ -1442,7 +1442,7 @@ function applyPlanCanvas(c, later) {
   if (UFH) { f.rads = []; delete f.coll; wzFresh[cur] = 1; }   // новый план — разметка с нуля
   delete imgFailed[cur];
   delete maskCache[cur];
-  delete VEC_WALL[cur];
+  delete VEC_WALL[cur]; delete VEC_DL[cur];
   delete winCache[cur];
   // Канвас уже нарисован — кладём его в кэш как есть: и первая отрисовка
   // быстрее, и карта стен строится сразу, не дожидаясь, пока браузер
@@ -1489,14 +1489,16 @@ function getMask(fi) {
     var vq = VEC_WALL[idx], vc = document.createElement('canvas'); vc.width = w; vc.height = h;
     var vg = vc.getContext('2d', { willReadFrequently: true });
     vg.fillStyle = '#fff'; vg.fillRect(0, 0, w, h); vg.fillStyle = '#000'; vg.beginPath();
-    for (var qi = 0; qi < vq.length; qi += 8) {
-      vg.moveTo(vq[qi] * k, vq[qi + 1] * k); vg.lineTo(vq[qi + 2] * k, vq[qi + 3] * k);
-      vg.lineTo(vq[qi + 4] * k, vq[qi + 5] * k); vg.lineTo(vq[qi + 6] * k, vq[qi + 7] * k); vg.closePath();
-    }
+    vq.forEach(function (pl) {
+      for (var qi = 0; qi + 1 < pl.length; qi += 2) {
+        if (qi === 0) vg.moveTo(pl[0] * k, pl[1] * k); else vg.lineTo(pl[qi] * k, pl[qi + 1] * k);
+      }
+      vg.closePath();
+    });
     vg.fill();
     var vd = vg.getImageData(0, 0, w, h).data;
     for (var vi = 0, vp = 0; vi < bar.length; vi++, vp += 4) bar[vi] = vd[vp] < 128 ? 1 : 0;
-    maskCache[idx] = { w: w, h: h, k: k, bar: bar };
+    maskCache[idx] = { w: w, h: h, k: k, bar: bar, inflate: (VEC_INFL[idx] || 0) * k, dl: VEC_DL[idx] || null };
     return maskCache[idx];
   }
   for (var i = 0, p = 0; i < bar.length; i++, p += 4) {
@@ -4937,7 +4939,7 @@ function loadScriptOnce(src) {
   });
 }
 function projectPlanPages(pdf) {
-  return loadScriptOnce('recognize_geo.js?v=1.4').then(function () { return loadScriptOnce('recognize_files.js?v=2.11'); }).then(function () {
+  return loadScriptOnce('recognize_geo.js?v=1.5').then(function () { return loadScriptOnce('recognize_files.js?v=2.11'); }).then(function () {
     return window.RecognizeFiles.projectSheets(pdf);
   }).then(function (set) {
     if (!set || !set.rooms || !set.rooms.length) return null;
@@ -5076,29 +5078,72 @@ window.nameRoomsFromExpl = function (f) {
 var VEC_BOX = {};
 /** Стены плана из проекта — четырёхугольники штриховки в пикселях подложки (8 чисел на штрих), только на время сессии. */
 var VEC_WALL = {};
+/** На сколько пикселей подложки штриховая стена раздута при сборке маски (штрихи толстеют, чтобы слиться): из толщины вычитается. */
+var VEC_INFL = {};
+/** Тёмные осевые линии листа в пикселях подложки: по ним «Обвести по подложке» отличает окно от двери. */
+var VEC_DL = {};
 
 /**
  * Мебель плана из проекта — по векторным линиям листа (PlanFurn.fromVector): на чертежах АР из CAD она нарисована
  * контурными значками, растровый поиск их не читает и выдаёт ложные «кровать» и «шкаф». Лист без штриховки стен
  * вектором не читается — тогда мебель остаётся неопределённой, и 3D найдёт её по картинке, как раньше.
  */
+/**
+ * Стены плана по вектору PDF - для любого PDF, не только комплекта листов проекта. Чертёж из CAD хранит стены линиями:
+ * заливкой (серой или тёмной) либо частой штриховкой. Из них собирается чистая маска для «Обвести по подложке» и зон:
+ * размеры, оси, мебель и надписи в неё не попадают. Скан и чертёж без такой заливки вектором не читаются -
+ * тогда остаётся разбор по пикселям картинки.
+ */
+function vectorWalls(page, fi, P) {
+  var vb = VEC_BOX[fi], RG = window.RecognizeGeo;
+  delete VEC_WALL[fi]; delete VEC_INFL[fi]; delete VEC_DL[fi]; delete maskCache[fi];
+  if (!vb || !RG || !P) return false;
+  var polys = null, color = RG.wallColor && RG.wallColor(P.fills);
+  if (color) {
+    polys = [];
+    var area = 0;
+    P.fills.forEach(function (f) { if (f.color === color) f.polys.forEach(function (pl) { if (pl.length >= 3) { polys.push(pl); area += RG.polyArea(pl); } }); });
+    if (area > 3000) polys = null;         // больше 30 % листа - это фон, а не стены
+  }
+  if (!polys || !polys.length) {
+    var hp = RG.hatchPolys ? RG.hatchPolys(P) : null;
+    polys = hp ? hp.map(function (g) { return g[0]; }) : null;
+    if (polys) VEC_INFL[fi] = 1.3 * RG.HATCH_GROW_PT * vb.k;   // по замеру на синтетическом плане: фактическое утолщение около 1,3 E (не 2 E: штрих кончается у края стены)
+  }
+  // Тёмные осевые линии листа: по ним в разрыве стены отличаем окно (линии рамы вдоль стены) от двери
+  var dl = [], ox = vb.x0, oy = vb.y0;
+  P.segs.forEach(function (sg) {
+    var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/.exec(sg.c || ''); if (!m || sg.w > 2.5) return;
+    var r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
+    if ((r + g + b) / 3 > 140 || Math.abs(r - g) > 24 || Math.abs(g - b) > 24) return;
+    var x0 = (sg[0][0] / 100 * P.wPt - ox) * vb.k, y0 = (sg[0][1] / 100 * P.hPt - oy) * vb.k;
+    var x1 = (sg[1][0] / 100 * P.wPt - ox) * vb.k, y1 = (sg[1][1] / 100 * P.hPt - oy) * vb.k;
+    var dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+    if (dx >= 6 && dy <= 0.6) dl.push({ h: true, a: (y0 + y1) / 2, s: Math.min(x0, x1), e: Math.max(x0, x1) });
+    else if (dy >= 6 && dx <= 0.6) dl.push({ h: false, a: (x0 + x1) / 2, s: Math.min(y0, y1), e: Math.max(y0, y1) });
+  });
+  if (!polys || !polys.length) return false;      // стены линиями без штриховки: остаётся разбор по картинке (двойные линии в нём уже читаются)
+  VEC_DL[fi] = dl;
+  VEC_WALL[fi] = (polys || []).map(function (pl) {
+    var a = new Float32Array(pl.length * 2);
+    pl.forEach(function (pt, i) { a[i * 2] = (pt[0] / 100 * P.wPt - vb.x0) * vb.k; a[i * 2 + 1] = (pt[1] / 100 * P.hPt - vb.y0) * vb.k; });
+    return a;
+  });
+  return true;
+}
+
 function vectorFurniture(page, fi) {
   var f = DATA.floors[fi], vb = VEC_BOX[fi];
-  if (!PROJECT_PAGES || !f || !f.pxPerM || !vb || !window.RecognizeGeo || !window.PlanFurn || !PlanFurn.fromVector) {
-    return Promise.resolve();
-  }
+  if (!f || !vb) return Promise.resolve();
+  // разбор вектора живёт в recognize_geo.js: для одиночного PDF его ещё не грузили
+  if (!window.RecognizeGeo) return loadScriptOnce('recognize_geo.js?v=1.5').then(function () { return window.RecognizeGeo ? vectorFurniture(page, fi) : null; }, function () { });
   return window.RecognizeGeo.pagePaths(page).then(function (P) {
     if (!P) return;
+    vectorWalls(page, fi, P);
+    if (!PROJECT_PAGES || !f.pxPerM || !window.PlanFurn || !PlanFurn.fromVector) { delete page._geoPaths; return; }
     var segs = P.segs.map(function (s) {
       return { x0: s[0][0] / 100 * P.wPt, y0: s[0][1] / 100 * P.hPt, x1: s[1][0] / 100 * P.wPt, y1: s[1][1] / 100 * P.hPt, c: s.c, w: s.w, cv: s.cv };
     });
-    // стены для «Обвести по подложке» и зон: штриховка из вектора вместо тёмных пикселей картинки
-    var hp = window.RecognizeGeo.hatchPolys ? window.RecognizeGeo.hatchPolys(P) : null;
-    if (hp && hp.length) {
-      var wq = new Float32Array(hp.length * 8), wi = 0;
-      hp.forEach(function (g) { g[0].forEach(function (pt) { wq[wi++] = (pt[0] / 100 * P.wPt - vb.x0) * vb.k; wq[wi++] = (pt[1] / 100 * P.hPt - vb.y0) * vb.k; }); });
-      VEC_WALL[fi] = wq; delete maskCache[fi];
-    }
     delete page._geoPaths;
     var items = PlanFurn.fromVector(segs, f.pxPerM / vb.k);      // пунктов листа в метре натуры
     if (!items) { delete f.furn; return; }                      // лист нарисован иначе (нет штриховки стен): мебель найдёт растровый поиск
@@ -11004,7 +11049,7 @@ if (UFH && F().img && fsPref() !== '0') setTimeout(fsAuto, 0);
 </script>
 <script src="plan_walls.js?v=2.27"></script>
 <script src="plan_revit.js?v=1.3"></script>
-<script src="plan_trace.js?v=1.6"></script>
+<script src="plan_trace.js?v=1.8"></script>
 <script src="plan_fit.js?v=1.3"></script>
 <script src="plan_furniture.js?v=1.1"></script>
 <script src="plan_3d.js?v=1.47"></script>

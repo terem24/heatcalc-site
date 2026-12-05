@@ -260,12 +260,12 @@
     for (y = 0; y < H; y++) for (x = 0; x < W; x++) tr[x * H + y] = bar[y * W + x];
     var H0 = candidates(bar, W, H, m), V0 = candidates(tr, H, W, m);
     G.__traceDbg = { m: m, k: mask.k, W: W, H: H, H0: H0, V0: V0 };   // для отладки на реальных планах
-    var Hc = merge(dedupe(H0, m), m, windowKind(bar, W, H, m));       // горизонтальные: c - строка (y), a..b - по x
-    var Vc = merge(dedupe(V0, m), m, windowKind(tr, H, W, m));        // вертикальные: c - столбец (x), a..b - по y
+    var Hc = merge(dedupe(H0, m), m, windowKind(bar, W, H, m, true, mask));       // горизонтальные: c - строка (y), a..b - по x
+    var Vc = merge(dedupe(V0, m), m, windowKind(tr, H, W, m, false, mask));        // вертикальные: c - столбец (x), a..b - по y
     Hc = dedupeSegs(Hc, m); Vc = dedupeSegs(Vc, m);
     alignAxes(Hc, m); alignAxes(Vc, m);
     snapEnds(Hc, Vc, m); snapEnds(Vc, Hc, m);
-    bridgeEnds(Hc, Vc, m, windowKind(bar, W, H, m)); bridgeEnds(Vc, Hc, m, windowKind(tr, H, W, m));
+    bridgeEnds(Hc, Vc, m, windowKind(bar, W, H, m, true, mask)); bridgeEnds(Vc, Hc, m, windowKind(tr, H, W, m, false, mask));
     Hc = Hc.filter(function (s) { return (s.b - s.a) / m >= MIN_WALL_M; });
     Vc = Vc.filter(function (s) { return (s.b - s.a) / m >= MIN_WALL_M; });
     var kept = keepNetwork(Hc, Vc, m);
@@ -274,17 +274,22 @@
       var a = p.h ? [s.a * inv, s.c * inv] : [s.c * inv, s.a * inv], b = p.h ? [s.b * inv, s.c * inv] : [s.c * inv, s.b * inv];
       var len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       var opens = s.gaps.map(function (g) {
-        var w = (g[1] - g[0] + 1) / m, c0 = (g[0] + g[1]) / 2 * inv;
+        var w = (g[1] - g[0] + 1 + (mask.inflate || 0)) / m, c0 = (g[0] + g[1]) / 2 * inv;
         var along = (p.h ? c0 - a[0] : c0 - a[1]) / pm;
         return { o: Math.round(along * 100) / 100, w: Math.round(w * 20) / 20, k: g[2] === 'win' ? 'win' : 'door' };
       }).filter(function (o) { return o.o > 0 && o.o * pm < len; });
-      return { a: a, b: b, t: s.t / m, opens: opens };
+      return { a: a, b: b, t: Math.max(0, s.t - (mask.inflate || 0)) / m, opens: opens };
     });
     return { segs: segs, m: m };
   }
 
-  /** Окно или проём: в разрыве стены у окна поперёк идут линии рамы - две и больше строк почти сплошь тёмные. */
-  function windowKind(bar, W, H, m) {
+  /**
+   * Окно или проём. По вектору PDF: у окна в разрыве стены вдоль неё идут две и больше линии рамы и подоконника, на
+   * всю ширину разрыва (у двери - линии полотна и дуга, вдоль стены их нет). Без вектора (картинка): две и больше строк
+   * почти сплошь тёмные.
+   */
+  function windowKind(bar, W, H, m, hz, mask) {
+    if (mask && mask.dl) return vecWindowKind(mask, hz);
     return function (c, t, g0, g1) {
       var rows = 0, half = Math.max(1, Math.round(t / 2));
       for (var y = Math.round(c) - half - 1; y <= Math.round(c) + half + 1; y++) {
@@ -294,6 +299,22 @@
         if (n && dark / n >= 0.7) rows++;
       }
       return rows >= 2 ? 'win' : 'door';
+    };
+  }
+
+  function vecWindowKind(mask, hz) {
+    var inv = 1 / mask.k, L = mask.dl.filter(function (l) { return l.h === hz; });
+    return function (c, t, g0, g1) {
+      var lo = (c - t / 2) * inv - 1.5, hi = (c + t / 2) * inv + 1.5, a = g0 * inv, b = g1 * inv, need = 0.7 * (b - a), levels = [];
+      L.forEach(function (l) {
+        if (l.a < lo || l.a > hi) return;
+        var ov = Math.min(l.e, b) - Math.max(l.s, a);
+        if (ov <= 0) return;
+        var lv = null;
+        levels.forEach(function (v) { if (Math.abs(v.a - l.a) < 0.9) lv = v; });
+        if (!lv) levels.push({ a: l.a, cov: ov }); else lv.cov += ov;     // рама из нескольких кусков на одной линии
+      });
+      return levels.filter(function (v) { return v.cov >= need; }).length >= 2 ? 'win' : 'door';
     };
   }
 
@@ -401,8 +422,8 @@
     for (y = 0; y < H; y++) for (x = 0; x < W; x++) tr[x * H + y] = bar[y * W + x];
     // перегородки тоньше 20 см от линий мебели и размеров не отличить: ищем стены толщиной 20-65 см
     var THI = 0.20, MINRUN = Math.round(0.9 * m);
-    var Hc = merge(dedupe(bandCandidates(bar, W, H, m, THI, T_MAX, MINRUN), m), m, windowKind(bar, W, H, m));
-    var Vc = merge(dedupe(bandCandidates(tr, H, W, m, THI, T_MAX, MINRUN), m), m, windowKind(tr, H, W, m));
+    var Hc = merge(dedupe(bandCandidates(bar, W, H, m, THI, T_MAX, MINRUN), m), m, windowKind(bar, W, H, m, true, mask));
+    var Vc = merge(dedupe(bandCandidates(tr, H, W, m, THI, T_MAX, MINRUN), m), m, windowKind(tr, H, W, m, false, mask));
     Hc = dedupeSegs(Hc, m); Vc = dedupeSegs(Vc, m);
     alignAxes(Hc, m); alignAxes(Vc, m);
     // нарисованные стены в тех же осях (маска), только горизонтальные и вертикальные
@@ -439,11 +460,11 @@
       var a = p.h ? [s.a * inv, s.c * inv] : [s.c * inv, s.a * inv], b = p.h ? [s.b * inv, s.c * inv] : [s.c * inv, s.b * inv];
       var len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       var opens = (s.gaps || []).map(function (g) {
-        var w = (g[1] - g[0] + 1) / m, c0 = (g[0] + g[1]) / 2 * inv;
+        var w = (g[1] - g[0] + 1 + (mask.inflate || 0)) / m, c0 = (g[0] + g[1]) / 2 * inv;
         var along = (p.h ? c0 - a[0] : c0 - a[1]) / pm;
         return { o: Math.round(along * 100) / 100, w: Math.round(w * 20) / 20, k: g[2] === 'win' ? 'win' : 'door' };
       }).filter(function (o) { return o.o > 0 && o.o * pm < len; });
-      segs.push({ a: a, b: b, t: s.t / m, opens: opens });
+      segs.push({ a: a, b: b, t: Math.max(0, s.t - (mask.inflate || 0)) / m, opens: opens });
     });
     return { segs: segs, m: m };
   }
