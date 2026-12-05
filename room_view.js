@@ -274,6 +274,27 @@
       }
     }
 
+    var cfgE = null; try { cfgE = A.buildSchemeConfig ? A.buildSchemeConfig() : null; } catch (e) { }
+    // объём бака отопления: из конфигурации схемы, а если там 0 (бак в смете есть, а схема его не учла) — из строки сметы
+    if (cfgE && !cfgE.tankHeating) { var vS = expVolHeat(); if (vS) { cfgE = Object.assign({}, cfgE, { tankHeating: vS }); } }
+    var needExp = !!(cfgE && (cfgE.tankHeating || cfgE.tankDhw)), exps = [];
+    var tkey = dk ? dk.tank + '_k' : null, willTank = !!(tkey && di[tkey] && PB['dhw:' + tkey]);
+    // бак отопления, когда бойлера на виде нет (над бойлером пара баков ставится ниже, у его колонок): настенный 12–24 л висит патрубком вниз
+    // на высоте низа котла, больше 24 л — на полу на ножках. xT — ось спуска к обратке, м. Врезка в обратку, как у бака над бойлером
+    function heatExpAt(xT) {
+      var vH = cfgE && cfgE.tankHeating; if (!vH) return null;
+      var floH = vH > 24, vvH = null;
+      (floH ? [35, 50, 80, 100, 150, 200, 300] : [12, 18, 24]).forEach(function (v) { var k0 = (floH ? 'f' : 'h') + v; if (di[k0] && PB['dhw:' + k0] && (vvH === null || Math.abs(v - vH) < Math.abs(vvH - vH))) vvH = v; });
+      if (vvH === null) { notes.push('нет кадра бака h' + vH); return null; }
+      if (vvH !== vH) notes.push('бак ' + vH + ' л показан моделью на ' + vvH + ' л');
+      var keyH = (floH ? 'f' : 'h') + vvH, ppH = PB['dhw:' + keyH], frH = di[keyH], RfH = frH.w / 2 / PXM;
+      var offH = floH ? [xT + RfH + 0.05, 0, 0] : [xT - ppH[0].pos_m[0], YP - ppH[0].pos_m[1], BOILER_Z - ppH[0].pos_m[2]];
+      layers.push({ kind: 'dhw', fid: 'exh', key: keyH, fr: frH, off: offH, src: A.DHW_DIR.replace('dhw_node', 'dhw_node_front') + 'dhw_' + keyH + '.webp' });
+      var eH = { fid: 'exh', key: keyH, role: 'ret', text: 'Расширительный бак отопления ' + vH + ' л', port: proj(add(ppH[0].pos_m, offH)), depth: -ppH[0].pos_m[1], floor: floH, side: floH ? (RfH + 0.05) * PXM : 0, wM: floH ? 2 * RfH + 0.10 : 2 * RfH };
+      exps.push(eH);
+      return eH;
+    }
+
     // ── коллектор с группами: правее котлов, низ коллектора на уровне низа котлов
     var hk = A.hydroFrameKey();
     var hkey = hk ? pickHydro(hi, hk.key) : null, hb = hkey ? hkey.replace(/_p[a-z0-9]+$/, '') : null;
@@ -281,16 +302,16 @@
     var hOff = null;
     if (hkey && hi[hkey] && hp && hp.boiler.length === 2) {
       var ZC = BOILER_Z + 0.075, pH = posOf('h0');          // входы коллектора от котла — на нижнем уровне подключений
-      hOff = [bx + 0.35 + pH[0], YP - hp.boiler[0].pos_m[1], ZC + pH[1]];
+      var xHyd = bx + 0.35;
+      // бойлера нет: бак отопления на стене между котлом и коллектором, над обраткой; коллектор сдвигается вправо на ширину бака
+      if (!willTank && cfgE && cfgE.tankHeating) { var eB = heatExpAt(bx + 0.10); if (eB) xHyd += eB.wM + 0.15; }
+      hOff = [xHyd + pH[0], YP - hp.boiler[0].pos_m[1], ZC + pH[1]];
       layers.push({ kind: 'hydro', fid: 'h0', key: hkey, pf: hk.pf || '', pfs: pumpFams(), baked: (/_p[a-z0-9]+$/.exec(hkey) || [''])[0], pid: hk.pid, fr: hi[hkey], off: hOff, src: A.HYDRO_DIR.replace('hydro_node', 'hydro_node_front') + 'hydro_' + hkey + '.webp' });
     } else notes.push('нет кадра коллектора');
 
     // ── бойлер: напольный (пол z = 0), справа от коллектора; кадр «…_k» — только два подключения змеевика, высоты патрубков по паспорту объёма
-    var cfgE = null; try { cfgE = A.buildSchemeConfig ? A.buildSchemeConfig() : null; } catch (e) { }
-    var needExp = !!(cfgE && (cfgE.tankHeating || cfgE.tankDhw)), exps = [];
     var tankOff = null, tp = null;
-    var tkey = dk ? dk.tank + '_k' : null;
-    if (tkey && di[tkey] && PB['dhw:' + tkey]) {
+    if (willTank) {
       var maxX = hp ? Math.max.apply(null, hp.outlets.map(function (o) { return o.pos_m[0]; })) : 0.3;
       tp = left ? LT.tp : PB['dhw:' + tkey];
       var mixExtra = 0;                                 // широкие узлы подмеса вместо значков: потребителям нужно больше места до бойлера
@@ -309,7 +330,8 @@
           var flo = e[1] === 'h' && e[2] > 24, vv = null;
           (flo ? [35, 50, 80, 100, 150, 200, 300] : [12, 18, 24]).forEach(function (v) { var k0 = (flo ? 'f' : e[1]) + v; if (di[k0] && PB['dhw:' + k0] && (vv === null || Math.abs(v - e[2]) < Math.abs(vv - e[2]))) vv = v; });
           var key = (flo ? 'f' : e[1]) + (e[2] ? vv : e[2]), pp = PB['dhw:' + key];
-          if (!e[2] || !vv || !di[key] || !pp) { notes.push('нет кадра бака ' + e[1] + e[2]); return; }
+          if (!e[2]) return;                                  // бака этого контура в смете нет (у котла свой встроенный)
+          if (!vv || !di[key] || !pp) { notes.push('нет кадра бака ' + e[1] + e[2]); return; }
           if (vv !== e[2]) notes.push('бак ' + e[2] + ' л показан моделью на ' + vv + ' л');
           var Rf = di[key].w / 2 / PXM, axT = Math.abs(frT.ax.x[0]), edge = SGN === 1 ? tankOff[0] - frT.o[0] / axT : tankOff[0] + (frT.w - frT.o[0]) / axT;    // бак на полу вплотную к бойлеру со стороны магистралей
           var off = flo ? [edge - SGN * (0.15 + Rf), 0, 0] : [e[3], YP - pp[0].pos_m[1], zOrig];
@@ -329,7 +351,10 @@
     }
     // уровни труб от котлов до общей трубы: выше (обратка) и ниже (подача), шаг 90 px, как у остальных магистралей
     var yEndH = proj([0, YP, BOILER_Z - 0.47])[1], yA = { ret: yEndH + 45, sup: yEndH + 135 };
-    var headOnly = !!HEAD && !hOff && !(tankOff && tp);
+    // ни коллектора, ни бойлера, но есть потребители или бак отопления: магистрали идут от котла к потребителям (радиаторы на насосе котла,
+    // узлы подмеса) и к баку отопления на стене за ними — как на принципиальной схеме этой же сметы
+    var plainOnly = !hOff && !(tankOff && tp) && bports.length > 0 && (plainCons().length > 0 || !!(cfgE && cfgE.tankHeating));
+    var headOnly = !!HEAD && !hOff && !(tankOff && tp) && !plainOnly;
     if (headOnly) {      // ни коллектора, ни бойлера: только котлы и общая труба, ниже трубы обрезаны («к гидравлике»)
       var hb = bports.map(function (b) { return { sup: proj(b.sup), ret: proj(b.ret), dS: b.dS, dR: b.dR }; });
       var hTs = proj(HEAD.bot.sup), hTr = proj(HEAD.bot.ret);
@@ -346,7 +371,7 @@
       hl.forEach(function (ln) { ln.scr = true; ln.planeMm = ln.role === 'sup' ? 107 : 70; routes.push(ln); });
       xinfo = { c: 0, same: 0 };
     }
-    if (bports.length && (hOff || (tankOff && tp))) {
+    if (bports.length && (hOff || (tankOff && tp) || plainOnly)) {
       var pL = null, pR = null, dL = null, dRr = null;
       if (hOff) {
         var L = hp.boiler[0], R = hp.boiler[1];
@@ -360,11 +385,12 @@
       var retEnd = 0;                                    // бойлер слева, коллектора нет: правый конец обратки (дальний порт котла или потребитель)
       if (!hOff) {
         var xPortMax = Math.max.apply(null, bports.map(function (b) { return Math.max(proj(b.sup)[0], proj(b.ret)[0], b.mid ? proj(b.mid)[0] : 0); }));
-        pL = [left ? xPortMax + 0.30 * PXM : cS[0] - 400, 0]; pR = [cS[0] - 140 * SGN, 0]; retEnd = xPortMax;
+        if (HEAD && !haveTank) xPortMax = Math.max(xPortMax, (bx - 0.30) * PXM);     // каскад без бойлера: потребители и бак — правее общей трубы с сепаратором
+        pL = [left || !haveTank ? xPortMax + 0.30 * PXM : cS[0] - 400, 0]; pR = haveTank ? [cS[0] - 140 * SGN, 0] : [xPortMax, 0]; retEnd = xPortMax;
         nhCons = plainCons();
         if (nhCons.length) {
           var xr0 = xPortMax + 0.30 * PXM;
-          var xlim = left ? 1e9 : cS[0] - 260 - (exps.length ? 0.62 : 0.18) * PXM, SEP = 0.125 * PXM, PAIR = Math.min(0.42 * PXM, (xlim - xr0 - SEP) / nhCons.length);
+          var xlim = left || !haveTank ? 1e9 : cS[0] - 260 - (exps.length ? 0.62 : 0.18) * PXM, SEP = 0.125 * PXM, PAIR = Math.min(0.42 * PXM, (xlim - xr0 - SEP) / nhCons.length);
           var yTop = proj([0, YP, BOILER_Z + 0.20])[1];
           var xcur = xr0;
           nhCons.forEach(function (cn, k) {                  // у каждой пары: обратка слева, подача справа — как выходы групп коллектора
@@ -389,6 +415,14 @@
           nhR.forEach(function (r) { retEnd = Math.max(retEnd, r.rx); });
         }
         if (left) pR = [retEnd, 0];
+        if (!haveTank) {
+          pR = [retEnd, 0];
+          // бак отопления без бойлера и коллектора: на стене правее последнего потребителя (правее гребёнки узла подмеса с воздухоотводчиком)
+          var xT = (nhR.length ? Math.max.apply(null, nhR.map(function (r) { return Math.max(r.sx, r.rx); })) + 0.35 * PXM : xPortMax + 0.35 * PXM) / PXM;
+          if (nhCons.some(function (cn) { return cn.N; })) xT += 0.12;
+          var eH = heatExpAt(xT);
+          if (eH) pR = [Math.max(retEnd, eH.port[0] - eH.side), 0];
+        }
       }
       var loadPump = !!(A.buildSchemeConfig && (A.buildSchemeConfig() || {}).loadPump);
       var useB = haveTank && !loadPump && bports.some(function (b) { return b.mid; });
@@ -516,6 +550,17 @@
     return out.filter(function (t, k) { return out.indexOf(t) === k; });
   }
 
+  // объём расширительного бака отопления по строке сметы: STOUT STH-0004/0006-0000NN, ROMMER и прочие — по названию «… для отопления NN л»
+  function expVolHeat() {
+    var eq = (A.currentEquipmentList || []).filter(function (it) { return !it.isOpt; });
+    for (var i = 0; i < eq.length; i++) {
+      var s = String(eq[i].displaySku || eq[i].id || ''), nm = String(eq[i].name || '');
+      var m = /^STH-\d{4}-0*(\d{1,3})$/i.exec(s);
+      if (m) return +m[1];
+      if (/расширительн\S*\s+бак/i.test(nm) && /отоплени/i.test(nm) && !/ГВС|водоснабж/i.test(nm)) { var v = /(\d{1,3})\s*л/i.exec(nm); if (v) return +v[1]; }
+    }
+    return 0;
+  }
   // мощность контура из названия строки группы («… радиаторы: 15,8 из 48,8 кВт»), по порядку: тёплый пол слева, затем радиаторы, как ключ кадра
   // потребители, когда коллектора нет: узел подмеса тёплого пола (мощность в названии) и радиаторы на насосе котла (мощность из расхода: Q = 1,163·G·ΔT)
   function plainCons() {
