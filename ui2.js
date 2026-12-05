@@ -126,6 +126,7 @@
         b.onclick = function () { UI2.show(); };
         document.body.appendChild(b);
       }
+      if (this.customer && app._ui2Auto && !this.open && !this._autoOpened) { this._autoOpened = true; this.show(); return; }
       try {
         var q = new URLSearchParams(location.search).get('ui2');
         var fin = new URLSearchParams(location.search).get('final');
@@ -181,11 +182,16 @@
     // Обычный вид: если расчёт уже есть, предлагаем взять его параметры с собой
     toNormal: async function () {
       if (this.customer && this.fin && this.fin.id) { location.href = 'invoice.html?id=' + encodeURIComponent(this.fin.id); return; }
-      if (this.step < 2 || !this.p || !this.result || this.result.error) { this.close(false); return; }
+      if (this.step < 2 || !this.p || !this.result || this.result.error) { this.rememberClassic(); this.close(false); return; }
       var ans = await this.app.confirmChoice('Дом ' + this.p.area + ' м²: параметры и смета. Текущая смета в калькуляторе будет заменена.',
         'Перенести этот расчёт в обычный вид?', 'Перенести расчёт', 'Нет, вернуть как было');
-      if (ans === true) this.close(true);
-      else if (ans === false) this.close(false);
+      if (ans === true) { this.rememberClassic(); this.close(true); }
+      else if (ans === false) { this.rememberClassic(); this.close(false); }
+    },
+    // Посетитель выбрал обычный вид: больше сам не открываем (только у посетителей, у администратора выбор не хранится)
+    rememberClassic: function () {
+      if (!this.customer) return;
+      try { localStorage.setItem(this.app.UI2_PREF_LS, 'classic'); } catch (e) { }
     },
     // Светлая / тёмная: тот же themeMode, что в кабинете; в снимок кладём тоже, чтобы пересчёт не откатил
     toggleTheme: function () {
@@ -209,7 +215,7 @@
       }
       return '<header class="u-head"><a class="u-logo d" onclick="UI2.go(1)">HeatCalc</a>' + (this.customer ? '' : '<span class="u-test">тест</span>') + prog +
         '<button type="button" class="u-theme" aria-label="Светлая или тёмная тема" onclick="UI2.toggleTheme()">' + ico(document.body.classList.contains('dark-mode') ? 'sun' : 'moon', '', 'width:18px;height:18px') + '</button>' +
-        (this.customer ? '' : '<button type="button" class="u-close" onclick="UI2.toNormal()">Обычный вид</button>') + '</header>';
+        (this.customer && this.fin && this.fin.id ? '' : '<button type="button" class="u-close" onclick="UI2.toNormal()">Обычный вид</button>') + '</header>';
     },
     render: function () {
       var root = document.getElementById('ui2'); if (!root) return;
