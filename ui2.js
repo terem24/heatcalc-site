@@ -155,6 +155,10 @@
       document.body.appendChild(root);
       document.documentElement.style.overflow = 'hidden';
       document.documentElement.classList.add('ui2-open');
+      this._onResize = this._onResize || function () { UI2.fitSoon(); };
+      window.addEventListener('resize', this._onResize);
+      root.addEventListener('input', this._onResize);
+      try { this._mo = new MutationObserver(this._onResize); this._mo.observe(root, { childList: true, subtree: true }); } catch (e) { }
       // Окно входа, которое сайт открывает гостю при загрузке, у посетителя убираем: оно перекрывало бы новый вид
       if (this.customer) { try { app.closeAuthModal(); } catch (e) { } }
       this.step = 1;
@@ -162,6 +166,7 @@
     },
     close: function (keep) {
       var app = this.app; if (!app || !this.open) return;
+      window.removeEventListener('resize', this._onResize); if (this._mo) { this._mo.disconnect(); this._mo = null; }
       if (!keep) {
         try { app.state = JSON.parse(this.snap); } catch (e) { }
       }
@@ -215,7 +220,7 @@
         for (var i = 1; i <= 6; i++) prog += '<i class="' + (i <= this.step ? 'on' : '') + '"></i>';
         prog += '</div>';
       }
-      return '<header class="u-head"><a class="u-logo d" onclick="UI2.go(1)">HeatCalc</a>' + (this.customer ? '' : '<span class="u-test">тест</span>') + prog +
+      return '<header class="u-head"><a class="u-logo d" onclick="UI2.go(1)">HeatCalc</a>' + prog +
         '<button type="button" class="u-theme" aria-label="Светлая или тёмная тема" onclick="UI2.toggleTheme()">' + ico(document.body.classList.contains('dark-mode') ? 'sun' : 'moon', '', 'width:18px;height:18px') + '</button>' +
         (this.customer && this.fin && this.fin.id ? '' : '<button type="button" class="u-close" onclick="UI2.toNormal()">Обычный вид</button>') + '</header>';
     },
@@ -228,6 +233,25 @@
         if (ta) { ta.value = this.text; ta.focus(); this.onType(ta); }
       }
       if (this.step === 2 || this.step === 3) this.calc();
+      this.fit();
+    },
+    // Автоподгонка по высоте: экраны 1, 2, 4, 5 на компьютере и планшете помещаются в окно без прокрутки.
+    // Не помещается — содержимое пропорционально сжимается (не мельче 55 %). Длинные списки (3 и 6) и телефон
+    // не сжимаются: там прокрутка уместна.
+    fit: function () {
+      var root = document.getElementById('ui2'); if (!root) return;
+      var w = root.querySelector('.u-wrap'); if (!w) return;
+      w.style.zoom = '';
+      if ([1, 2, 4, 5].indexOf(this.step) < 0 || window.innerWidth <= 700) return;
+      var head = root.querySelector('.u-head');
+      var avail = root.clientHeight - (head ? head.offsetHeight : 0) - 4;
+      var need = w.scrollHeight;
+      if (avail > 100 && need > avail) w.style.zoom = String(Math.max(0.55, Math.floor(avail / need * 100) / 100));
+    },
+    fitSoon: function () {
+      var self = this;
+      if (this._fitT) return;
+      this._fitT = requestAnimationFrame(function () { self._fitT = 0; self.fit(); });
     },
 
     // ---------- шаг 1 ----------
