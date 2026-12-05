@@ -820,28 +820,42 @@
   // стена и пол: светло-серый фон по размеру сцены, как на кадрах
   // фон: светлая тема - белый, ночная - тёмный; стена из материала (кирпич, блоки, брус) - выбор в RoomView (state.roomWall)
   function bgNow() { return (window.RoomView && window.RoomView.isDark && window.RoomView.isDark()) ? 0x24272C : 0xFFFFFF; }
+  // Отделка комнаты: внутренние грани стен — материал из RoomView (кирпич, блоки, брус) или ровная светлая стена; срезы стен и плиты пола —
+  // тёмные, как разрез на чертеже. Плитка материала у каждого куска стены своя, но со сдвигом по мировым координатам: швы кладки
+  // продолжаются через проёмы окна и двери
   function applyWall() {
     if (!S || !S.wallMesh) return;
     var T = S.T, RV = window.RoomView, dk = !!(RV && RV.isDark && RV.isDark()), kind = (RV && RV.wallKind && A) ? RV.wallKind(A) : 'off';
     S.scene.background = new T.Color(bgNow());
-    var wm = S.wallMesh, fl = S.floor, ww = wm.geometry.parameters.width, wh = wm.geometry.parameters.height;
-    if (wm.material.map) wm.material.map.dispose(); wm.material.dispose();
-    var o = { roughness: 0.95, metalness: 0, toneMapped: false };
-    if (kind !== 'off' && RV && RV.wallTile) {
-      var tx = new T.CanvasTexture(RV.wallTile(kind, dk)); tx.colorSpace = T.SRGBColorSpace; tx.wrapS = tx.wrapT = T.RepeatWrapping;
-      tx.repeat.set(ww / 1.28, wh / 1.28); tx.anisotropy = 8; o.map = tx; o.color = 0xC8C8C8;
-    } else o.color = dk ? 0x24272C : 0xFFFFFF;
-    wm.material = new T.MeshStandardMaterial(o);
-    fl.material.dispose(); fl.material = new T.MeshStandardMaterial({ color: dk ? 0x1B1D21 : 0xEEF0F3, roughness: 0.9, metalness: 0, toneMapped: false });
+    var TL = 1.28, cv = kind !== 'off' && RV && RV.wallTile ? RV.wallTile(kind, dk) : null;
+    var cut = S.room.cutMat;
+    cut.color.set(dk ? 0x15171A : 0x5B6068); S.room.revMat.color.set(dk ? 0x3A3E45 : 0xE4E6E9);
+    S.room.parts.forEach(function (pt) {
+      var m = pt.mesh.material[pt.idx];
+      if (m !== cut) { if (m.map) m.map.dispose(); m.dispose(); }
+      var o = { roughness: 0.95, metalness: 0, toneMapped: false };
+      if (cv) {
+        var tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.anisotropy = 8;
+        // u идёт вдоль оси вперёд (sg > 0) или назад (sg < 0): повтор со знаком, сдвиг от мирового начала — кладка без разрыва между кусками
+        tx.repeat.set(pt.sg * pt.uL / TL, pt.vL / TL);
+        tx.offset.set((pt.sg > 0 ? pt.uA : pt.uA + pt.uL) / TL, pt.vA / TL);
+        o.map = tx; o.color = 0xC8C8C8;
+      } else o.color = dk ? 0x30343A : 0xE3E5E8;          // ровная стена светлее пола, но не сливается с белым фоном
+      pt.mesh.material[pt.idx] = new T.MeshStandardMaterial(o);
+    });
+    var fm = S.room.floor.material[2]; if (fm !== cut) fm.dispose();
+    S.room.floor.material[2] = new T.MeshStandardMaterial({ color: dk ? 0x1E2024 : 0xC9CDD2, roughness: 0.9, metalness: 0, toneMapped: false });
     S.wrap.style.background = '#' + ('000000' + bgNow().toString(16)).slice(-6);
   }
   // Петли тёплого пола у коллектора, сдвинутого вверх или вниз, должны доходить до пола: труба петли растягивается по вертикали, а колено с горизонтальным
   // участком, фиксатор 90° и втулка опускаются вместе с её нижним концом. Пол - на 8 см ниже самой нижней детали остального оборудования (как у wall()).
+  // уровень пола: напольный бойлер стоит на полу (низ его модели), без бойлера — 8 см ниже самой нижней детали настенного оборудования
+  function floorLevel(y0) { var d = S.lbox && S.lbox.dhw; return d && !d.isEmpty() ? Math.min(d.min.y, y0) : y0 - 0.08; }
   function stretchLoops() {
     var T = S.T, others = Object.keys(S.lbox || {}).filter(function (k) { return k !== 'ufhmix'; });
     if (!others.length || !S.lobj) return;
     var y0 = Infinity; others.forEach(function (k) { y0 = Math.min(y0, S.lbox[k].min.y); });
-    S.floorY = y0 - 0.08;
+    S.floorY = floorLevel(y0);
     var VER = /^труба_петли(\.\d+)?$/, LOW = /^(труба_петли,_отвод|фиксатор_90|втулка)(\.\d+)?$/;
     S.spec.layers.forEach(function (Ly) {
       var obj = Ly.kind === 'ufhmix' && S.lobj[Ly.fid]; if (!obj) return;
@@ -867,19 +881,98 @@
       S.lbox.ufhmix = new T.Box3().setFromObject(obj);
     });
   }
+  // ── комната котельной: задняя стена за оборудованием, две боковые (слева дверь, справа окно), плита пола с толщиной.
+  // Размер — по оборудованию с запасом на обслуживание (не по плану дома: в быстром расчёте плана нет). Передней стены нет — разрез,
+  // как на аксонометрии проекта. Стены и проёмы не участвуют в выборе деталей мышью; боковая стена между камерой и оборудованием прячется
+  var ROOM = { t: 0.12, slab: 0.12, side: 0.55, minW: 2.6, minH: 2.7, minD: 2.4, door: [0.85, 2.05], win: [1.1, 1.2, 0.9] };
   function wall() {
     var T = S.T, b = new T.Box3().setFromObject(S.root), sz = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3());
     var w = sz.x + 2.2, h = sz.y + 1.4;
-    // стена выше и шире, пол глубже: на телефоне стоймя в кадр попадает много пустого места над и под сценой, край стены не должен быть виден
-    var wh = h + 3, ww = Math.max(w, sz.x + 6);
-    var wm = new T.Mesh(new T.PlaneGeometry(ww, wh), new T.MeshStandardMaterial({ color: 0xE9EBEE, roughness: 0.95, metalness: 0 }));
-    var fy = S.floorY != null ? Math.min(S.floorY, b.min.y) : b.min.y - 0.08;
-    wm.position.set(c.x, fy + wh / 2, -0.004); wm.receiveShadow = true; S.root.add(wm);
-    var fl = new T.Mesh(new T.PlaneGeometry(ww, 40), new T.MeshStandardMaterial({ color: 0xC4C8CE, roughness: 0.9, metalness: 0 }));
-    fl.rotation.x = -Math.PI / 2; fl.position.set(c.x, fy, 20); fl.receiveShadow = true; S.root.add(fl);
-    S.box = b; S.floor = fl; S.wallMesh = wm; applyWall();
+    var fy = Math.min(S.floorY != null ? S.floorY : floorLevel(b.min.y), b.min.y);
+    var t = ROOM.t, x0 = b.min.x - ROOM.side, x1 = b.max.x + ROOM.side, zb = -0.004;
+    if (x1 - x0 < ROOM.minW) { var ex = (ROOM.minW - (x1 - x0)) / 2; x0 -= ex; x1 += ex; }
+    var H = Math.max(ROOM.minH, b.max.y - fy + 0.3), D = Math.max(ROOM.minD, b.max.z + 1.8), yt = fy + H;
+    var cut = new T.MeshStandardMaterial({ color: 0x5B6068, roughness: 0.9, metalness: 0, toneMapped: false });
+    var room = new T.Group(); room.name = 'room';
+    var R = S.room = { group: room, parts: [], cutMat: cut, walls: [] };
+    var noPick = function () { };
+    // кусок стены — брусок; idx — номер грани, что смотрит в комнату (порядок граней BoxGeometry: +x, -x, +y, -y, +z, -z),
+    // u — ось вдоль этой грани (0 — x, 2 — z) и её направление в текстуре
+    var rev = new T.MeshStandardMaterial({ color: 0xE4E6E9, roughness: 0.9, metalness: 0 });
+    var piece = function (xa, xb, ya, yb, za, zb2, idx, ua, sg, owner, rv) {
+      if (xb - xa < 1e-3 || yb - ya < 1e-3 || zb2 - za < 1e-3) return;
+      var mats = [cut, cut, cut, cut, cut, cut];
+      if (rv != null) mats[rv] = rev;                    // откос проёма — светлый, как штукатурка, а не тёмный разрез
+      var m = new T.Mesh(new T.BoxGeometry(xb - xa, yb - ya, zb2 - za), mats.slice());
+      m.position.set((xa + xb) / 2, (ya + yb) / 2, (za + zb2) / 2); m.receiveShadow = true; m.raycast = noPick; room.add(m);
+      R.parts.push({ mesh: m, idx: idx, uA: ua === 0 ? xa : za, uL: ua === 0 ? xb - xa : zb2 - za, vA: ya - fy, vL: yb - ya, sg: sg });
+      if (owner) owner.push(m);
+      return m;
+    };
+    // стена с одним прямоугольным проёмом [a, b] по длине и [ya, yb] по высоте: четыре куска вокруг проёма
+    var wallX = function (x, inward, owner, za, zb2, hole) {           // боковая стена (плоскость x = const)
+      var xa = inward > 0 ? x - t : x, xb = xa + t, idx = inward > 0 ? 0 : 1, sg = inward > 0 ? -1 : 1;
+      if (!hole) { piece(xa, xb, fy, yt, za, zb2, idx, 2, sg, owner); return; }
+      piece(xa, xb, fy, yt, za, hole[0], idx, 2, sg, owner, 4);
+      piece(xa, xb, fy, yt, hole[1], zb2, idx, 2, sg, owner, 5);
+      piece(xa, xb, fy, hole[2], hole[0], hole[1], idx, 2, sg, owner, 2);
+      piece(xa, xb, hole[3], yt, hole[0], hole[1], idx, 2, sg, owner, 3);
+    };
+    var back = [], left = [], right = [];
+    var bw = piece(x0 - t, x1 + t, fy, yt, zb - t, zb, 4, 0, 1, back);
+    // дверь — в левой стене у открытой стороны комнаты, окно — посередине правой
+    var dz1 = D - 0.35, dz0 = dz1 - ROOM.door[0];
+    var wz = Math.min(D - 0.8, Math.max(1.0, D * 0.55)), wz0 = wz - ROOM.win[0] / 2, wz1 = wz + ROOM.win[0] / 2, wy0 = fy + ROOM.win[2], wy1 = wy0 + ROOM.win[1];
+    wallX(x0, 1, left, zb, D, [dz0, dz1, fy, fy + ROOM.door[1]]);
+    wallX(x1, -1, right, zb, D, [wz0, wz1, wy0, wy1]);
+    // плита пола: верх — пол комнаты, торцы — разрез
+    var fl = new T.Mesh(new T.BoxGeometry(x1 - x0 + 2 * t, ROOM.slab, D - zb + t), [cut, cut, cut, cut, cut, cut]);
+    fl.position.set((x0 + x1) / 2, fy - ROOM.slab / 2, (zb - t + D) / 2); fl.receiveShadow = true; fl.raycast = noPick; room.add(fl);
+    R.floor = fl;
+    // столярка: коробка и полотно двери, рама, створки и подоконник окна — светлые, без лишних деталей
+    var white = new T.MeshStandardMaterial({ color: 0xF4F5F6, roughness: 0.5, metalness: 0 });
+    var leafM = new T.MeshStandardMaterial({ color: 0xC9CDD2, roughness: 0.6, metalness: 0 });
+    var steelM = new T.MeshStandardMaterial({ color: 0x9AA1A9, roughness: 0.3, metalness: 0.8 });
+    var glass = new T.MeshStandardMaterial({ color: 0xBFD9EE, roughness: 0.05, metalness: 0, transparent: true, opacity: 0.32, depthWrite: false });
+    var bx = function (mat, xa, xb, ya, yb, za, zb2, owner) {
+      var m = new T.Mesh(new T.BoxGeometry(xb - xa, yb - ya, zb2 - za), mat);
+      m.position.set((xa + xb) / 2, (ya + yb) / 2, (za + zb2) / 2); m.castShadow = mat !== glass; m.receiveShadow = true; m.raycast = noPick; room.add(m); owner.push(m); return m;
+    };
+    var cw = 0.07, cp = 0.015;
+    // дверь (левая стена, внутренняя грань x = x0): наличник выступает в комнату, полотно — в глубине проёма
+    bx(white, x0, x0 + cp, fy, fy + ROOM.door[1] + cw, dz0 - cw, dz0, left);
+    bx(white, x0, x0 + cp, fy, fy + ROOM.door[1] + cw, dz1, dz1 + cw, left);
+    bx(white, x0, x0 + cp, fy + ROOM.door[1], fy + ROOM.door[1] + cw, dz0, dz1, left);
+    bx(leafM, x0 - t / 2 - 0.02, x0 - t / 2 + 0.02, fy + 0.01, fy + ROOM.door[1] - 0.01, dz0 + 0.01, dz1 - 0.01, left);
+    bx(steelM, x0 - t / 2 + 0.02, x0 - t / 2 + 0.07, fy + 1.0, fy + 1.02, dz1 - 0.17, dz1 - 0.05, left);   // ручка
+    // окно (правая стена, внутренняя грань x = x1): рама в толще стены, импост посередине, стекло, подоконник в комнату
+    var fx0 = x1 + t / 2 - 0.035, fx1 = x1 + t / 2 + 0.035, fw = 0.06;
+    bx(white, fx0, fx1, wy0, wy0 + fw, wz0, wz1, right); bx(white, fx0, fx1, wy1 - fw, wy1, wz0, wz1, right);
+    bx(white, fx0, fx1, wy0, wy1, wz0, wz0 + fw, right); bx(white, fx0, fx1, wy0, wy1, wz1 - fw, wz1, right);
+    bx(white, fx0, fx1, wy0, wy1, wz - 0.03, wz + 0.03, right);
+    bx(glass, x1 + t / 2 - 0.004, x1 + t / 2 + 0.004, wy0 + fw, wy1 - fw, wz0 + fw, wz1 - fw, right);
+    bx(white, x1 - 0.16, x1 + t / 2 - 0.035, wy0 - 0.03, wy0, wz0 - 0.06, wz1 + 0.06, right);              // подоконник
+    R.walls = [
+      { objs: back, P: new T.Vector3(0, 0, zb), N: new T.Vector3(0, 0, 1) },
+      { objs: left, P: new T.Vector3(x0, 0, 0), N: new T.Vector3(1, 0, 0) },
+      { objs: right, P: new T.Vector3(x1, 0, 0), N: new T.Vector3(-1, 0, 0) }
+    ];
+    S.root.add(room);
+    R.revMat = rev;
+    R.box = new T.Box3(new T.Vector3(x0 - t, fy - ROOM.slab, zb - t), new T.Vector3(x1 + t, yt, D));
+    S.box = b; S.floor = fl; S.wallMesh = bw; applyWall();
+    S.bc = R.box.getCenter(new T.Vector3()); S.br = R.box.getSize(new T.Vector3()).length() / 2 + 0.6;      // глубина камеры — по всей комнате
     S.sun.position.set(c.x - 1.6, b.max.y + 2.4, 3.2); S.sun.target.position.set(c.x, c.y, 0);
     var sc = S.sun.shadow.camera; sc.left = -w / 2; sc.right = w / 2; sc.top = h / 2 + 1; sc.bottom = -h / 2 - 1; sc.near = 0.5; sc.far = 12; sc.updateProjectionMatrix();
+  }
+  // стена, что оказалась между камерой и комнатой (камера снаружи за её плоскостью), не рисуется — комната видна в разрезе с любой стороны
+  function roomCull() {
+    var R = S.room; if (!R) return;
+    var cp = S.cam.position;
+    R.walls.forEach(function (w) {
+      var vis = cp.clone().sub(w.P).dot(w.N) > 0;
+      if (w.vis !== vis) { w.vis = vis; w.objs.forEach(function (o) { o.visible = vis; }); }
+    });
   }
 
   // камера: вид спереди по размеру сцены или сохранённый
@@ -1251,11 +1344,12 @@
       var dd = k ? Math.max(sz.x / 2 / (th * asp), sz.y / 2 / th) * k + sz.z / 2 : d * 0.85;          // вид сверху под углом: сцена ужимается по ширине, ближе
       return { p: [cc.x + u.x * dd, cc.y + u.y * dd, cc.z + u.z * dd], t: [cc.x, cc.y, cc.z] };
     };
+    var RB = (S.room && S.room.box) || S.box;          // изометрии и вид сверху — на всю комнату
     var out = [
       { t: 'Общий вид спереди', v: S.home },
-      { t: 'Сверху слева', v: at(S.box, [-0.85, 0.7, 1]) },
-      { t: 'Сверху справа', v: at(S.box, [0.85, 0.7, 1]) },
-      { t: 'Сверху', v: at(S.box, [0, 1, 0.3]) }
+      { t: 'Сверху слева', v: at(RB, [-0.85, 0.7, 1], 1.3) },
+      { t: 'Сверху справа', v: at(RB, [0.85, 0.7, 1], 1.3) },
+      { t: 'Сверху', v: at(RB, [0, 1, 0.3], 1.1) }
     ];
     NODE_VIEW.forEach(function (n) { var b = S.lbox && S.lbox[n[0]]; if (b && !b.isEmpty()) out.push({ t: n[1], v: at(b, [-0.3, 0.2, 1], 1.5) }); });
     return out;
@@ -1498,6 +1592,7 @@
     cb.style.transform = 'matrix3d(' + [e[0], -e[1], e[2], 0, -e[4], e[5], -e[6], 0, e[8], -e[9], e[10], 0, 0, 0, 0, 1].join(',') + ')';
     syncServos();
     depthRange();
+    roomCull();
     if (S.picker) pickerTick();
     if (S.tg) tankGizmoTick();
     if (S.chk) { var kp = 1 + 0.18 * Math.sin(Date.now() / 220); S.chk.children.forEach(function (m, i) { if (i % 2 === 0) m.scale.setScalar(kp); }); }
