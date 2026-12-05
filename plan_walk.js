@@ -545,7 +545,63 @@
       cp.position.y = b.h / 2000; g.add(cp);
     }
     g.rotation.y = W.B.th;
+    g.userData.plain = g.children.slice();      // условное тело: убирается, когда загрузится настоящая модель
+    attachModel(b, g);
     return g;
+  }
+
+  // ── настоящие 3D-модели оборудования (те же GLB, что в общем виде котельной, room_3d.js). Ключ расшифровки только у тарифа «Профи»;
+  //    нет ключа, сети или кадра сметы - остаются условные тела. Размеры и проверка пересечений от этого не меняются.
+  var MODEL_STUB = /^(труба|лежак|транзит|подающая труба|медная труба|выпуск)/;
+  function hostWin() {
+    try { if (window.parent && window.parent !== window && window.parent.Room3D && window.parent.RoomView) return window.parent; } catch (e) { }
+    try { if (window.opener && !window.opener.closed && window.opener.Room3D && window.opener.RoomView) return window.opener; } catch (e) { }
+    return window.Room3D && window.RoomView ? window : null;
+  }
+  function layerFor(b, ls) {
+    var pick = function (kind, fid) { return ls.filter(function (l) { return l.kind === kind && (fid == null || l.fid === fid); }); };
+    var r;
+    if (b.kind === 'gas' || b.kind === 'el') r = pick('boiler')[b.i || 0];
+    else if (b.kind === 'hydro') r = pick('hydro', 'h0')[0];
+    else if (b.id === 'tankH') r = pick('dhw', 'exh')[0];
+    else if (b.id === 'tankD') r = pick('dhw', 'exw')[0];
+    else if (b.id === 'indirect') r = pick('dhw', 'w0')[0];
+    return r || null;
+  }
+  function modelLayers(H, tries, cb) {
+    var ls = null;
+    try { ls = H.RoomView.wallLayers(W.B && W.B.app); } catch (e) { }
+    if (ls) return cb(ls);
+    if (tries <= 0 || !W) return cb(null);
+    setTimeout(function () { modelLayers(H, tries - 1, cb); }, 1500);   // кадр сметы собирается не сразу
+  }
+  function attachModel(b, g) {
+    var H = hostWin();
+    if (!H || !G.plan3dGltf) return;
+    var gltf = G.plan3dGltf;
+    modelLayers(H, 12, function (ls) {
+      var Ly = ls && layerFor(b, ls);
+      if (!Ly || !W || !W.B || !g.parent) return;
+      Promise.all([gltf(), H.Room3D.glbBytes(Ly.kind, Ly.key)]).then(function (r) {
+        r[0].parse(r[1], '', function (res) {
+          if (!W || !W.B || !g.parent) return;
+          var T = W.T, o = res.scene, box = new T.Box3();
+          o.traverse(function (m) {
+            if (!m.isMesh) return;
+            if (/^(boiler|dhw)$/.test(Ly.kind) && MODEL_STUB.test(m.name.replace(/_\d+$/, ''))) { m.visible = false; return; }
+            m.castShadow = true; m.receiveShadow = true;
+          });
+          o.updateMatrixWorld(true);
+          o.traverse(function (m) { if (m.isMesh && m.visible) box.expandByObject(m); });
+          if (box.isEmpty()) return;
+          // модель стоит по центру места вдоль стены, низом на своей высоте, задом к стене (в кадре модели ось z от стены)
+          var c = box.getCenter(new T.Vector3());
+          o.position.set(-c.x, -b.h / 2000 - box.min.y, -b.d / 2000 - box.min.z);
+          (g.userData.plain || []).forEach(function (m) { g.remove(m); });
+          g.add(o); g.userData.model = true;
+        }, function (e) { console.warn('[plan_walk] модель не разобралась:', Ly.kind + '_' + Ly.key, e && e.message || e); });
+      }).catch(function (e) { console.warn('[plan_walk] модель недоступна, условное тело:', Ly.kind + '_' + Ly.key, e && e.message || e); });
+    });
   }
   function placeMesh(m, b, x) {
     var B = W.B, f = W.ctx.floors[B.fi], c = [B.a[0] + B.u[0] * (x + b.w / 2) / 1000 + B.n[0] * b.d / 2000, B.a[1] + B.u[1] * (x + b.w / 2) / 1000 + B.n[1] * b.d / 2000];

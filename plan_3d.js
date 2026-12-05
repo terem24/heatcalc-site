@@ -149,10 +149,31 @@
     loading = blobModule('build/three.module.js').then(function (threeUrl) {
       return Promise.all([import(threeUrl), blobModule('examples/jsm/controls/OrbitControls.js', function (t) {
         return t.replace(/from\s+['"]three['"]/g, "from '" + threeUrl + "'");
-      }).then(function (u) { return import(u); })]);
-    }).then(function (m) { M = { T: m[0], OC: m[1].OrbitControls }; return M; });
+      }).then(function (u) { return import(u); }), threeUrl]);
+    }).then(function (m) { M = { T: m[0], OC: m[1].OrbitControls, url: m[2] }; return M; });
     loading.catch(function () { loading = null; });
     return loading;
+  }
+
+  /** GLTFLoader (+Draco) на том же экземпляре three, что и сцена: для моделей оборудования в режиме прогулки. */
+  var gltfP = null;
+  function loadGltf() {
+    if (gltfP) return gltfP;
+    gltfP = loadThree().then(function (m) {
+      var P = function (p) { return fetch(THREE_URL + p).then(function (r) { if (!r.ok) throw new Error('библиотека 3D не скачалась (' + r.status + ')'); return r.text(); }); };
+      var blob = function (t) { return URL.createObjectURL(new Blob([t], { type: 'text/javascript' })); };
+      return Promise.all([P('examples/jsm/utils/BufferGeometryUtils.js'), P('examples/jsm/loaders/GLTFLoader.js'), P('examples/jsm/loaders/DRACOLoader.js')]).then(function (tx) {
+        var fx = function (t) { return t.replace(/from\s+['"]three['"]/g, "from '" + m.url + "'"); };
+        var bgu = blob(fx(tx[0]));
+        var fg = function (t) { return fx(t).replace(/from\s+['"]\.\.\/utils\/BufferGeometryUtils\.js['"]/g, "from '" + bgu + "'"); };
+        return Promise.all([import(blob(fg(tx[1]))), import(blob(fx(tx[2])))]);
+      }).then(function (r) {
+        var dl = new r[1].DRACOLoader(); dl.setDecoderPath(THREE_URL + 'examples/jsm/libs/draco/gltf/');
+        var gl = new r[0].GLTFLoader(); gl.setDRACOLoader(dl); return gl;
+      });
+    });
+    gltfP.catch(function () { gltfP = null; });
+    return gltfP;
   }
 
   function fmt(x, d) { var k = Math.pow(10, d == null ? 1 : d); return String(Math.round(x * k) / k).replace('.', ','); }
@@ -2069,6 +2090,7 @@
     var t0 = Date.now();
     (function wait() { if (S) return go(); if (on && Date.now() - t0 < 20000) setTimeout(wait, 80); })();
   }
+  G.plan3dGltf = loadGltf;
   G.plan3dScene = function () { return S ? { S: S, T: S.T, box: box, doors: doorList.filter(function (d) { var p = d.piv; while (p) { if (p === S.scene) return true; p = p.parent; } return false; }), furn: furnList, floors: S.floors, fit: G.PlanFit, cutOff: function () { try { cutToggle(false); } catch (e) { } } } : null; };
   G.plan3dOpen = open3d; G.plan3dClose = close3d; G.plan3dActive = function () { return on; };
   mountUi(); hookSetMode();
