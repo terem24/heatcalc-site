@@ -23,7 +23,7 @@
   var LAYERS = [['walls', 'Стены'], ['floor', 'Полы'], ['furn', 'Мебель'], ['tp', 'Тёплый пол'], ['rad', 'Радиаторы'], ['water', 'Вода'], ['sewer', 'Канализация'], ['fix', 'Приборы']];
   var FIX_H = { toilet: 0.4, basin: 0.85, bath: 0.55, shower: 0.1, wash: 0.85, dish: 0.85, pump: 0.4 };   // высоты приборов, м
   var mcache = {};
-  var doorList = [], furnList = [];   // двери и окна с поворотными створками, предметы мебели: для режима «Прогулка» (plan_walk.js)
+  var doorList = [], furnList = [], radList = [];   // двери и окна с поворотными створками, предметы мебели: для режима «Прогулка» (plan_walk.js)
   var PIPE_K = 2;          // трубы на экране в 2 раза толще натуры, иначе их не видно
 
   var COLORS = {           // цвет пола по типу зоны (светлые, как на иллюстрации)
@@ -1374,7 +1374,7 @@
 
   function build(m, data) {
     var T = m.T;
-    G.__p3dIssues = []; doorList = []; furnList = [];
+    G.__p3dIssues = []; doorList = []; furnList = []; radList = [];
     box.innerHTML = '';
     var W = box.clientWidth || 800, Hh = box.clientHeight || 520;
     var r = new T.WebGLRenderer({ antialias: true });
@@ -1488,7 +1488,7 @@
       }; })(fl, gl, elev, wcen);
       fillWalls(); wallJobs.push(fillWalls);
       // радиаторы: низ на 120 мм от пола, высота 500 мм; трассы - под ними
-      fl.rads.forEach(function (rd0) {
+      fl.rads.forEach(function (rd0, rk) {
         var rd = rd0, rx = rd.x, ry = rd.y, bw = null, bd = 1e9;
         // прибор не должен уходить в стену: у толстой стены (слои калькулятора) сдвигаем его от грани на 5 см
         fl.walls.forEach(function (w) {
@@ -1511,6 +1511,7 @@
         var rm = radMesh(T, rw, mats);
         rm.position.set(rx, elev + 0.12 + 0.25, ry); rm.rotation.y = -rd.ang * Math.PI / 180;
         gl.rad.add(rm);
+        var ro = { fi: fl.i, k: rk, w: rd0.w, mesh: rm }; rm.userData.rad = ro; radList.push(ro);     // для режима «Прогулка»: перенос радиатора
       });
       (ly.radRoutes || []).forEach(function (sg) {
         var t = tube(T, [sg.a, sg.b], pm, 0.009 * Math.sqrt(sg.n || 1), 0xb91c1c, elev + 0.1); if (t) gl.rad.add(t);
@@ -2091,7 +2092,7 @@
     (function wait() { if (S) return go(); if (on && Date.now() - t0 < 20000) setTimeout(wait, 80); })();
   }
   G.plan3dGltf = loadGltf;
-  G.plan3dScene = function () { return S ? { S: S, T: S.T, box: box, doors: doorList.filter(function (d) { var p = d.piv; while (p) { if (p === S.scene) return true; p = p.parent; } return false; }), furn: furnList, floors: S.floors, fit: G.PlanFit, cutOff: function () { try { cutToggle(false); } catch (e) { } } } : null; };
+  G.plan3dScene = function () { return S ? { S: S, T: S.T, box: box, doors: doorList.filter(function (d) { var p = d.piv; while (p) { if (p === S.scene) return true; p = p.parent; } return false; }), furn: furnList, rads: radList, floors: S.floors, fit: G.PlanFit, cutOff: function () { try { cutToggle(false); } catch (e) { } } } : null; };
   G.plan3dOpen = open3d; G.plan3dClose = close3d; G.plan3dActive = function () { return on; };
   mountUi(); hookSetMode();
 })(window);
