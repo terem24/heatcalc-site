@@ -321,6 +321,14 @@
   function median(a) { if (!a.length) return 0; a = a.slice().sort(function (p, q) { return p - q; }); return a[Math.floor(a.length / 2)]; }
 
   /** «Обвести по подложке»: стены из растра в f.walls. */
+  /** Толщины стен по плану (м) - в первый этаж, где их читает plan_walls.js (extT/intT). */
+  function keepThick(te, ti) {
+    var fl0 = G.DATA && G.DATA.floors && G.DATA.floors[0];
+    if (!fl0) return;
+    if (te >= 0.12 && te <= 0.8) fl0.extT = te;
+    if (ti >= 0.06 && ti <= 0.5 && !(fl0.intT > 0)) fl0.intT = ti;
+  }
+
   G.wallsTrace = function () {
     var f = G.F();
     if (!f.img || f.blank) { G.hint('Обводить нечего: подложка не загружена. Нарисуйте стены вручную.'); return; }
@@ -336,8 +344,10 @@
     if (had && !confirm('На этаже уже нарисовано стен: ' + had + '. Заменить их обводкой по подложке?')) return;
     var st = G.wallsImport(res.segs, { replace: !!had });
     var ti = st.thickInt.length ? Math.round(median(st.thickInt) * 100) / 100 : 0, te = st.thickExt.length ? Math.round(median(st.thickExt) * 100) / 100 : 0;
-    // внутренняя толщина по плану - в данные плана (поля для неё пока нет); наружную берёт калькулятор из пирога стены
-    if (ti >= 0.08 && ti <= 0.5 && !(G.DATA.intT > 0)) G.DATA.intT = ti;
+    // толщины, снятые с подложки, - в данные плана: по ним комнаты считаются по внутренним граням стен. Без этого брались
+    // 0,40 из пирога и 0,15 по умолчанию, и на плане с наружными 0,29 и перегородками 0,10 комнаты выходили на 5-10 % меньше
+    // напечатанных (АБК, 05.12.2026). Толщину перегородок, заданную руками, не перебиваем.
+    keepThick(te, ti);
     var fm = function (x) { return String(Math.round(x * 10) / 10).replace('.', ','); };
     G.hint('<span class=ok>Обведено по подложке:</span> стен ' + st.n + ' (наружных ' + fm(st.ext) + ' м, внутренних ' + fm(st.int) + ' м), проёмов ' + st.opens +
       '. Проверьте углы и тип проёмов (дверь или окно - по ширине разрыва), лишнее уберите: Shift+клик по стене, Delete.' +
@@ -486,7 +496,7 @@
     var added = 0, pm = f.pxPerM, fm = function (x) { return String(Math.round(x * 10) / 10).replace('.', ','); };
     res.segs.forEach(function (sg) { added += Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]) / pm; });
     var ti = st.thickInt.length ? Math.round(median(st.thickInt) * 100) / 100 : 0;
-    if (ti >= 0.08 && ti <= 0.5 && !(G.DATA.intT > 0)) G.DATA.intT = ti;
+    keepThick(0, ti);
     G.hint('<span class=ok>Найдено стен: ' + res.segs.length + '</span> (около ' + fm(added) + ' м): перегородки, несущие стены и недостающие куски контура. Проёмов на этаже ' +
       st.opens + '. Проверьте на плане: лишнее уберите (Shift+клик по стене, Delete), недостающее дорисуйте инструментом «Внутренняя». Ctrl+Z вернёт как было. ' +
       'Перегородки тоньше 20 см не ищутся: их не отличить от мебели.');
