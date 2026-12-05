@@ -818,7 +818,7 @@
     if (r < 0.006 || m < 0.03) return new T.BoxGeometry(w, h, d);
     var key = [w, h, d, r].map(function (x) { return Math.round(x * 1000); }).join('x');
     if (rbCache[key]) return rbCache[key];
-    var b = Math.min(r * 0.6, h * 0.3), rr = Math.min(r, w / 2 - b - 0.001, d / 2 - b - 0.001);
+    var b = Math.min(r * 0.5, h * 0.3, 0.035), rr = Math.min(r, w / 2 - b - 0.001, d / 2 - b - 0.001);
     if (rr < 0.004) { var bg = new T.BoxGeometry(w, h, d); rbCache[key] = bg; return bg; }
     var x0 = -(w / 2 - b), x1 = w / 2 - b, y0 = -(d / 2 - b), y1 = d / 2 - b, sh = new T.Shape();
     sh.moveTo(x0 + rr, y0); sh.lineTo(x1 - rr, y0); sh.quadraticCurveTo(x1, y0, x1, y0 + rr); sh.lineTo(x1, y1 - rr); sh.quadraticCurveTo(x1, y1, x1 - rr, y1);
@@ -831,125 +831,158 @@
 
   function buildBlock(T, g, blk, elev, mats) {
     var sd = blk.sd, W = blk.w, D = blk.d, nm = blk.name;
-    function box(w, h, d, u, v, y0, mat, edge, rad) {
+    function put(m, u, v, y) {
       var tx = -sd.n[1], tz = sd.n[0];
-      var m = new T.Mesh(rbGeo(T, w, h, d, rad), mat || mats.furn);
-      m.position.set(sd.c[0] + tx * u + sd.n[0] * v, elev + y0 + h / 2, sd.c[1] + tz * u + sd.n[1] * v);
-      m.rotation.y = Math.atan2(sd.n[0], sd.n[1]);
-      m.castShadow = w * h * d > 0.02; m.receiveShadow = true; g.add(m);
+      m.position.set(sd.c[0] + tx * u + sd.n[0] * v, elev + y, sd.c[1] + tz * u + sd.n[1] * v);
+      m.rotation.y = Math.atan2(sd.n[0], sd.n[1]); g.add(m); return m;
+    }
+    function box(w, h, d, u, v, y0, mat, edge, rad) {
+      var m = put(new T.Mesh(rbGeo(T, w, h, d, rad), mat || mats.furn), u, v, y0 + h / 2);
+      m.castShadow = w * h * d > 0.02; m.receiveShadow = true;
       return m;   // мягкие скруглённые формы без контурных линий
     }
-    function cyl(r, h, u, v, y0, mat, r2) {
-      var tx = -sd.n[1], tz = sd.n[0];
-      var m = new T.Mesh(new T.CylinderGeometry(r2 == null ? r : r2, r, h, 14), mat || mats.furn);
-      m.position.set(sd.c[0] + tx * u + sd.n[0] * v, elev + y0 + h / 2, sd.c[1] + tz * u + sd.n[1] * v);
-      m.castShadow = true; g.add(m); return m;
+    function cyl(r, h, u, v, y0, mat, r2, sx) {
+      var m = new T.Mesh(new T.CylinderGeometry(r2 == null ? r : r2, r, h, 20), mat || mats.furn);
+      put(m, u, v, y0 + h / 2); m.castShadow = true; m.receiveShadow = true; return m;
     }
-    function ball(r, u, v, y0, mat) {
-      var tx = -sd.n[1], tz = sd.n[0];
-      var m = new T.Mesh(new T.SphereGeometry(r, 14, 10), mat);
-      m.position.set(sd.c[0] + tx * u + sd.n[0] * v, elev + y0 + r, sd.c[1] + tz * u + sd.n[1] * v); m.castShadow = true; g.add(m); return m;
+    function ball(r, u, v, y0, mat, sy) {
+      var m = new T.Mesh(new T.SphereGeometry(r, 16, 12), mat);
+      put(m, u, v, y0 + r * (sy || 1)); m.scale.y = sy || 1; m.castShadow = true; return m;
     }
-    function plant(u, v, h) {
-      cyl(0.13, 0.26, u, v, 0, mats.pot, 0.1);
-      ball(0.2 * h, u, v, 0.22, mats.plant); ball(0.15 * h, u + 0.1, v - 0.05, 0.4 * h, mats.plant); ball(0.13 * h, u - 0.09, v + 0.06, 0.45 * h, mats.plant);
+    function leg(u, v, h, mat) { cyl(0.013, h, u, v, 0, mat || mats.dark, 0.01); }
+    function plant(u, v, h) {                                  // фикус в белом кашпо: ствол и кроны листвы
+      h = h || 1;
+      cyl(0.15, 0.3, u, v, 0, mats.pot, 0.12);
+      cyl(0.012, 0.5 * h, u, v, 0.3, mats.wood, 0.012);
+      ball(0.2 * h, u, v, 0.55 * h, mats.plant, 1.15); ball(0.15 * h, u + 0.12, v - 0.05, 0.42 * h, mats.plant2, 1.1);
+      ball(0.14 * h, u - 0.1, v + 0.07, 0.7 * h, mats.plant2, 1.1); ball(0.12 * h, u + 0.05, v + 0.1, 0.35 * h, mats.plant, 1.1);
     }
-    function lamp(u, v, y0) {
-      cyl(0.04, 0.22, u, v, y0, mats.metal); cyl(0.11, 0.17, u, v, y0 + 0.22, mats.lamp, 0.07);
+    function lamp(u, v, y0) {                                  // настольная лампа: латунное основание, тёплый плафон
+      cyl(0.035, 0.03, u, v, y0, mats.brass); cyl(0.01, 0.2, u, v, y0 + 0.03, mats.brass); cyl(0.1, 0.15, u, v, y0 + 0.22, mats.lamp, 0.07);
     }
-    function rug(w, d, v, col) { box(w, 0.012, d, 0, v, 0, col || mats.rug, false); }
+    function flamp(u, v) {                                     // торшер: тонкая латунная стойка, большой плафон
+      cyl(0.11, 0.015, u, v, 0, mats.dark); cyl(0.008, 1.4, u, v, 0.015, mats.brass); cyl(0.17, 0.26, u, v, 1.4, mats.lamp, 0.13);
+    }
+    function rug(w, d, v, col, rad) { box(w, 0.014, d, 0, v, 0, col || mats.rug, false, rad == null ? 0.1 : rad); }
+    function vase(u, v, y0, s) { cyl(0.045 * s, 0.2 * s, u, v, y0, mats.pot, 0.03 * s); cyl(0.004, 0.25 * s, u, v, y0 + 0.2 * s, mats.plant, 0.004); ball(0.05 * s, u, v, y0 + 0.42 * s, mats.plant2, 0.8); }
+    function books(u, v, y0, n) { var k; for (k = 0; k < n; k++) box(0.03, 0.2 - (k % 2) * 0.03, 0.15, u + k * 0.034, v, y0, [mats.accent, mats.blue2, mats.linen, mats.sage][k % 4], false, 0.004); }
     var i, n;
     if (nm === 'bed' || nm === 'kbed') {
-      var bw = nm === 'bed' ? 1.6 : 0.9, bl = 2.0, acc = nm === 'bed' ? mats.accent : mats.blue2;
-      if (nm === 'bed' && W > bw + 0.9) rug(bw + 1.0, 1.5, 1.55);
-      box(bw + 0.1, 1.0, 0.08, 0, 0.05, 0, mats.wood);                                 // изголовье
-      box(bw, 0.3, bl, 0, 0.1 + bl / 2, 0.08, mats.furn);                             // основание
-      box(bw - 0.05, 0.18, bl - 0.06, 0, 0.1 + bl / 2, 0.38, mats.linen);              // матрас с бельём
-      box(bw - 0.03, 0.05, bl * 0.58, 0, 0.1 + bl * 0.71, 0.56, acc);                  // покрывало
-      n = nm === 'bed' ? 2 : 1;
-      for (i = 0; i < n; i++) box(nm === 'bed' ? 0.62 : 0.5, 0.12, 0.38, n === 1 ? 0 : (i ? 0.4 : -0.4), 0.36, 0.56, mats.linen);
-      if (nm === 'bed') box(0.5, 0.1, 0.2, 0, 0.7, 0.57, mats.accent);                  // декоративная подушка
-      if (nm === 'bed' && W > bw + 0.9) [-1, 1].forEach(function (sg) {
-        box(0.45, 0.5, 0.4, sg * (bw / 2 + 0.33), 0.25, 0, mats.wood); lamp(sg * (bw / 2 + 0.33), 0.25, 0.5);
+      var dbl = nm === 'bed', bw = dbl ? 1.6 : 0.9, bl = 2.0, acc = dbl ? mats.accent : mats.blue2, fab = dbl ? mats.sofa : mats.sage;
+      if (dbl && W > bw + 0.9) rug(bw + 1.2, 1.7, 1.45, mats.rug, 0.3);
+      box(bw + 0.25, 1.0, 0.1, 0, 0.05, 0, fab, false, 0.08);                          // мягкое изголовье во всю ширину
+      box(bw + 0.03, 0.3, bl, 0, 0.1 + bl / 2, 0.06, mats.wood, false, 0.05);          // подиум-основание из дуба
+      box(bw - 0.02, 0.22, bl - 0.06, 0, 0.1 + bl / 2, 0.36, mats.linen, false, 0.06); // матрас
+      box(bw - 0.03, 0.05, bl * 0.62, 0, 0.1 + bl * 0.69, 0.57, fab, false, 0.03);    // покрывало
+      box(bw - 0.02, 0.035, 0.38, 0, 0.1 + bl - 0.32, 0.6, acc, false, 0.015);        // плед в ногах
+      n = dbl ? 2 : 1;
+      for (i = 0; i < n; i++) box(dbl ? 0.62 : 0.5, 0.13, 0.38, n === 1 ? 0 : (i ? 0.4 : -0.4), 0.34, 0.58, mats.linen, false, 0.06);
+      if (dbl) { box(0.5, 0.1, 0.2, 0, 0.62, 0.62, acc, false, 0.04); }
+      if (dbl && W > bw + 0.9) [-1, 1].forEach(function (sg) {                       // подвесные тумбы с лампами
+        var tu = sg * (bw / 2 + 0.38);
+        box(0.42, 0.22, 0.38, tu, 0.25, 0.32, mats.wood, false, 0.03); box(0.4, 0.015, 0.36, tu, 0.25, 0.54, mats.top, false, 0);
+        lamp(tu, 0.25, 0.55);
       });
     } else if (nm === 'wardrobe' || nm === 'hallw') {
-      var wh = nm === 'wardrobe' ? 2.1 : 2.1;
-      box(W, wh, D, 0, D / 2, 0, mats.wood);
-      n = Math.max(2, Math.round(W / 0.6));
-      for (i = 1; i < n; i++) box(0.012, wh - 0.1, 0.01, -W / 2 + W * i / n, D + 0.004, 0.05, mats.dark, false);   // створки
-      for (i = 0; i < n; i += 2) { box(0.02, 0.2, 0.02, -W / 2 + W * (i + 1) / n - 0.04, D + 0.02, 1.0, mats.metal, false); }
-      if (nm === 'hallw') box(Math.min(W - 0.2, 0.7), 1.3, 0.012, W > 1.2 ? -W / 4 : 0, D + 0.012, 0.6, mats.mirror, false);   // зеркало
+      var wh = 2.2;
+      box(W, 0.08, D - 0.04, 0, D / 2 - 0.02, 0, mats.dark, false, 0);                  // тёмный цоколь
+      box(W, wh - 0.08, D, 0, D / 2, 0.08, mats.furn, false, 0.012);                    // корпус, матовые фасады
+      n = Math.max(2, Math.round(W / 0.55));
+      for (i = 1; i < n; i++) box(0.006, wh - 0.14, 0.004, -W / 2 + W * i / n, D + 0.001, 0.11, mats.dark, false, 0);   // стыки фасадов
+      for (i = 0; i < n; i++) box(0.012, 0.5, 0.018, -W / 2 + W * (i + 0.5) / n + 0.18 * (i % 2 ? -1 : 1) * Math.min(1, W / n / 0.5), D + 0.012, 0.9, mats.brass, false, 0.004);   // латунные ручки
+      if (nm === 'hallw') {
+        var mw = Math.min(W - 0.2, 0.7);
+        box(mw, 1.5, 0.014, W > 1.2 ? -W / 4 : 0, D + 0.008, 0.45, mats.mirror, false, 0.01);                           // зеркало в полный рост
+        box(mw, 0.014, 0.014, W > 1.2 ? -W / 4 : 0, D + 0.011, 1.95, mats.brass, false, 0);
+      }
     } else if (nm === 'sofa') {
-      rug(W + 0.3 > 2.4 ? 2.4 : W, 1.6, 1.45, mats.rug);
-      var sl = 0.1;                                                                       // низкие ножки
-      [[-1, 0.12], [1, 0.12], [-1, 0.8], [1, 0.8]].forEach(function (p) { cyl(0.025, sl, p[0] * (W / 2 - 0.1), p[1], 0, mats.dark, 0.018); });
-      box(W, 0.3, 0.92, 0, 0.46, sl, mats.sofa, false, 0.07);                             // основание
-      box(W, 0.5, 0.22, 0, 0.11, sl + 0.3, mats.sofa, false, 0.09);                       // спинка
-      [-1, 1].forEach(function (sg) { box(0.2, 0.3, 0.92, sg * (W / 2 - 0.1), 0.46, sl + 0.3, mats.sofa, false, 0.08); });   // подлокотники
-      var sw = (W - 0.4) / 2;
-      for (i = 0; i < 2; i++) box(sw - 0.02, 0.14, 0.66, -sw / 2 - 0.01 + i * (sw + 0.02), 0.56, sl + 0.3, mats.linen, false, 0.06);   // сиденья
-      box(0.44, 0.38, 0.12, -W / 2 + 0.55, 0.36, sl + 0.45, mats.accent, false, 0.05); box(0.44, 0.38, 0.12, W / 2 - 0.55, 0.36, sl + 0.45, mats.blue2, false, 0.05);   // подушки
-      cyl(0.04, 0.34, 0, 1.75, 0, mats.dark, 0.04); cyl(0.42, 0.04, 0, 1.75, 0.34, mats.top, 0.42);    // журнальный столик: ножка и круглая столешница
-      cyl(0.05, 0.14, 0.15, 1.78, 0.38, mats.pot, 0.04); ball(0.08, 0.15, 1.78, 0.5, mats.plant);
+      rug(W + 0.5 > 2.7 ? 2.7 : W + 0.4, 1.9, 1.35, mats.rug, 0.3);
+      var sl = 0.14;
+      [[-1, 0.1], [1, 0.1], [-1, 0.82], [1, 0.82]].forEach(function (p) { leg(p[0] * (W / 2 - 0.1), p[1], sl, mats.brass); });
+      box(W, 0.26, 0.92, 0, 0.46, sl, mats.sofa, false, 0.1);                          // основание
+      box(W, 0.46, 0.2, 0, 0.1, sl + 0.26, mats.sofa, false, 0.09);                    // низкая широкая спинка
+      [-1, 1].forEach(function (sg) { box(0.14, 0.3, 0.92, sg * (W / 2 - 0.07), 0.46, sl + 0.26, mats.sofa, false, 0.06); });   // тонкие подлокотники
+      var sw = (W - 0.28) / 2;
+      for (i = 0; i < 2; i++) box(sw - 0.02, 0.15, 0.66, -sw / 2 - 0.01 + i * (sw + 0.02), 0.58, sl + 0.26, mats.linen2, false, 0.07);   // подушки сиденья
+      for (i = 0; i < 2; i++) box(sw - 0.04, 0.34, 0.14, -sw / 2 - 0.01 + i * (sw + 0.02), 0.22, sl + 0.4, mats.linen2, false, 0.07);   // подушки спинки
+      box(0.4, 0.4, 0.12, -W / 2 + 0.42, 0.44, sl + 0.41, mats.accent, false, 0.05); box(0.4, 0.4, 0.12, W / 2 - 0.42, 0.44, sl + 0.41, mats.sage, false, 0.05);   // декоративные подушки
+      box(0.5, 0.025, 0.3, W / 4, 0.7, sl + 0.41, mats.navy, false, 0.012);          // плед на сиденье
+      cyl(0.45, 0.03, 0, 1.6, 0.38, mats.wood, 0.45); cyl(0.42, 0.34, 0, 1.6, 0, mats.dark, 0.42).scale.set(0.2, 1, 0.2);   // большой круглый столик на ножке
+      cyl(0.28, 0.025, 0.55, 1.78, 0.28, mats.top, 0.28); cyl(0.024, 0.28, 0.55, 1.78, 0, mats.brass, 0.024);              // малый столик рядом
+      vase(0.0, 1.6, 0.41, 1.0);
+      flamp(W / 2 + 0.28, 0.2);
     } else if (nm === 'tv') {
-      [-1, 1].forEach(function (sg) { cyl(0.02, 0.14, sg * (W / 2 - 0.1), 0.2, 0, mats.dark, 0.015); });
-      box(W, 0.3, 0.4, 0, 0.2, 0.14, mats.wood, false, 0.03);                             // низкая тумба на ножках
-      box(W - 0.05, 0.012, 0.01, 0, 0.2, 0.28, mats.dark, false, 0);
-      var tw = Math.min(1.3, W - 0.3);
-      box(tw, 0.74, 0.035, 0, 0.14, 0.64, mats.dark, false, 0.012);                        // тонкий телевизор
-      box(0.3, 0.06, 0.05, 0, 0.14, 0.44, mats.dark, false, 0.01);
-      if (W > 1.5) plant(W / 2 - 0.2, 0.2, 1.0);
+      box(W, 0.3, 0.38, 0, 0.2, 0.28, mats.wood, false, 0.025);                          // подвесная консоль из дуба
+      box(W - 0.04, 0.02, 0.36, 0, 0.2, 0.58, mats.top, false, 0);
+      var tw = Math.min(1.4, W - 0.3);
+      box(tw, 0.8, 0.03, 0, 0.1, 0.92, mats.dark, false, 0.012);                         // тонкий телевизор на стене
+      box(tw * 0.5, 0.05, 0.08, 0, 0.2, 0.6, mats.dark, false, 0.015);                  // саундбар
+      if (W > 1.4) { vase(-W / 2 + 0.2, 0.2, 0.6, 1.0); books(W / 2 - 0.4, 0.2, 0.6, 5); }
+      if (W > 1.9) plant(W / 2 + 0.05, 0.25, 1.0);
     } else if (nm === 'kitchen') {
       var fr = W >= 2.4 ? 0.65 : 0, x0 = -W / 2 + fr, cw = W - fr, cc = x0 + cw / 2;
-      if (fr) { box(0.62, 1.85, 0.64, -W / 2 + 0.33, 0.32, 0, mats.metal); box(0.012, 0.5, 0.02, -W / 2 + 0.58, 0.65, 1.1, mats.dark, false); }   // холодильник
-      box(cw, 0.86, 0.6, cc, 0.3, 0, mats.furn);                                         // нижние шкафы
-      box(cw, 0.04, 0.64, cc, 0.32, 0.86, mats.top);                                     // столешница
+      if (fr) {                                                                        // колонна: холодильник в тон шкафам
+        box(0.62, 1.95, 0.64, -W / 2 + 0.33, 0.32, 0, mats.metal, false, 0.02); box(0.012, 0.6, 0.02, -W / 2 + 0.58, 0.66, 1.0, mats.dark, false, 0.005);
+        box(0.62, 0.012, 0.64, -W / 2 + 0.33, 0.32, 0.98, mats.dark, false, 0);
+      }
+      box(cw, 0.08, 0.5, cc, 0.28, 0, mats.dark, false, 0);                              // цоколь
+      box(cw, 0.78, 0.6, cc, 0.3, 0.08, mats.kit, false, 0.012);                        // нижние шкафы, матовые фасады
+      box(cw + 0.01, 0.035, 0.64, cc, 0.32, 0.86, mats.top, false, 0.006);               // каменная столешница
+      box(cw, 0.55, 0.018, cc, 0.01, 0.9, mats.top, false, 0);                           // фартук из камня
       n = Math.max(2, Math.round(cw / 0.6));
-      for (i = 1; i < n; i++) box(0.01, 0.78, 0.01, x0 + cw * i / n, 0.605, 0.04, mats.dark, false);
-      box(0.6, 0.012, 0.5, cc - cw / 4, 0.32, 0.9, mats.dark);                           // варочная панель
-      box(0.5, 0.01, 0.4, cc + cw / 4, 0.32, 0.9, mats.metal); cyl(0.015, 0.22, cc + cw / 4, 0.12, 0.9, mats.metal);   // мойка и смеситель
+      for (i = 1; i < n; i++) box(0.006, 0.7, 0.004, x0 + cw * i / n, 0.602, 0.11, mats.dark, false, 0);
+      box(0.6, 0.012, 0.5, cc - cw / 4, 0.32, 0.895, mats.dark, false, 0.01).receiveShadow = false;            // индукционная панель
+      box(0.5, 0.012, 0.4, cc + cw / 4, 0.32, 0.893, mats.metal, false, 0.03); cyl(0.012, 0.24, cc + cw / 4, 0.1, 0.895, mats.brass);   // мойка и латунный смеситель
       if (blk.upper) {
-        box(cw, 0.7, 0.34, cc, 0.17, 1.45, mats.furn);                                   // верхние шкафы
-        box(0.6, 0.12, 0.45, cc - cw / 4, 0.24, 1.38, mats.metal);                       // вытяжка
+        box(cw, 0.7, 0.34, cc, 0.17, 1.5, mats.furn, false, 0.012);                      // верхние шкафы
+        for (i = 1; i < n; i++) box(0.006, 0.66, 0.004, x0 + cw * i / n, 0.342, 1.52, mats.dark, false, 0);
+        box(0.6, 0.1, 0.4, cc - cw / 4, 0.22, 1.4, mats.dark, false, 0.02);              // плоская вытяжка
       }
     } else if (nm === 'dining') {
-      box(1.3, 0.04, 0.8, 0, D / 2, 0.72, mats.wood);                                    // стол
-      [[-0.58, -0.33], [0.58, -0.33], [-0.58, 0.33], [0.58, 0.33]].forEach(function (p) { box(0.05, 0.72, 0.05, p[0], D / 2 + p[1], 0, mats.wood, false); });
-      rug(2.2, 1.7, D / 2);
-      [-0.45, 0.45].forEach(function (uu) {
-        [-0.68, 0.68].forEach(function (vv) {
+      rug(2.6, 2.1, D / 2, mats.rug, 0.4);
+      box(1.5, 0.04, 0.85, 0, D / 2, 0.72, mats.wood, false, 0.07);                      // овальный дубовый стол
+      [[-0.6, 0], [0.6, 0]].forEach(function (p) { box(0.08, 0.72, 0.7, p[0], D / 2, 0, mats.dark, false, 0.03); });     // ножки-опоры
+      vase(0, D / 2, 0.76, 1.2);
+      [-0.5, 0.5].forEach(function (uu) {
+        [-0.62, 0.62].forEach(function (vv) {
           var sgn = vv > 0 ? 1 : -1;
-          box(0.42, 0.05, 0.42, uu, D / 2 + vv, 0.42, mats.accent, false, 0.05);          // сиденье
-          box(0.42, 0.4, 0.04, uu, D / 2 + vv + sgn * 0.19, 0.46, mats.accent, false, 0.05);   // спинка
-          [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q) { cyl(0.014, 0.42, uu + q[0] * 0.18, D / 2 + vv + q[1] * 0.18, 0, mats.dark, 0.012); });
+          box(0.44, 0.06, 0.44, uu, D / 2 + vv, 0.42, mats.accent, false, 0.12);         // мягкое сиденье
+          box(0.44, 0.34, 0.05, uu, D / 2 + vv + sgn * 0.2, 0.5, mats.accent, false, 0.1);   // спинка
+          [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q) { leg(uu + q[0] * 0.18, D / 2 + vv + q[1] * 0.18, 0.42, mats.dark); });
         });
       });
-      cyl(0.06, 0.16, 0, D / 2, 0.76, mats.pot, 0.045); ball(0.1, 0, D / 2, 0.88, mats.plant);   // ваза
     } else if (nm === 'desk2' || nm === 'desk') {
-      var dw = Math.min(W, 1.4);
-      box(dw, 0.04, 0.65, 0, 0.33, 0.72, mats.wood);
-      [-1, 1].forEach(function (sg) { box(0.05, 0.72, 0.6, sg * (dw / 2 - 0.03), 0.33, 0, mats.furn); });
-      box(0.5, 0.32, 0.03, 0, 0.18, 0.84, mats.dark); box(0.05, 0.1, 0.05, 0, 0.18, 0.76, mats.metal, false);   // монитор
-      box(0.4, 0.015, 0.14, 0, 0.5, 0.76, mats.metal, false);
-      box(0.46, 0.06, 0.46, 0, 0.95, 0.44, mats.dark); box(0.46, 0.46, 0.05, 0, 1.17, 0.47, mats.dark); cyl(0.03, 0.4, 0, 0.95, 0.04, mats.metal);   // кресло
-      lamp(dw / 2 - 0.15, 0.2, 0.76);
+      var dw = Math.min(W, 1.5);
+      box(dw, 0.035, 0.7, 0, 0.36, 0.73, mats.wood, false, 0.03);                         // столешница
+      [-1, 1].forEach(function (sg) { box(0.04, 0.73, 0.6, sg * (dw / 2 - 0.05), 0.36, 0, mats.dark, false, 0.012); });
+      box(0.8, 0.28, 0.5, dw / 2 - 0.45, 0.4, 0.2, mats.furn, false, 0.015);              // тумба
+      box(0.56, 0.32, 0.02, -0.1, 0.12, 0.88, mats.dark, false, 0.008); box(0.04, 0.12, 0.04, -0.1, 0.12, 0.77, mats.metal, false, 0.01);   // монитор
+      box(0.34, 0.012, 0.13, -0.1, 0.5, 0.765, mats.dark, false, 0.005); box(0.3, 0.012, 0.21, 0.35, 0.5, 0.765, mats.metal, false, 0.006);
+      box(0.5, 0.08, 0.48, 0, 1.0, 0.45, mats.dark, false, 0.12); box(0.46, 0.5, 0.06, 0, 1.24, 0.5, mats.dark, false, 0.1); cyl(0.025, 0.4, 0, 1.0, 0.05, mats.metal);   // кресло
+      box(0.46, 0.06, 0.06, 0, 1.0, 0.07, mats.dark, false, 0.02);
+      lamp(-dw / 2 + 0.15, 0.2, 0.765);
     } else if (nm === 'shelf' || nm === 'shelves') {
-      var sh = nm === 'shelf' ? 1.9 : 2.0;
-      box(0.03, sh, D, -W / 2 + 0.015, D / 2, 0, mats.wood); box(0.03, sh, D, W / 2 - 0.015, D / 2, 0, mats.wood);
-      for (i = 0; i < 5; i++) box(W, 0.03, D, 0, D / 2, 0.02 + i * (sh - 0.05) / 4, mats.wood, false);
-      for (i = 0; i < 3; i++) {   // книги и коробки
-        var bu = -W / 2 + 0.15 + i * (W - 0.3) / 3;
-        box(Math.min(0.22, (W - 0.3) / 3 - 0.05), 0.24, D * 0.7, bu + 0.1, D / 2, 0.05 + (i % 3) * 0.45, i % 2 ? mats.accent : mats.blue2, false);
+      var sh = nm === 'shelf' ? 1.9 : 2.1, lv = nm === 'shelf' ? 5 : 6;
+      box(0.025, sh, D, -W / 2 + 0.0125, D / 2, 0, mats.dark, false, 0.004); box(0.025, sh, D, W / 2 - 0.0125, D / 2, 0, mats.dark, false, 0.004);
+      for (i = 0; i < lv; i++) box(W - 0.05, 0.03, D, 0, D / 2, 0.03 + i * (sh - 0.06) / (lv - 1), mats.wood, false, 0.006);
+      for (i = 0; i < Math.min(lv - 1, 4); i++) {
+        var bu = -W / 2 + 0.1 + (i % 2) * 0.1;
+        books(bu, D / 2, 0.06 + i * (sh - 0.06) / (lv - 1), Math.max(2, Math.floor((W - 0.35) / 0.034 / 1.6)));
+        if (i % 2 === 0 && W > 0.8) vase(W / 2 - 0.2, D / 2, 0.06 + i * (sh - 0.06) / (lv - 1), 0.7);
       }
     } else if (nm === 'bath') {
-      box(1.7, 0.55, 0.75, 0, 0.375, 0, mats.white);
-      box(1.5, 0.02, 0.55, 0, 0.375, 0.52, mats.glassTop, false);                         // вода
-      cyl(0.015, 0.2, -0.7, 0.1, 0.55, mats.metal);                                       // смеситель
+      box(1.7, 0.55, 0.75, 0, 0.375, 0, mats.white, false, 0.34);                         // отдельно стоящая овальная ванна
+      box(1.52, 0.02, 0.58, 0, 0.375, 0.52, mats.glassTop, false, 0.27);                  // вода
+      cyl(0.015, 0.34, -0.72, 0.1, 0.55, mats.brass); box(0.02, 0.02, 0.1, -0.72, 0.17, 0.82, mats.brass, false, 0.005);   // напольный смеситель
     } else if (nm === 'toilet') {
-      box(0.4, 0.4, 0.18, 0, 0.12, 0.4, mats.white); box(0.36, 0.38, 0.45, 0, 0.42, 0, mats.white); box(0.38, 0.04, 0.42, 0, 0.42, 0.4, mats.white, false);
+      box(0.4, 0.4, 0.18, 0, 0.12, 0.4, mats.white, false, 0.05); box(0.36, 0.38, 0.45, 0, 0.42, 0, mats.white, false, 0.16); box(0.38, 0.04, 0.42, 0, 0.42, 0.4, mats.white, false, 0.1);
+      box(0.2, 0.012, 0.1, 0, 0.08, 0.63, mats.metal, false, 0.005);                      // кнопка смыва
     } else if (nm === 'sink') {
-      box(W, 0.8, D, 0, D / 2, 0, mats.wood); box(W - 0.1, 0.05, D - 0.08, 0, D / 2, 0.8, mats.white);
-      cyl(0.015, 0.2, 0, 0.08, 0.85, mats.metal); box(W - 0.1, 0.7, 0.02, 0, 0.012, 1.2, mats.mirror, false);   // зеркало над раковиной
+      box(W, 0.4, D, 0, D / 2, 0.45, mats.wood, false, 0.03);                             // подвесная тумба под дуб
+      box(W - 0.04, 0.03, D, 0, D / 2, 0.85, mats.top, false, 0.012);
+      cyl(0.16, 0.08, 0, D / 2, 0.88, mats.white, 0.16);                                  // накладная круглая раковина
+      cyl(0.012, 0.22, 0, 0.08, 0.88, mats.brass);
+      box(Math.min(W - 0.1, 0.8), 0.7, 0.02, 0, 0.012, 1.2, mats.mirror, false, 0.03);    // зеркало над раковиной
     } else if (nm === 'plant') plant(0, D / 2, 1.2);
   }
 
@@ -1237,7 +1270,7 @@
     var cam = new T.OrthographicCamera(-10, 10, 10, -10, -200, 600);
     scene.add(new T.HemisphereLight(0xffffff, 0xeef3fb, 1.3)); scene.add(new T.AmbientLight(0xffffff, 0.45));
     var sun = new T.DirectionalLight(0xffffff, 0.6); sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
+    sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.04;
     scene.add(sun); scene.add(sun.target);
     var group = new T.Group(); scene.add(group);
 
@@ -1251,7 +1284,9 @@
       lamp: mk(0xfff1c2, { emissive: 0xffe9a8, emissiveIntensity: 0.25 }), mirror: mk(0xdbeafe, { roughness: 0.12, metalness: 0.55 }),
       edge: new T.LineBasicMaterial({ color: LINE, transparent: true, opacity: 0.85 }),
       fedge: new T.LineBasicMaterial({ color: 0xa9b8cf, transparent: true, opacity: 0.7 }),
-      furn: mk(0xf2eee8, { roughness: 0.6 }), wood: mk(0xd8b88c, { roughness: 0.7 }), sofa: mk(0xaebcc4, { roughness: 0.95 }), linen: mk(0xf8f5ef, { roughness: 0.95 }), top: mk(0xe8e4dc, { roughness: 0.35 }), dark: mk(0x2f3640, { roughness: 0.45 }),
+      furn: mk(0xf2eee8, { roughness: 0.6 }), wood: mk(0xd8b88c, { roughness: 0.7 }), sofa: mk(0xbfb8ac, { roughness: 0.95 }), linen: mk(0xf8f5ef, { roughness: 0.95 }), top: mk(0xe8e4dc, { roughness: 0.35 }), dark: mk(0x2f3640, { roughness: 0.45 }),
+      brass: mk(0xc9a45c, { roughness: 0.3, metalness: 0.7 }), plant2: mk(0x4f8f6b, { roughness: 0.8 }), sage: mk(0x9db5a3, { roughness: 0.95 }), navy: mk(0x4a5d78, { roughness: 0.95 }),
+      linen2: mk(0xd9d3c7, { roughness: 0.95 }), kit: mk(0x4b5560, { roughness: 0.5 }),
       rawfloor: mk(0xf8faff, { side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }),
       glassTop: mk(0xbfdbfe, { transparent: true, opacity: 0.7 }), white: mk(0xffffff, { roughness: 0.4 }),
       hi: new T.MeshBasicMaterial({ color: BLUE, transparent: true, opacity: 0.13, depthWrite: false, side: T.DoubleSide })
