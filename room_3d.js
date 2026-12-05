@@ -72,6 +72,10 @@
   var STUB = /^(труба|лежак|транзит|подающая труба|медная труба|выпуск)/;   // заводские патрубки: трубу системы ведём от порта сами
   var ROLE_Z = { sup: 0.19, ret: 0.16, ld: 0.05, lr: 0.16 };   // глубины труб от стены; разница с глубиной патрубка узла обязана быть 0 или не меньше 28 мм (пара 45° не встаёт в меньший сдвиг, труба осталась бы изогнутой без фитинга): патрубки узлов 81 и 107 мм дают 31 и 53 мм; обратка на 160 мм — глубина портов коллектора, труба входит в порт без сдвига
   var ROLE_COL = { cw: 0x0891B2, sup: 0xE53935, ret: 0x1E88E5, ld: 0xF57C00, lr: 0x1E88E5 };
+  // цвета контуров: труба целиком в цвете своей роли (подача, обратка, бойлер, ХВС), как на схемах; выключено — материал системы с цветными лентами.
+  // Выбор у каждого свой (localStorage), по умолчанию включено
+  var ROLE_NAME = [['sup', 'Подача'], ['ret', 'Обратка'], ['ld', 'Подача на бойлер'], ['cw', 'ХВС']];
+  var PCOL = (function () { try { return localStorage.getItem('rv3d:pcol') !== '0'; } catch (e) { return true; } })();
   var L = null, loading = null;      // библиотеки
   var S = null;                      // живая сцена (одна на страницу)
   var A = null;
@@ -166,6 +170,18 @@
       '.r3-cube .f:hover{background:#BFDBFE}' +
       '.r3-lbl{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}' +
       '.r3-hint{position:absolute;right:12px;bottom:10px;font:11px system-ui,Arial,sans-serif;color:#64748B}' +
+      /* навигация: «домой» слева от куба, ракурсы 1–N столбиком справа внизу; легенда цветов труб слева внизу */
+      '.r3-home{position:absolute;z-index:2;right:106px;top:22px;width:32px;height:32px;border:1px solid rgba(15,23,42,.14);border-radius:9px;background:rgba(255,255,255,.92);color:#334155;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}' +
+      '.r3-home svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}' +
+      '.r3-views{position:absolute;z-index:2;right:14px;bottom:32px;display:flex;flex-direction:column;gap:6px}' +
+      '.r3-views button{width:34px;height:30px;border:1px solid rgba(15,23,42,.14);border-radius:8px;background:rgba(255,255,255,.92);color:#334155;font:600 12.5px system-ui,Arial,sans-serif;cursor:pointer;padding:0;transition:background .12s,color .12s}' +
+      '.r3-home:hover,.r3-views button:hover{background:#fff;box-shadow:0 2px 8px rgba(15,23,42,.15)}' +
+      '.r3-views button.on{background:#2563EB;border-color:#2563EB;color:#fff}' +
+      '.r3-leg{position:absolute;z-index:2;left:12px;bottom:10px;display:flex;flex-wrap:wrap;gap:4px 12px;padding:6px 10px;border-radius:9px;background:rgba(255,255,255,.88);color:#334155;font:500 11.5px system-ui,Arial,sans-serif;cursor:pointer;user-select:none;max-width:calc(100% - 90px)}' +
+      '.r3-leg:hover{background:#fff;box-shadow:0 2px 8px rgba(15,23,42,.15)}.r3-leg.off{color:#64748B}' +
+      '.r3-leg span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.r3-leg i{width:16px;height:5px;border-radius:3px}' +
+      'body.dark-mode .r3-home,body.dark-mode .r3-views button,body.dark-mode .r3-leg{background:rgba(36,39,44,.92);border-color:rgba(255,255,255,.16);color:#CBD5E1}' +
+      'body.dark-mode .r3-views button.on{background:#2563EB;border-color:#2563EB;color:#fff}' +
       '.r3-pk{position:absolute;z-index:4;transform:translate(-50%,0);min-width:120px;max-width:170px;text-align:center;padding:7px 10px;border-radius:11px;background:rgba(255,255,255,.92);color:#0F172A;font:12px/1.3 system-ui,Arial,sans-serif;box-shadow:0 4px 16px rgba(15,23,42,.2);cursor:pointer;transition:background .15s,transform .15s}' +
       '.r3-pk b{display:block;font-weight:600;font-size:12px}.r3-pk span{display:block;opacity:.7;margin-top:1px}.r3-pk i{display:inline-block;margin:4px 2px 0;padding:1px 9px;border-radius:99px;background:#2563EB;color:#fff;font-style:normal;font-size:11px}' +
       '.r3-pk.cur i{background:#16A34A}.r3-pk.hv{background:#fff;transform:translate(-50%,0) scale(1.06)}' +
@@ -184,6 +200,8 @@
       '.r3-pk{min-width:104px;max-width:148px;padding:6px 8px;font-size:11.5px}.r3-pk i{padding:3px 10px;margin:3px 2px 0;font-size:11px}' +
       '.r3-tg{max-width:calc(100% - 16px)}' +
       '.r3-hint{display:none}' +
+      '.r3-home{top:122px;right:80px}.r3-views{bottom:calc(14px + env(safe-area-inset-bottom,0px));right:8px;gap:5px}.r3-views button{width:32px;height:28px}' +
+      '.r3-leg{bottom:calc(10px + env(safe-area-inset-bottom,0px));left:8px;font-size:11px}' +
       '}';
     document.head.appendChild(st);
   }
@@ -201,7 +219,9 @@
     var LOGO = '<img src="img/logo_hc_flame.png" alt="">';
     // первая загрузка — полноэкранная заставка с логотипом; пересборка поверх готового вида — прежний кадр и значок в углу, картинка не пропадает
     wrap.innerHTML = (snap ? '<div class="r3-busy">' + LOGO + '<span>Обновляю 3D…</span></div>' : '<div class="r3-load">' + LOGO + '<span>Загружаю 3D-модели…</span></div>') +
-      '<svg class="r3-lbl"></svg><div class="r3-cube"><div class="cb"></div></div><div class="r3-tip"></div><div class="r3-msg"></div><div class="r3-hint">Левая кнопка — вращать, зажатое колесо или правая — сдвиг, прокрутка колеса — приблизить</div>';
+      '<svg class="r3-lbl"></svg><div class="r3-cube"><div class="cb"></div></div>' +
+      '<button type="button" class="r3-home" title="Исходный вид" aria-label="Исходный вид"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h12V9.5"/></svg></button><div class="r3-views"></div><div class="r3-leg" style="display:none" title="Цвета контуров: щёлкните, чтобы включить или выключить"></div>' +
+      '<div class="r3-tip"></div><div class="r3-msg"></div><div class="r3-hint">Левая кнопка — вращать, зажатое колесо или правая — сдвиг, прокрутка колеса — приблизить</div>';
     if (snap) { snap.className = 'r3-snap'; wrap.appendChild(snap); }
     try { if (window.matchMedia && matchMedia('(pointer:coarse)').matches) wrap.querySelector('.r3-hint').textContent = 'Один палец — вращать, два — сдвиг и приближение'; } catch (e) { }
     var cb = wrap.querySelector('.cb');
@@ -701,11 +721,14 @@
   function pipes() {
     var T = S.T, plan = S.plan, steel = plan.steel;
     var hex = (window.RoomPipe && window.RoomPipe.hex[plan.PS.k]) || 0xC9CFD5;
-    var mat = new T.MeshStandardMaterial({ color: hex, metalness: steel ? 0.92 : plan.PS.k === 'mp' ? 0.3 : 0.0, roughness: steel ? 0.28 : plan.PS.k === 'mp' ? 0.4 : 0.55 });
+    var matSys = new T.MeshStandardMaterial({ color: hex, metalness: steel ? 0.92 : plan.PS.k === 'mp' ? 0.3 : 0.0, roughness: steel ? 0.28 : plan.PS.k === 'mp' ? 0.4 : 0.55 });
+    var cmats = {}, colMat = function (role) { return cmats[role] || (cmats[role] = new T.MeshStandardMaterial({ color: ROLE_COL[role] || 0x888888, metalness: 0.05, roughness: 0.42 })); };
+    S.segs = [];
     var g = new T.Group(); g.name = 'pipes';
     plan.built.forEach(function (bt) {
       var rt = bt.rt, pts = bt.pts;
       var band = new T.MeshStandardMaterial({ color: ROLE_COL[rt.role] || 0x888888, metalness: 0.1, roughness: 0.5 });
+      var mat = PCOL ? colMat(rt.role) : matSys;
       for (var i = 0; i < pts.length - 1; i++) {
         var a0 = pts[i], b0 = pts[i + 1], dv = b0.clone().sub(a0).normalize(), a = a0, b = b0;
         if (a0.distanceTo(b0) < 1e-4) continue;
@@ -717,7 +740,7 @@
         cy.position.copy(a).add(b).multiplyScalar(0.5);
         cy.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dv);
         cy.castShadow = true; cy.receiveShadow = true; cy.userData.pipe = rt.role; g.add(cy);
-        for (var d = 0.12; d < len - 0.08; d += 0.26) {          // цветные ленты-маркеры потока: красная — подача, синяя — обратка
+        if (!PCOL) for (var d = 0.12; d < len - 0.08; d += 0.26) {          // цветные ленты-маркеры потока: красная — подача, синяя — обратка
           var ring = new T.Mesh(new T.CylinderGeometry(bt.rad * 1.12, bt.rad * 1.12, 0.012, 20, 1), band);
           ring.position.copy(a).add(dv.clone().multiplyScalar(d)); ring.quaternion.copy(cy.quaternion); g.add(ring);
         }
@@ -729,8 +752,8 @@
     if (!steel) {
       var hexN = (window.RoomPipe && window.RoomPipe.hex[plan.PS.k]) || 0xC9CFD5;
       var cm = new T.MeshStandardMaterial({ color: hexN, metalness: plan.PS.k === 'mp' ? 0.35 : 0.0, roughness: plan.PS.k === 'mp' ? 0.35 : 0.5 });
-      var collar = function (P, dir, len, r, centered) {
-        var c = new T.Mesh(new T.CylinderGeometry(r, r, len, 24, 1), cm);
+      var collar = function (P, dir, len, r, centered, role) {
+        var c = new T.Mesh(new T.CylinderGeometry(r, r, len, 24, 1), PCOL && role ? colMat(role) : cm);
         c.position.copy(P).add(dir.clone().multiplyScalar(centered ? 0 : len / 2));
         c.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.clone().normalize());
         c.castShadow = true; c.receiveShadow = true; g.add(c);
@@ -739,8 +762,8 @@
         var pts = bt.pts, n2 = pts.length, rc = bt.rad * 1.22, j2;
         for (j2 = 1; j2 < n2 - 1; j2++) {
           if (bt.cut[j2]) continue;
-          collar(pts[j2], pts[j2 - 1].clone().sub(pts[j2]).normalize(), 0.04, rc);
-          collar(pts[j2], pts[j2 + 1].clone().sub(pts[j2]).normalize(), 0.04, rc);
+          collar(pts[j2], pts[j2 - 1].clone().sub(pts[j2]).normalize(), 0.04, rc, false, bt.rt.role);
+          collar(pts[j2], pts[j2 + 1].clone().sub(pts[j2]).normalize(), 0.04, rc, false, bt.rt.role);
         }
         [0, n2 - 1].forEach(function (e) {
           if (n2 < 2 || bt.cut[e]) return;
@@ -750,8 +773,8 @@
             for (var k = 0; k < o.pts.length - 1; k++) if (o.pts[k].distanceTo(P) > 0.01 && o.pts[k + 1].distanceTo(P) > 0.01 && ptSeg(P, o.pts[k], o.pts[k + 1]) < 0.012) { hit = { o: o, k: k }; return; }
           });
           if (!hit) return;
-          collar(P, hit.o.pts[hit.k + 1].clone().sub(hit.o.pts[hit.k]).normalize(), 0.07, hit.o.rad * 1.22, true);
-          collar(P, pts[e === 0 ? 1 : n2 - 2].clone().sub(P).normalize(), 0.045, rc);
+          collar(P, hit.o.pts[hit.k + 1].clone().sub(hit.o.pts[hit.k]).normalize(), 0.07, hit.o.rad * 1.22, true, hit.o.rt.role);
+          collar(P, pts[e === 0 ? 1 : n2 - 2].clone().sub(P).normalize(), 0.045, rc, false, bt.rt.role);
         });
       });
     }
@@ -772,6 +795,26 @@
     });
     S.fitCount = n;
     S.root.add(g); S.pipeGroup = g;
+    legend();
+  }
+  // легенда цветов: только роли, что есть в этой сборке (обратка бойлера рисуется как обратка)
+  function legend() {
+    var el = S.wrap.querySelector('.r3-leg'); if (!el) return;
+    if (!S.plan.built.length) { el.style.display = 'none'; return; }
+    el.classList.toggle('off', !PCOL);
+    if (!PCOL) { el.innerHTML = '<span><i style="background:linear-gradient(90deg,#E53935 33%,#1E88E5 33% 66%,#F57C00 66%)"></i>Цвета контуров</span>'; el.style.display = ''; return; }
+    var has = {}; S.plan.built.forEach(function (bt) { has[bt.rt.role === 'lr' ? 'ret' : bt.rt.role] = 1; });
+    el.innerHTML = ROLE_NAME.filter(function (r) { return has[r[0]]; }).map(function (r) { return '<span><i style="background:#' + ('00000' + ROLE_COL[r[0]].toString(16)).slice(-6) + '"></i>' + r[1] + '</span>'; }).join('');
+    el.style.display = el.innerHTML ? '' : 'none';
+  }
+  // переключение цветов: трубы строятся заново по тому же плану, видимость группы (скрыта на время выбора насоса) сохраняется
+  function setPcol(on) {
+    PCOL = !!on; try { localStorage.setItem('rv3d:pcol', PCOL ? '1' : '0'); } catch (e) { }
+    if (!S || !S.ready || !S.pipeGroup) return;
+    var old = S.pipeGroup, vis = old.visible;
+    S.root.remove(old);
+    old.traverse(function (o) { if (o.isMesh && o.geometry && /^(Cylinder|Sphere)Geometry$/.test(o.geometry.type)) o.geometry.dispose(); });          // фитинги — клоны общих моделей, их не трогаем
+    pipes(); S.pipeGroup.visible = vis;
   }
 
   // стена и пол: светло-серый фон по размеру сцены, как на кадрах
@@ -1197,6 +1240,32 @@
     var T = S.T, c = S.box.getCenter(new T.Vector3()), d = S.cam.position.distanceTo(S.ctl.target);
     flyTo([c.x + dir[0] * d, c.y + dir[1] * d + (dir[1] ? 0 : 0), c.z + dir[2] * d + (dir[2] ? 0 : 0)], [c.x, c.y, 0.05]);
   }
+  // готовые ракурсы: общий спереди, две изометрии сверху, сверху, затем крупно каждый узел, что есть в сборке.
+  // Дистанция — по размеру сцены (как у исходного вида), крупный план — по габариту узла
+  var NODE_VIEW = [['boiler', 'Котёл крупно'], ['hydro', 'Коллектор с группами крупно'], ['ufhmix', 'Узел подмеса крупно'], ['dhw', 'Бойлер крупно']];
+  function presets() {
+    var T = S.T, c = S.box.getCenter(new T.Vector3()), d = new T.Vector3().fromArray(S.home.p).distanceTo(new T.Vector3().fromArray(S.home.t));
+    var at = function (box, dir, k) {
+      var cc = box.getCenter(new T.Vector3()), sz = box.getSize(new T.Vector3()), u = new T.Vector3().fromArray(dir).normalize();
+      var asp = Math.max(0.3, S.wrap.clientWidth / Math.max(1, S.wrap.clientHeight)), th = Math.tan(S.cam.fov * Math.PI / 360);
+      var dd = k ? Math.max(sz.x / 2 / (th * asp), sz.y / 2 / th) * k + sz.z / 2 : d * 0.85;          // вид сверху под углом: сцена ужимается по ширине, ближе
+      return { p: [cc.x + u.x * dd, cc.y + u.y * dd, cc.z + u.z * dd], t: [cc.x, cc.y, cc.z] };
+    };
+    var out = [
+      { t: 'Общий вид спереди', v: S.home },
+      { t: 'Сверху слева', v: at(S.box, [-0.85, 0.7, 1]) },
+      { t: 'Сверху справа', v: at(S.box, [0.85, 0.7, 1]) },
+      { t: 'Сверху', v: at(S.box, [0, 1, 0.3]) }
+    ];
+    NODE_VIEW.forEach(function (n) { var b = S.lbox && S.lbox[n[0]]; if (b && !b.isEmpty()) out.push({ t: n[1], v: at(b, [-0.3, 0.2, 1], 1.5) }); });
+    return out;
+  }
+  function drawViews() {
+    var el = S.wrap.querySelector('.r3-views'); if (!el) return;
+    S.views = presets();
+    el.innerHTML = S.views.map(function (v, i) { return '<button type="button" data-v="' + i + '" title="' + v.t + '" aria-label="' + v.t + '">' + (i + 1) + '</button>'; }).join('');
+  }
+  function markView(i) { S.wrap.querySelectorAll('.r3-views button').forEach(function (b) { b.classList.toggle('on', +b.getAttribute('data-v') === i); }); }
   function saveAll() {
     if (typeof supabaseClient === 'undefined') return Promise.resolve({ msg: 'Нет связи с базой' });
     var all = Object.assign({}, DEF || {}); all[S.spec.sig] = curView();
@@ -1226,6 +1295,7 @@
       S.covers.forEach(function (o) { o.visible = true; }); (S.shells || []).forEach(function (o) { o.visible = true; }); syncCovState();
       return { msg: 'Теплоизоляция групп закрыта' };
     }
+    if (a === 'pcol') { setPcol(!PCOL); return { msg: PCOL ? 'Трубы окрашены по контурам: подача, обратка, бойлер, ХВС' : 'Трубы в цвете материала, контуры — цветными лентами' }; }
     if (a === 'save') { lsSet('rv3d:' + S.spec.sig, curView()); return { msg: 'Вид сохранён у вас: вернётся при следующем открытии' }; }
     if (a === 'saveall') { saveAll().then(function (r) { if (S && S.onMsg) S.onMsg(r.msg); }); return { msg: 'Сохраняю вид для всех…' }; }
     if (a === 'home') { flyTo(S.home.p, S.home.t); Object.keys(S.hid).forEach(function (k) { setFade(k, false); }); try { localStorage.removeItem('rv3d:' + S.spec.sig); } catch (e) { } delete MEM[S.spec.sig]; return { msg: 'Вид сброшен' }; }
@@ -1261,8 +1331,17 @@
     bar();
     wrap.querySelector('.r3-cube').addEventListener('click', function (e) {
       var f = e.target.getAttribute && e.target.getAttribute('data-i'); if (f === null || f === undefined) return;
-      faceView(FACES[+f][2]);
+      faceView(FACES[+f][2]); markView(-1);
     });
+    wrap.querySelector('.r3-home').addEventListener('click', function () { flyTo(S.home.p, S.home.t); markView(0); });
+    drawViews();
+    wrap.querySelector('.r3-views').addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('button'); if (!b) return;
+      var i = +b.getAttribute('data-v'), v = S.views && S.views[i]; if (!v) return;
+      flyTo(v.v.p, v.v.t); markView(i);
+    });
+    wrap.querySelector('.r3-leg').addEventListener('click', function () { var r = cmd('pcol'); if (r && r.msg) msg(r.msg); });
+    S.ctl.addEventListener('start', function () { markView(-1); });          // вид повернули руками — номер ракурса гаснет
     var cvs = S.r.domElement, down = null, tip = wrap.querySelector('.r3-tip');
     cvs.addEventListener('pointerdown', function (e) { down = [e.clientX, e.clientY]; });
     // ── перетаскивание коллектора мышью: пока открыта панель «Положение коллектора» (RoomView.moveOn), зажатая кнопка на коллекторе двигает его в плоскости стены;
@@ -1531,5 +1610,5 @@
       svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.innerHTML = out;
     }
   };
-  G.Room3D = { glbBytes: function (kind, key) { return glbBuffer(GLB_DIR + kind + '_' + key + '.glb?v=' + GLB_V); }, wallRefresh: applyWall, checkOn: checkOn, _bad: function () { return S && S.bad; }, _seg: function (a, b, c, d) { return segDist(a, b, c, d); }, _all: function () { return S && violations(S.plan, S.T, true); }, show: show, hide: hide, cmd: cmd, isFade: isFade, coversOpen: coversOpen, _scene: function () { return S; } };   // _scene — для проверок стыковки
+  G.Room3D = { glbBytes: function (kind, key) { return glbBuffer(GLB_DIR + kind + '_' + key + '.glb?v=' + GLB_V); }, wallRefresh: applyWall, checkOn: checkOn, _bad: function () { return S && S.bad; }, _seg: function (a, b, c, d) { return segDist(a, b, c, d); }, _all: function () { return S && violations(S.plan, S.T, true); }, show: show, hide: hide, cmd: cmd, pcolOn: function () { return PCOL; }, isFade: isFade, coversOpen: coversOpen, _scene: function () { return S; } };   // _scene — для проверок стыковки
 })(window);
