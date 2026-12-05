@@ -194,7 +194,7 @@
     },
     keepInCalc: async function () {
       var ok = await this.app.confirm('Открыть этот расчёт в обычном калькуляторе? Текущая смета будет заменена.');
-      if (ok) this.close(true);
+      if (ok) { this.track('open_calc'); this.close(true); }
     },
 
     // Обычный вид: если расчёт уже есть, предлагаем взять его параметры с собой
@@ -203,6 +203,7 @@
         try { localStorage.setItem('hc_ui2_final', this.fin.id); } catch (e) { }
         location.href = 'invoice.html?id=' + encodeURIComponent(this.fin.id); return;
       }
+      this.track('to_classic');
       if (this.step < 2 || !this.p || !this.result || this.result.error) { this.rememberClassic(); this.close(false); this.offerBack(); return; }
       var ans = await this.app.confirmChoice('Дом ' + this.p.area + ' м²: параметры и смета. Текущая смета в калькуляторе будет заменена.',
         'Перенести этот расчёт в обычный вид?', 'Перенести расчёт', 'Нет, вернуть как было');
@@ -231,7 +232,15 @@
       this.render();
     },
 
-    go: function (n) { this.step = n; this.render(); var r = document.getElementById('ui2'); if (r) r.scrollTop = 0; },
+    // Событие для сравнения со старым видом (app.uiEvent сам решает, писать ли: не админу, не локально)
+    track: function (ev, value, lead) {
+      try { if (this.app && this.app.uiEvent) this.app.uiEvent(ev, value, this.regionOf(), lead); } catch (e) { }
+    },
+    go: function (n) {
+      if (n === 3 && this.step !== 3) this._trkEst = true;
+      if (n === 4 && this.step !== 4) this.track('lead_open');
+      this.step = n; this.render(); var r = document.getElementById('ui2'); if (r) r.scrollTop = 0;
+    },
 
     head: function () {
       var prog = '';
@@ -309,11 +318,12 @@
     },
     onKey: function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.submit(); } },
     chip: function (el) { this.text = el.textContent; this.submit(); },
-    manual: function () { this.text = ''; this.p = this.withDefaults(parseText('')); this.go(2); },
+    manual: function () { this.text = ''; this.p = this.withDefaults(parseText('')); this.go(2); this.track('described'); },
     submit: function () {
       if (!this.text.trim()) return;
       this.p = this.withDefaults(parseText(this.text));
       this.go(2);
+      this.track('described');
     },
     // То, чего нет в тексте, — разумное умолчание, но помечено «уточните»
     withDefaults: function (p) {
@@ -410,6 +420,8 @@
         var items = (app.currentEquipmentList || []).filter(function (i) { return !i.isOpt && !i.custSupply && (i.sum || 0) > 0; });
         var eq = app.lastEqSum || 0, works = app.lastWorksSum || 0;
         this.result = { items: items, eq: eq, works: works, total: eq + works };
+        // Смета показана (шаг 3): сумма — та, что видит покупатель
+        if (this._trkEst && this.step === 3) { this._trkEst = false; this.track('estimate', this.montageOn() ? eq + works : eq); }
       } catch (e) {
         console.warn('[новый дизайн] расчёт', e);
         this.result = { error: e.message || String(e) };
@@ -497,6 +509,7 @@
     // Ссылка на этот расчёт для своего мастера: он откроет полную смету в калькуляторе
     shareCalc: function (btn) {
       var url = location.origin + '/?opros=' + this.calcPayload();
+      this.track('share');
       var done = function () { if (btn) { var was = btn.textContent; btn.textContent = 'Ссылка скопирована'; setTimeout(function () { btn.textContent = was; }, 2200); } };
       if (navigator.share) { navigator.share({ title: 'Смета отопления дома', url: url }).catch(function () { }); return; }
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function () { window.prompt('Скопируйте ссылку:', url); });
@@ -635,7 +648,11 @@
       var label = kind === 'wait' ? 'Сообщите мне' : 'Отправить заявку';
       var fail = function (m) { L.busy = false; if (UI2.step === 4) { var b = document.getElementById('ui2-lsend'); if (b) { b.disabled = false; b.textContent = label; } UI2.leadErr(m); } };
       this.ensureSender().then(function () { return window.hcSendLead(body); }).then(function (res) {
-        if (res.status === 200 && res.data && res.data.ok) { L.busy = false; L.id = res.data.id || ''; L.kind = kind; self.go(5); return; }
+        if (res.status === 200 && res.data && res.data.ok) {
+          L.busy = false; L.id = res.data.id || ''; L.kind = kind;
+          self.track(kind === 'wait' ? 'wait_sent' : 'lead_sent', sum, L.id);
+          self.go(5); return;
+        }
         fail(res.status === 429 ? 'Заявок за час уже много. Попробуйте позже.' : res.status === 422 ? 'Проверьте имя, телефон и адрес.' : 'Не получилось отправить. Попробуйте ещё раз.');
       }, function () { fail('Нет связи. Проверьте интернет и попробуйте ещё раз.'); });
     },
