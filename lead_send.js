@@ -27,8 +27,9 @@
             function (e) { t.done(); throw e; });
   }
 
-  window.hcSendLead = function (body) {
-    var t = withTimeout(15000);
+  // Одна попытка: быстрая, чтобы на медленной связи не висеть. Сбой сети или тайм-аут — повтор (см. ниже).
+  function once(body, ms) {
+    var t = withTimeout(ms);
     return fetch(SB_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY },
@@ -46,5 +47,11 @@
         return { status: 500, data: data };
       });
     }, function (e) { t.done(); throw e; });
+  }
+
+  // Повтор только при обрыве или тайм-ауте: ответ базы (в том числе отказ по полям или частоте) не повторяем.
+  // Если первая попытка всё же дошла, дубль заявки гасит лимит по телефону (3 в час).
+  window.hcSendLead = function (body) {
+    return once(body, 9000).catch(function () { return once(body, 12000); });
   };
 })();
