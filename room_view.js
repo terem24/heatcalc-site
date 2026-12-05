@@ -304,7 +304,10 @@
       var ZC = BOILER_Z + 0.075, pH = posOf('h0');          // входы коллектора от котла — на нижнем уровне подключений
       var xHyd = bx + 0.35;
       // бойлера нет: бак отопления на стене между котлом и коллектором, над обраткой; коллектор сдвигается вправо на ширину бака
-      if (!willTank && cfgE && cfgE.tankHeating) { var eB = heatExpAt(bx + 0.10); if (eB) xHyd += eB.wM + 0.15; }
+      if (!willTank && cfgE && cfgE.tankHeating) {
+        var eB = heatExpAt(bx + 0.10);
+        if (eB && !eB.floor) xHyd += eB.wM + 0.15;          // напольный бак переносится ниже (relocateFloorExp), место у коллектора ему не нужно
+      }
       hOff = [xHyd + pH[0], YP - hp.boiler[0].pos_m[1], ZC + pH[1]];
       layers.push({ kind: 'hydro', fid: 'h0', key: hkey, pf: hk.pf || '', pfs: pumpFams(), baked: (/_p[a-z0-9]+$/.exec(hkey) || [''])[0], pid: hk.pid, fr: hi[hkey], off: hOff, src: A.HYDRO_DIR.replace('hydro_node', 'hydro_node_front') + 'hydro_' + hkey + '.webp' });
     } else notes.push('нет кадра коллектора');
@@ -339,7 +342,37 @@
           exps.push({ fid: e[0], key: key, role: e[5], text: e[4] + ' ' + e[2] + ' л', port: proj(add(pp[0].pos_m, off)), depth: -pp[0].pos_m[1], floor: flo, side: flo ? (di[key].w / 2 / PXM + 0.05) * PXM : 0 });
         });
       }
+      // коллектор с группами шире своих патрубков (воздухоотводчики, крышки групп): бойлер справа с парой баков не должен в него упираться —
+      // сдвигаем бойлер и баки вправо до зазора 0,10 м от габарита коллектора
+      if (hOff && !left) {
+        var hL = layers.filter(function (l) { return l.kind === 'hydro'; })[0], hx1 = hL ? layerBox(hL, hL.off).x1 : -1e9;
+        var mine = layers.filter(function (l) { return l.fid === 'w0' || l.fid === 'exh' || l.fid === 'exw'; });
+        var minX0 = Math.min.apply(null, mine.map(function (l) { return layerBox(l, l.off).x0; }));
+        var dxT = hx1 + 0.10 - minX0;
+        if (dxT > 0) {
+          mine.forEach(function (l) { l.off[0] += dxT; });              // у бойлера l.off — это сам tankOff
+          exps.forEach(function (e) { e.port = [e.port[0] + dxT * PXM, e.port[1]]; });
+        }
+      }
     } else if (dk) notes.push('нет кадра бойлера ' + tkey);
+
+    // ── напольный бак отопления (больше 24 л) стоял на полу между потребителями и бойлером, а магистрали к змеевику и коллектору
+    //    идут на высоте 0,15–0,45 м — прямо сквозь бак. Ставим его в конец ряда, куда магистрали не идут: бойлер справа от котла
+    //    (или бойлера нет, а есть коллектор) — слева от котлов, бойлер слева — справа за последним прибором; обратка продлевается до спуска бака
+    (function relocateFloorExp() {
+      var e = exps.filter(function (x) { return x.fid === 'exh' && x.floor; })[0];
+      if (!e || !(willTank || hOff)) return;
+      var lt = layers.filter(function (l) { return l.fid === 'exh'; })[0]; if (!lt) return;
+      var bxs = layers.filter(function (l) { return l !== lt; }).map(function (l) { return layerBox(l, l.off); });
+      if (!bxs.length) return;
+      var b0 = layerBox(lt, lt.off), w = b0.x1 - b0.x0, farR = !!left;
+      var nx0 = farR ? Math.max.apply(null, bxs.map(function (b) { return b.x1; })) + 0.15 : Math.min.apply(null, bxs.map(function (b) { return b.x0; })) - 0.15 - w;
+      var dx = nx0 - b0.x0;
+      lt.off = [lt.off[0] + dx, lt.off[1], lt.off[2]];
+      e.port = [e.port[0] + dx * PXM, e.port[1]];
+      if (!farR) e.side = -Math.abs(e.side);              // слева от котлов труба от патрубка уходит вправо, к котлам
+      e.far = farR ? 'r' : 'l';
+    })();
 
     // ── трубы: на картинке только горизонтали и вертикали (вид спереди, как на эталоне владельца). Считаем в пикселях кадра.
     //    Три линии котлов: подача, обратка, подача на змеевик; порядок высот подбирается по числу пересечений.
@@ -439,7 +472,18 @@
       });
       var yEnd = proj([0, YP, BOILER_Z - 0.47])[1];   // конец заводского патрубка настенного котла (низ корпуса − 0,47 м): уровни линий считаем от него, а не от портов, у разных котлов они разные
       var STEP = 90, Y0 = Math.max(yEnd + 45, haveTank ? cR[1] - STEP + 70 : 0);
-      if (HEAD) Y0 = Math.max(Y0, proj(HEAD.bot.ret)[1] + 45);      // уровни магистрали к коллектору — ниже концов общей трубы   // ret ниже порта обратки бойлера минимум на шаг: спуск обратки виден, а не «ступенька» в 20 px
+      if (HEAD) Y0 = Math.max(Y0, proj(HEAD.bot.ret)[1] + 45);
+      // узлы подмеса: петли гребёнки тёплого пола свисают ниже патрубков узла. С бойлером магистрали поднимаются к патрубкам змеевика
+      // и шли сквозь гребёнку; опускать их нельзя (ушли бы под пол) — поднимаем узел, чтобы низ петель был на 45 px выше верхней магистрали
+      if (!hOff) nhCons.forEach(function (cn, k) {
+        if (!cn.N) return;
+        var lu = layers.filter(function (l) { return l.fid === 'u' + k; })[0]; if (!lu || !lu.fr) return;
+        var yBot = proj([0, YP, layerBox(lu, lu.off).zb])[1], dy = yBot - (Y0 - 45);
+        if (dy <= 0) return;
+        var dz = dy / Math.abs(REF.z[1]);
+        lu.off[2] += dz; cn.sup = add(cn.sup, [0, 0, dz]); cn.ret = add(cn.ret, [0, 0, dz]);
+        var r = nhR[k]; if (r) { if (r.ys != null) r.ys -= dy; if (r.yr != null) r.yr -= dy; }
+      });      // уровни магистрали к коллектору — ниже концов общей трубы   // ret ниже порта обратки бойлера минимум на шаг: спуск обратки виден, а не «ступенька» в 20 px
       function build(perm) {
         var yl = {}; roles.forEach(function (r, i) { yl[r] = Y0 + STEP * perm[i]; });
         var xe = haveTank ? cS[0] - 260 * SGN : 0, xj = haveTank ? cS[0] - 140 * SGN : 0;   // подъём подачи змеевика дальше от бойлера, чем спуск его обратки: без пересечения (слева от котла — зеркально)
@@ -475,6 +519,13 @@
           lines.push({ role: 'ld', sz: 'coil', d1: -tp[0].pos_m[1], ext1: [0.075 * PXM, 0], pts: [[left ? maxX('mid') : minX('mid'), yl.ld], [xe, yl.ld], [xe, cS[1]], cS] });
           lines.push({ role: 'lr', sz: 'coil', d0: -tp[1].pos_m[1], ext0: [0.075 * PXM, 0], pts: [cR, [xj, cR[1]], [xj, yl.ret]] });
         }
+        // напольный бак в конце ряда: обратка продлевается от своего крайнего конца до спуска бака
+        exps.forEach(function (e) {
+          if (!e.far) return;
+          var xd = e.port[0] - e.side, ext = e.far === 'l' ? 1e9 : -1e9;
+          lines.forEach(function (ln) { if (ln.role !== 'ret' || ln.sz === 'tank') return; ln.pts.forEach(function (p) { if (Math.abs(p[1] - yl.ret) < 0.5) ext = e.far === 'l' ? Math.min(ext, p[0]) : Math.max(ext, p[0]); }); });
+          if (Math.abs(ext) < 1e8 && (e.far === 'l' ? xd < ext : xd > ext)) lines.push({ role: 'ret', sz: 'main', pts: [[ext, yl.ret], [xd, yl.ret]] });
+        });
         return { lines: lines, yl: yl };
       }
       function crossings(lines) {
