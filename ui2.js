@@ -155,6 +155,8 @@
       document.body.appendChild(root);
       document.documentElement.style.overflow = 'hidden';
       document.documentElement.classList.add('ui2-open');
+      // Окно входа, которое сайт открывает гостю при загрузке, у посетителя убираем: оно перекрывало бы новый вид
+      if (this.customer) { try { app.closeAuthModal(); } catch (e) { } }
       this.step = 1;
       this.render();
     },
