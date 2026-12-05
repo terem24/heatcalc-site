@@ -490,7 +490,7 @@
     calcPayload: function () {
       var p = this.p;
       var d = { city: p.city, area: p.area, floors: p.floors, rad: !!p.rad, tp: !!p.tp, fuel: p.fuel, hw: !!p.hw, from: 'ui2',
-        comment: 'Новый дизайн (тест), дом ' + p.area + ' м²' };
+        comment: 'Из нового вида, дом ' + p.area + ' м²' };
       return btoa(unescape(encodeURIComponent(JSON.stringify(d)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     },
     sendLead: function () {
