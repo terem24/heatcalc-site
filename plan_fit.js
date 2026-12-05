@@ -300,7 +300,35 @@
   }
   function canPlace(rect, fl, others, zones, tall) { return !whyNot(rect, fl, others, zones, tall); }
 
-  var api = { moveRect: moveRect, whyNot: whyNot, canPlace: canPlace, layout: layout, checkBlocks: checkBlocks, fitRad: fitRad, wallQuad: wallQuad, overlap: overlap, inPoly: inPoly, edgesOf: edgesOf, KINDS: KINDS };
+  /**
+   * Куда встанет радиатор длиной w, если вести его к точке pt (м): ближайшая стена, центр прибора на стороне точки,
+   * на расстоянии половины стены и 9 см (так его ставит 3D). Возврат { x, y, ang (град), ok, why }.
+   * Не ok: нет стены рядом, прибор сужается или упирается в проём и перегородку (fitRad), пересекает предмет из others.
+   */
+  function radSnap(pt, w, walls, others) {
+    var best = null, bd = 1e18;
+    walls.forEach(function (wl) {
+      var dx = wl.b[0] - wl.a[0], dz = wl.b[1] - wl.a[1], L = Math.hypot(dx, dz);
+      if (L < w + 0.02) return;
+      var d = distSeg(pt, wl.a, wl.b);
+      if (d < bd) { bd = d; best = { w: wl, L: L, u: [dx / L, dz / L] }; }
+    });
+    if (!best || bd > 1.0) return { x: pt[0], y: pt[1], ang: 0, ok: false, why: 'нужна стена рядом' };
+    var u = best.u, n = [-u[1], u[0]], a = best.w.a, t = best.w.t || 0.15;
+    var s = (pt[0] - a[0]) * u[0] + (pt[1] - a[1]) * u[1], ac = (pt[0] - a[0]) * n[0] + (pt[1] - a[1]) * n[1], sg = ac >= 0 ? 1 : -1;
+    s = Math.max(w / 2, Math.min(best.L - w / 2, s));
+    var off = t / 2 + 0.09, cx = a[0] + u[0] * s + n[0] * sg * off, cy = a[1] + u[1] * s + n[1] * sg * off;
+    var ang = Math.atan2(u[1], u[0]) * 180 / Math.PI;
+    var res = { x: cx, y: cy, ang: ang, ok: true, why: '' };
+    var ft = fitRad({ x: cx, y: cy, w: w, ang: ang }, walls);
+    if (ft.dropped || ft.changed) return Object.assign(res, { ok: false, why: 'не помещается: рядом проём, угол или перегородка' });
+    // основание прибора 12 см в глубину, от стены в комнату
+    var rc = rectOf([cx, cy], u, n, -w / 2, w, 0.12, -0.06), i;
+    for (i = 0; i < (others || []).length; i++) if (overlap(rc, others[i], 0.01)) return Object.assign(res, { ok: false, why: 'мешает предмет мебели' });
+    return res;
+  }
+
+  var api = { radSnap: radSnap, moveRect: moveRect, whyNot: whyNot, canPlace: canPlace, layout: layout, checkBlocks: checkBlocks, fitRad: fitRad, wallQuad: wallQuad, overlap: overlap, inPoly: inPoly, edgesOf: edgesOf, KINDS: KINDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PlanFit = api;
 })(typeof window !== 'undefined' ? window : this);

@@ -119,7 +119,7 @@
   }
 
   // ── запуск ──────────────────────────────────────────────────────────
-  function start() {
+  function start(opts) {
     if (W) return;
     var ctx = G.plan3dScene && G.plan3dScene();
     if (!ctx || !G.PlanFit) return;
@@ -157,11 +157,14 @@
     try { initBoiler(); } catch (e) { console.warn('[plan_walk] котельная:', e); }
     // старт: самая большая комната первого этажа, лучше всего - гостиная
     var f0 = ctx.floors[0];
-    setFloor(0, true);
+    var kp = opts && opts.pos;
+    setFloor(kp ? kp.fi : 0, true);
     S.walk = { cam: cam, tick: tick, resize: resize, exit: exit };
     teleportTo(bestRoom(f0.fl), true);
+    if (kp) { W.x = kp.x; W.z = kp.z; W.yaw = kp.yaw; W.pitch = kp.pitch; }
     var ri = 0; try { ctx.floors.forEach(function (f, k) { ri += routeIssues(k).length; }); } catch (e) { }
     W.routeN = ri;
+    if (opts && opts.msg) { toast(opts.msg + (ri ? '. Трассы: ' + ri + ' замеч., K - показать' : '. Трассы без замечаний'), ri > 0); return; }
     toast(W.boilerNote || (ri ? 'Трассы труб: ' + ri + ' замеч., K - показать на плане' : 'Кликните по виду, чтобы управлять мышью'), !!W.boilerNote || ri > 0);
   }
 
@@ -219,7 +222,7 @@
     });
     top += '<select data-room>' + opts + '</select><button type="button" data-undo>Отменить</button><button type="button" data-reset>Вернуть мебель</button><button type="button" class="exit" data-exit>Выйти</button></div>';
     h.innerHTML = '<div class="p3w-cross"></div><div class="p3w-tip"></div>' + top +
-      '<div class="p3w-help"><span class="x" data-hmin>_</span><b>Прогулка</b><div class="body">WASD или стрелки: идти, Shift: бежать<br>Мышь: смотреть<br><b>E</b>: открыть дверь или окно<br><b>Клик</b> или <b>F</b>: взять и поставить мебель<br><b>R</b> или колесо: повернуть, <b>Del</b>: убрать<br><b>Z</b>: отменить, правая кнопка: вернуть на место<br><b>T/G</b>, <b>V/B</b>: высота и отступ от стены у взятого прибора котельной<br><b>K</b>: проверка трасс труб<br><b>Esc</b>: выйти</div></div>' +
+      '<div class="p3w-help"><span class="x" data-hmin>_</span><b>Прогулка</b><div class="body">WASD или стрелки: идти, Shift: бежать<br>Мышь: смотреть<br><b>E</b>: открыть дверь или окно<br><b>Клик</b> или <b>F</b>: взять и поставить мебель<br><b>R</b> или колесо: повернуть, <b>Del</b>: убрать<br><b>Z</b>: отменить, правая кнопка: вернуть на место<br><b>T/G</b>, <b>V/B</b>: высота и отступ от стены у взятого прибора котельной<br><b>K</b>: проверка трасс труб<br>Радиатор: клик или <b>F</b>, ведите к стене, клик - поставить<br><b>Esc</b>: выйти</div></div>' +
       '<canvas class="p3w-map" width="340" height="340"></canvas><div class="p3w-toast"></div><div class="p3w-lock" style="display:none">Кликните по виду, чтобы управлять мышью</div><div class="p3w-stick"><i></i></div>';
     W.box.appendChild(h);
     W.hud = h; W.tip = h.querySelector('.p3w-tip'); W.cross = h.querySelector('.p3w-cross'); W.map = h.querySelector('.p3w-map'); W.toastEl = h.querySelector('.p3w-toast'); W.lockEl = h.querySelector('.p3w-lock');
@@ -325,7 +328,7 @@
   function others(excl) { return W.ctx.furn.filter(function (q) { return q.fi === W.ctx.floors[W.fi].i && !q.hide && q !== excl; }).map(function (q) { return q.rect; }); }
   function flNow() { return W.ctx.floors[W.fi]; }
 
-  function useAny() { if (W.heldB) return placeBlock(); if (W.held) return placeHeld(); if (W.hov && W.hov.door) return useDoor(); useItem(); }
+  function useAny() { if (W.heldR) return placeRad(); if (W.heldB) return placeBlock(); if (W.held) return placeHeld(); if (W.hov && W.hov.door) return useDoor(); useItem(); }
   function useDoor() {
     var d = W.hov && W.hov.door; if (!d) return;
     if (d.target) d.target = 0;
@@ -335,6 +338,8 @@
     }
   }
   function useItem() {
+    if (W.heldR) return placeRad();
+    if (W.hov && W.hov.rad && !W.held && !W.heldB) return grabRad(W.hov.rad);
     if (W.heldB) return placeBlock();
     if (W.held) return placeHeld();
     if (W.hov && W.hov.blk) return grabBlock(W.hov.blk);
@@ -348,7 +353,62 @@
     if (why) { toast('Сюда нельзя: ' + why, true); return; }
     W.undo.push({ it: h.it, p: h.prev }); applyItem(h.it); W.held = null; W.ghost.visible = false; saveFurn(); toast('Поставлено, положение сохранено', false);
   }
+  // ── перенос радиаторов: ведём к стене, ставим; положение пишется в план (DATA.floors[i].rads), трассы пересчитываются заново
+  function radRec(r) { var d = G.DATA && G.DATA.floors[r.fi]; return d && d.rads && d.rads[r.k]; }
+  function setRadData(fi, k, p) {
+    var d = G.DATA.floors[fi], rd = d && d.rads && d.rads[k]; if (!rd) return;
+    rd.x = p.x; rd.y = p.y; rd.ang = p.ang;
+  }
+  function grabRad(r) {
+    var rd = radRec(r); if (!rd) return;
+    W.heldR = { r: r, prev: { x: rd.x, y: rd.y, ang: rd.ang }, p0: [r.mesh.position.x, r.mesh.position.y, r.mesh.position.z, r.mesh.rotation.y], snap: null };
+    W.hi.visible = false; toast('Взят радиатор. Ведите вдоль стены, клик - поставить, правая кнопка - вернуть', false);
+  }
+  function holdRad(f) {
+    var T = W.T, h = W.heldR, r = h.r, ray = W.ray, y = f.elev + 0.12 + 0.25, pl = new T.Plane(new T.Vector3(0, 1, 0), -y), pt = new T.Vector3();
+    ray.setFromCamera({ x: 0, y: 0 }, W.cam);
+    if (!ray.ray.intersectPlane(pl, pt)) return;
+    var dx = pt.x - W.x, dz = pt.z - W.z, d = Math.hypot(dx, dz), m = REACH_F + 1.2;
+    if (d > m) { pt.x = W.x + dx / d * m; pt.z = W.z + dz / d * m; }
+    var sn = G.PlanFit.radSnap([pt.x, pt.z], r.w, f.fl.walls, others(null));
+    h.snap = sn;
+    r.mesh.position.set(sn.x, y, sn.y); r.mesh.rotation.y = -sn.ang * Math.PI / 180;
+    var a = sn.ang * Math.PI / 180, u = [Math.cos(a), Math.sin(a)], n = [-u[1], u[0]], hw = r.w / 2, hd = 0.06, pos = W.ghost.geometry.attributes.position, gy = f.elev + 0.03, k;
+    var c = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]];
+    for (k = 0; k < 4; k++) pos.setXYZ(k, sn.x + u[0] * c[k][0] + n[0] * c[k][1], gy, sn.y + u[1] * c[k][0] + n[1] * c[k][1]);
+    pos.needsUpdate = true; W.ghost.visible = true; W.ghost.material.color.setHex(sn.ok ? 0x22c55e : 0xef4444);
+    W.hi.visible = false;
+  }
+  function cancelRad() {
+    var h = W.heldR; if (!h) return;
+    var p = h.p0; h.r.mesh.position.set(p[0], p[1], p[2]); h.r.mesh.rotation.y = p[3]; W.heldR = null; W.ghost.visible = false;
+  }
+  function placeRad() {
+    var h = W.heldR; if (!h) return;
+    if (!h.snap || !h.snap.ok) { toast('Сюда нельзя: ' + (h.snap ? h.snap.why : 'не выбрано место'), true); return; }
+    var f = flNow(), pm = f.ppm || 100, sn = h.snap, r = h.r, rd = radRec(r); if (!rd) return;
+    W.undo.push({ rad: { fi: r.fi, k: r.k, prev: h.prev } });
+    setRadData(r.fi, r.k, { x: Math.round(sn.x * pm), y: Math.round(sn.y * pm), ang: Math.round(sn.ang * 10) / 10 });
+    W.heldR = null; W.ghost.visible = false;
+    reopen('Радиатор перенесён, трассы пересчитаны');
+  }
+  /** Пересобрать 3D (трассы и этаж считаются заново по плану) и вернуть игрока на то же место. */
+  function reopen(msg) {
+    var keep = { fi: W.fi, x: W.x, z: W.z, yaw: W.yaw, pitch: W.pitch };
+    saveFurn();
+    try { if (G.saveAll) G.saveAll(); } catch (e) { console.warn('[plan_walk] сохранение:', e); }
+    exit(true);
+    try { G.plan3dClose(); G.plan3dOpen(); } catch (e) { console.warn('[plan_walk] пересборка 3D:', e); return; }
+    var t0 = Date.now();
+    (function wait() {
+      var c = G.plan3dScene && G.plan3dScene();
+      if (c && c.S) return start({ pos: keep, msg: msg });
+      if (Date.now() - t0 < 20000) setTimeout(wait, 100);
+    })();
+  }
+
   function cancelHeld() {
+    if (W.heldR) return cancelRad();
     if (W.heldB) return cancelBlock();
     var h = W.held; if (!h) return;
     h.it.dx = h.prev.dx; h.it.dz = h.prev.dz; h.it.rot = h.prev.rot; applyItem(h.it); W.held = null; W.ghost.visible = false;
@@ -362,8 +422,9 @@
   }
   function undo() {
     if (!W) return;
-    if (W.held || W.heldB) { cancelHeld(); return; }
+    if (W.held || W.heldB || W.heldR) { cancelHeld(); return; }
     var u = W.undo.pop(); if (!u) { toast('Отменять нечего', false); return; }
+    if (u.rad) { setRadData(u.rad.fi, u.rad.k, u.rad.prev); reopen('Радиатор возвращён'); return; }
     if (u.ovr !== undefined) { setBoilerOvr(u.ovr, 'Оборудование котельной возвращено'); return; }
     u.it.dx = u.p.dx; u.it.dz = u.p.dz; u.it.rot = u.p.rot; u.it.hide = !!u.p.hide; applyItem(u.it); saveFurn(); toast('Отменено', false);
   }
@@ -402,6 +463,7 @@
     // предмет в руке идёт за прицелом по полу
     if (W.held) holdUpdate(f);
     if (W.heldB) holdBlock(f);
+    if (W.heldR) holdRad(f);
     cam_(f);
     if (now - W.hovT > 80) { W.hovT = now; hover(f); }
     if (now - W.mapT > 120) { W.mapT = now; drawMap(f); }
@@ -427,6 +489,7 @@
     W.ctx.doors.forEach(function (d) { if (Math.abs(d.y0 - f.elev) < 1e-6) roots.push(d.piv); });
     W.ctx.furn.forEach(function (it) { if (it.fi === f.i && !it.hide && !(W.held && W.held.it === it)) roots.push(it.outer); });
     if (W.B && W.B.fi === W.fi && !W.heldB) W.B.items.forEach(function (b) { roots.push(W.B.mesh[b.id]); });
+    if (!W.heldR) (W.ctx.rads || []).forEach(function (r) { if (r.fi === f.i) roots.push(r.mesh); });
     var wallsGrp = f.g.children[0]; if (wallsGrp) roots.push(wallsGrp);
     var hits = ray.intersectObjects(roots, true);
     for (var i = 0; i < hits.length && !found; i++) {
@@ -435,6 +498,7 @@
       while (o) {
         if (o.userData && o.userData.door) { if (hit.distance <= REACH_D) found = { door: o.userData.door, obj: o }; break; }
         if (o.userData && o.userData.furn) { if (hit.distance <= REACH_F) found = { item: o.userData.furn, obj: o }; break; }
+        if (o.userData && o.userData.rad) { if (hit.distance <= REACH_F) found = { rad: o.userData.rad, obj: o }; break; }
         if (o.userData && o.userData.blk) { if (hit.distance <= REACH_F) found = { blk: o.userData.blk, obj: o }; break; }
         o = o.parent;
       }
@@ -443,13 +507,15 @@
     W.hov = found;
     var txt = '';
     if (W.heldB) txt = 'Клик: поставить   колесо или T/G: высота' + (W.heldB.it.hang ? '' : ' (напольный - не меняется)') + '   Shift+колесо или V/B: от стены   правая кнопка: вернуть';
+    else if (W.heldR) txt = (W.heldR.snap && !W.heldR.snap.ok ? 'Нельзя: ' + W.heldR.snap.why + '   ' : '') + 'Клик: поставить радиатор   правая кнопка: вернуть';
+    else if (found && found.rad) txt = 'Клик или F: перенести радиатор';
     else if (found && found.blk) txt = 'Клик или F: передвинуть по стене - ' + found.blk.name;
     else if (W.held) txt = 'Клик: поставить   R: повернуть   правая кнопка: вернуть';
     else if (found && found.door) txt = 'E или клик: ' + (found.door.target ? 'закрыть ' : 'открыть ') + (found.door.kind === 'win' ? 'окно' : 'дверь');
     else if (found && found.item) txt = 'Клик или F: взять - ' + itemName(found.item) + '   Del: убрать';
     W.tip.style.display = txt ? 'block' : 'none'; W.tip.textContent = txt;
-    W.cross.classList.toggle('on', !!found || !!W.held || !!W.heldB);
-    W.hi.visible = !!found && !W.held && !W.heldB;
+    W.cross.classList.toggle('on', !!found || !!W.held || !!W.heldB || !!W.heldR);
+    W.hi.visible = !!found && !W.held && !W.heldB && !W.heldR;
   }
   function holdUpdate(f) {
     var T = W.T, h = W.held, it = h.it, ray = W.ray, pl = new T.Plane(new T.Vector3(0, 1, 0), -f.elev), pt = new T.Vector3();
