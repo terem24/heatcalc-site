@@ -274,7 +274,33 @@
     return { x: rd.x + u[0] * mid, y: rd.y + u[1] * mid, w: nw, changed: true, dropped: false };
   }
 
-  var api = { layout: layout, checkBlocks: checkBlocks, fitRad: fitRad, wallQuad: wallQuad, overlap: overlap, inPoly: inPoly, edgesOf: edgesOf, KINDS: KINDS };
+  /** Прямоугольник, сдвинутый на (dx, dz) и повёрнутый вокруг своего центра на rot радиан (как rotation.y в three.js). */
+  function moveRect(rect, dx, dz, rot) {
+    var c = [0, 0], cs = Math.cos(rot || 0), sn = Math.sin(rot || 0);
+    rect.forEach(function (p) { c[0] += p[0] / rect.length; c[1] += p[1] / rect.length; });
+    return rect.map(function (p) { var vx = p[0] - c[0], vz = p[1] - c[1]; return [c[0] + dx + vx * cs + vz * sn, c[1] + dz - vx * sn + vz * cs]; });
+  }
+  /**
+   * Почему предмет-прямоугольник нельзя поставить сюда: в стене, в проходе двери, у радиатора, на другом предмете, вне комнаты
+   * (высокий - ещё и перед окном). Пустая строка - можно. others - прямоугольники других предметов, zones - комнаты этажа.
+   */
+  function whyNot(rect, fl, others, zones, tall) {
+    var i, ko = keepouts(fl), quads = (fl.walls || []).map(wallQuad), c = [0, 0];
+    for (i = 0; i < quads.length; i++) if (overlap(rect, quads[i], EPS_WALL)) return 'в стене';
+    for (i = 0; i < ko.door.length; i++) if (overlap(rect, ko.door[i], 0)) return 'в проходе двери';
+    for (i = 0; i < ko.rad.length; i++) if (overlap(rect, ko.rad[i], 0)) return 'у радиатора';
+    if (tall) for (i = 0; i < ko.win.length; i++) if (overlap(rect, ko.win[i], 0)) return 'закрывает окно';
+    for (i = 0; i < (others || []).length; i++) if (overlap(rect, others[i], EPS_ITEM)) return 'на другом предмете';
+    var zs = (zones || []).filter(function (z) { return z.type !== 'cold' && z.pts && z.pts.length > 2; });
+    if (zs.length) {
+      rect.forEach(function (p) { c[0] += p[0] / rect.length; c[1] += p[1] / rect.length; });
+      if (!zs.some(function (z) { return inPoly(c, z.pts); })) return 'вне комнаты';
+    }
+    return '';
+  }
+  function canPlace(rect, fl, others, zones, tall) { return !whyNot(rect, fl, others, zones, tall); }
+
+  var api = { moveRect: moveRect, whyNot: whyNot, canPlace: canPlace, layout: layout, checkBlocks: checkBlocks, fitRad: fitRad, wallQuad: wallQuad, overlap: overlap, inPoly: inPoly, edgesOf: edgesOf, KINDS: KINDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PlanFit = api;
 })(typeof window !== 'undefined' ? window : this);

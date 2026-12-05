@@ -23,6 +23,7 @@
   var LAYERS = [['walls', 'Стены'], ['floor', 'Полы'], ['furn', 'Мебель'], ['tp', 'Тёплый пол'], ['rad', 'Радиаторы'], ['water', 'Вода'], ['sewer', 'Канализация'], ['fix', 'Приборы']];
   var FIX_H = { toilet: 0.4, basin: 0.85, bath: 0.55, shower: 0.1, wash: 0.85, dish: 0.85, pump: 0.4 };   // высоты приборов, м
   var mcache = {};
+  var doorList = [], furnList = [];   // двери и окна с поворотными створками, предметы мебели: для режима «Прогулка» (plan_walk.js)
   var PIPE_K = 2;          // трубы на экране в 2 раза толще натуры, иначе их не видно
 
   var COLORS = {           // цвет пола по типу зоны (светлые, как на иллюстрации)
@@ -111,7 +112,8 @@
     css();
     var segHtml = '<div class="p3d-seg" role="group" aria-label="Вид плана"><button type="button" class="on" id="p3d_b2">2D</button>' +
       '<button type="button" id="p3d_b3" title="Объёмный вид по нарисованным стенам">3D</button>' +
-      '<button type="button" id="p3d_bt" title="Сводные таблицы по нарисованному">Таблица</button></div>';
+      '<button type="button" id="p3d_bt" title="Сводные таблицы по нарисованному">Таблица</button>' +
+      '<button type="button" id="p3d_bw" title="Ходить по дому от первого лица: WASD и мышь, двери, мебель">Прогулка</button></div>';
     // Основное место - панель с кнопками мастера, рядом с «Ещё»: так переключатель не закрывает план.
     // Если панели нет или она скрыта (полный редактор) - в углу поля плана.
     var more = document.getElementById('b_more');
@@ -129,7 +131,8 @@
     cb.appendChild(box);
     seg2 = document.getElementById('p3d_b2'); seg3 = document.getElementById('p3d_b3'); segT = document.getElementById('p3d_bt');
     seg2.onclick = close3d; seg3.onclick = open3d; segT.onclick = openTable;
-    document.addEventListener('keydown', function (e) { if (on && e.key === 'Escape') { e.stopImmediatePropagation(); close3d(); } }, true);
+    document.getElementById('p3d_bw').onclick = openWalk;
+    document.addEventListener('keydown', function (e) { if (on && e.key === 'Escape') { e.stopImmediatePropagation(); if (S && S.walk) S.walk.exit(); else close3d(); } }, true);
   }
 
   /** Исходник модуля с CDN -> blob-адрес. Так не нужна import map, а сбой сети даёт понятную ошибку. */
@@ -283,6 +286,7 @@
   }
 
   function teardown() {
+    if (S && S.walk) S.walk.exit(true);
     pieOvr = undefined; glzOvr = undefined;
     if (S && S.asm) { cancelAnimationFrame(S.asm.raf); S.asm = null; }
     if (!S) return;
@@ -994,8 +998,25 @@
     if (!blocks.length) return;
     var issues = G.PlanFit.checkBlocks(blocks, { pts: z.pts }, fl);
     if (issues.length) { (G.__p3dIssues = G.__p3dIssues || []).push(nm + ': ' + issues.join('; ')); console.warn('[plan_3d] расстановка «' + nm + '»:', issues); }
-    var g = new T.Group();
-    blocks.forEach(function (b) { buildBlock(T, g, b, elev, mats); });
+    var g = new T.Group(), ovr = (G.DATA.floors[fl.i] && G.DATA.floors[fl.i].furnOvr) || {}, PF = G.PlanFit;
+    blocks.forEach(function (b, bi) {
+      // каждый предмет в своей группе с началом в центре: так его можно двигать и поворачивать в режиме «Прогулка»
+      var c = [0, 0], key = nm + '|' + b.name + '|' + bi, outer = new T.Group(), inner = new T.Group();
+      b.rect.forEach(function (p) { c[0] += p[0] / 4; c[1] += p[1] / 4; });
+      inner.position.set(-c[0], 0, -c[1]); outer.position.set(c[0], 0, c[1]); outer.add(inner);
+      buildBlock(T, inner, b, elev, mats);
+      var it = { key: key, name: b.name, tall: !!b.tall, fi: fl.i, zone: nm, rect0: b.rect, c: c, w: Math.hypot(b.rect[1][0] - b.rect[0][0], b.rect[1][1] - b.rect[0][1]),
+        d: Math.hypot(b.rect[2][0] - b.rect[1][0], b.rect[2][1] - b.rect[1][1]), outer: outer, dx: 0, dz: 0, rot: 0, hide: false, elev: elev, rect: b.rect };
+      var o = ovr[key];
+      if (o) {   // сохранённое положение действует, только если и сейчас не упирается в стену или другой предмет
+        var rc = o.hide ? b.rect : PF.moveRect(b.rect, o.dx || 0, o.dz || 0, o.rot || 0);
+        var others = furnList.filter(function (q) { return q.fi === fl.i && !q.hide; }).map(function (q) { return q.rect; });
+        if (o.hide || !PF.canPlace(rc, fl, others, fl.zones, !!b.tall)) { if (o.hide) it.hide = true; else (G.__p3dIssues = G.__p3dIssues || []).push('«' + b.name + '» стоит не там, где вы её оставили: на этом месте теперь стена или другой предмет'); }
+        else { it.dx = o.dx || 0; it.dz = o.dz || 0; it.rot = o.rot || 0; it.rect = rc; }
+      }
+      outer.position.set(c[0] + it.dx, 0, c[1] + it.dz); outer.rotation.y = it.rot; outer.visible = !it.hide; outer.userData.furn = it;
+      g.add(outer); furnList.push(it);
+    });
     grp.add(g);
   }
 
@@ -1065,15 +1086,19 @@
         // стеклопакет: столько стёкол, сколько в выбранном типе остекления, с дистанционной рамкой по краю
         var gz = glzSpec(glzNow()), gn = gz[3], gk = 'glz_' + gz[0], gstep = 0.016, gi2, gcx = w.a[0] + ux * (s0 + s1) / 2, gcz = w.a[1] + uy * (s0 + s1) / 2, gcy = y0 + (o.sill + top) / 2;
         mats[gk] = mats[gk] || new T.MeshStandardMaterial({ color: gn === 4 ? 0x86c9bd : gn === 1 ? 0xb4d6ee : 0x93c5fd, transparent: true, opacity: gn === 1 ? 0.3 : 0.22, roughness: 0.08, metalness: gn === 4 ? 0.3 : 0.05, depthWrite: false });
+        // створка на петле у левого края проёма: в режиме «Прогулка» окно открывается
+        var sash = new T.Group(); sash.position.set(w.a[0] + ux * s0, y0, w.a[1] + uy * s0); sash.rotation.y = rotY; grp.add(sash);
+        doorList.push({ kind: 'win', piv: sash, rotY: rotY, w: w, o: o, s0: s0, s1: s1, ux: ux, uy: uy, y0: y0, open: 0, target: 0, maxA: 1.15 });
+        var shw = s1 - s0;
         for (gi2 = 0; gi2 < gn; gi2++) {
           var gl = new T.Mesh(new T.BoxGeometry(s1 - s0 - 0.02, top - o.sill - 0.02, 0.005), mats[gk]);
-          gl.position.set(gcx, gcy, gcz); gl.rotation.y = rotY; gl.translateZ((gi2 - (gn - 1) / 2) * gstep); grp.add(gl);
+          gl.position.set(shw / 2, gcy - y0, (gi2 - (gn - 1) / 2) * gstep); sash.add(gl);
         }
         if (gn > 1) {
           var gdep = (gn - 1) * gstep + 0.01, gw = s1 - s0 - 0.02, gh = top - o.sill - 0.02;
           [[0, gh / 2 - 0.007, gw, 0.014], [0, -gh / 2 + 0.007, gw, 0.014], [-gw / 2 + 0.007, 0, 0.014, gh], [gw / 2 - 0.007, 0, 0.014, gh]].forEach(function (q) {
             var sp = new T.Mesh(new T.BoxGeometry(q[2], q[3], gdep), mats.dark);
-            sp.position.set(gcx, gcy, gcz); sp.rotation.y = rotY; sp.translateX(q[0]); sp.translateY(q[1]); grp.add(sp);
+            sp.position.set(shw / 2 + q[0], gcy - y0 + q[1], 0); sash.add(sp);
           });
         }
         // рама окна: четыре бруска и, у широких окон, средняя перемычка; подоконник выступает наружу
@@ -1082,9 +1107,16 @@
         sl.position.set(w.a[0] + ux * (s0 + s1) / 2, y0 + o.sill - 0.015, w.a[1] + uy * (s0 + s1) / 2); sl.rotation.y = rotY; sl.castShadow = true; grp.add(sl);
       } else {
         piece(s0, s1, top, H);                            // над дверью
-        var leaf = new T.Mesh(new T.BoxGeometry(s1 - s0 - 0.08, top - 0.04, 0.05), mats.door);
-        leaf.position.set(w.a[0] + ux * (s0 + s1) / 2, y0 + top / 2 - 0.02, w.a[1] + uy * (s0 + s1) / 2);
-        leaf.rotation.y = rotY; leaf.castShadow = true; grp.add(leaf);
+        var dwid = s1 - s0 - 0.08, leaf = new T.Mesh(new T.BoxGeometry(dwid, top - 0.04, 0.05), mats.door), piv = null;
+        leaf.castShadow = true;
+        if (o.k === 'gate') {
+          leaf.position.set(w.a[0] + ux * (s0 + s1) / 2, y0 + top / 2 - 0.02, w.a[1] + uy * (s0 + s1) / 2);
+          leaf.rotation.y = rotY; grp.add(leaf);
+        } else {   // полотно на петле у края проёма: в режиме «Прогулка» открывается
+          piv = new T.Group(); piv.position.set(w.a[0] + ux * (s0 + 0.04), y0, w.a[1] + uy * (s0 + 0.04)); piv.rotation.y = rotY;
+          leaf.position.set(dwid / 2, top / 2 - 0.02, 0); piv.add(leaf); grp.add(piv);
+          doorList.push({ kind: 'door', piv: piv, rotY: rotY, w: w, o: o, s0: s0, s1: s1, ux: ux, uy: uy, y0: y0, open: 0, target: 0, maxA: 1.75 });
+        }
         frameOf(T, grp, mats, w, ux, uy, rotY, (s0 + s1) / 2, y0, s1 - s0, 0, top, 0.04, mats.frame, true);
         if (o.k === 'door' && w.k !== 'int' && porchMode !== '0' && (porchMode === 'a' || (wx && wx.mainDoor === o)) && y0 < 0.1 && wx && wx.cen) porchOf(T, grp, mats, w, ux, uy, rotY, sgn, outerD, (s0 + s1) / 2, y0, s1 - s0, top);
         if (o.k === 'gate') {   // секционные ворота: горизонтальные швы между панелями, без ручки
@@ -1095,7 +1127,8 @@
           }
         } else {
         var hd = new T.Mesh(new T.BoxGeometry(0.12, 0.03, 0.09), mats.metal);
-        hd.position.set(w.a[0] + ux * ((s0 + s1) / 2 + (s1 - s0) / 2 - 0.15), y0 + 1.0, w.a[1] + uy * ((s0 + s1) / 2 + (s1 - s0) / 2 - 0.15)); hd.rotation.y = rotY; grp.add(hd);
+        if (piv) { hd.position.set(s1 - 0.15 - (s0 + 0.04), 1.0, 0); piv.add(hd); }
+        else { hd.position.set(w.a[0] + ux * ((s0 + s1) / 2 + (s1 - s0) / 2 - 0.15), y0 + 1.0, w.a[1] + uy * ((s0 + s1) / 2 + (s1 - s0) / 2 - 0.15)); hd.rotation.y = rotY; grp.add(hd); }
         }
       }
       cur = Math.max(cur, s1);
@@ -1255,7 +1288,7 @@
 
   function build(m, data) {
     var T = m.T;
-    G.__p3dIssues = [];
+    G.__p3dIssues = []; doorList = []; furnList = [];
     box.innerHTML = '';
     var W = box.clientWidth || 800, Hh = box.clientHeight || 520;
     var r = new T.WebGLRenderer({ antialias: true });
@@ -1466,7 +1499,7 @@
         fl.walls.forEach(function (w) { [w.a, w.b].forEach(function (p) { topBox.x0 = Math.min(topBox.x0, p[0] - w.t / 2); topBox.x1 = Math.max(topBox.x1, p[0] + w.t / 2); topBox.z0 = Math.min(topBox.z0, p[1] - w.t / 2); topBox.z1 = Math.max(topBox.z1, p[1] + w.t / 2); }); });
       }
       group.add(g);
-      floors.push({ i: fl.i, g: g, top: elev + fl.h, h: fl.h });
+      floors.push({ i: fl.i, g: g, top: elev + fl.h, h: fl.h, elev: elev, fl: fl });
       totalH = Math.max(totalH, elev + fl.h);
       elev += fl.h + 0.2;
     });
@@ -1509,12 +1542,13 @@
     S.ro = new ResizeObserver(function () {
       if (!S) return;
       var w = box.clientWidth, h = box.clientHeight;
-      if (w > 10 && h > 10) { S.r.setSize(w, h); fitCam(); }
+      if (w > 10 && h > 10) { S.r.setSize(w, h); fitCam(); if (S.walk) S.walk.resize(w, h); }
     });
     S.ro.observe(box);
     (function loop() {
       if (!S) return;
       S.raf = requestAnimationFrame(loop);
+      if (S.walk) { S.walk.tick(); S.r.render(S.scene, S.walk.cam); return; }
       S.ctl.update();
       S.r.render(S.scene, S.cam);
     })();
@@ -1947,6 +1981,19 @@
     G.setMode.__p3d = true;
   }
 
+  /** Режим «Прогулка»: только тариф «Профи» (или локальная разработка). Сначала включается обычный 3D, затем модуль plan_walk.js. */
+  function walkAllowed() {
+    try { var h = (window.parent && window.parent !== window && window.parent.app) || (window.opener && !window.opener.closed && window.opener.app); if (h && h.isPro) return !!h.isPro(); } catch (e) { }
+    return /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  }
+  function openWalk() {
+    if (!walkAllowed()) { if (G.hint) G.hint('Режим «Прогулка» доступен на тарифе «Профи».'); return; }
+    var go = function () { if (S && G.PlanWalk) G.PlanWalk.start(); };
+    if (!on) open3d();
+    var t0 = Date.now();
+    (function wait() { if (S) return go(); if (on && Date.now() - t0 < 20000) setTimeout(wait, 80); })();
+  }
+  G.plan3dScene = function () { return S ? { S: S, T: S.T, box: box, doors: doorList.filter(function (d) { var p = d.piv; while (p) { if (p === S.scene) return true; p = p.parent; } return false; }), furn: furnList, floors: S.floors, fit: G.PlanFit, cutOff: function () { try { cutToggle(false); } catch (e) { } } } : null; };
   G.plan3dOpen = open3d; G.plan3dClose = close3d; G.plan3dActive = function () { return on; };
   mountUi(); hookSetMode();
 })(window);
