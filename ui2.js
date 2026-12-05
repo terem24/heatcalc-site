@@ -127,7 +127,11 @@
       }
       try {
         var q = new URLSearchParams(location.search).get('ui2');
-        if (q === '1' && !this.open && !this._autoOpened) { this._autoOpened = true; this.show(); }
+        var fin = new URLSearchParams(location.search).get('final');
+        if (q === '1' && !this.open && !this._autoOpened) {
+          this._autoOpened = true; this.show();
+          if (fin && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fin)) this.openFinal(fin);
+        }
       } catch (e) { }
     },
     destroy: function () {
@@ -207,7 +211,7 @@
     },
     render: function () {
       var root = document.getElementById('ui2'); if (!root) return;
-      var body = this.step === 1 ? this.viewStart() : this.step === 2 ? this.viewParams() : this.step === 3 ? this.viewEstimate() : this.step === 4 ? this.viewLead() : this.viewSent();
+      var body = this.step === 1 ? this.viewStart() : this.step === 2 ? this.viewParams() : this.step === 3 ? this.viewEstimate() : this.step === 4 ? this.viewLead() : this.step === 5 ? this.viewSent() : this.viewFinal();
       root.innerHTML = this.head() + '<div class="u-wrap">' + body + '</div>';
       if (this.step === 1) {
         var ta = root.querySelector('textarea');
@@ -526,6 +530,97 @@
         '<button type="button" class="u-cta" onclick="UI2.go(3)">Вернуться к смете</button>' +
         '<button type="button" class="u-btn2" style="margin-top:12px;width:100%" onclick="UI2.toNormal()">Открыть в обычном виде</button>' +
         '</div>';
+    },
+
+
+    // ---------- шаг 6: итоговая смета после замера ----------
+    // Мастер отправляет обычную «Ссылку для клиента» (shared_invoices); к ней дописывается ?ui2=1&final=<номер>.
+    // Смета читается той же функцией базы, что и invoice.html, согласие пишется той же set_shared_invoice_status.
+    fin: { id: '', st: 'load', data: null, status: '', busy: false, err: '' },
+    openFinal: function (id) {
+      var self = this, F = this.fin;
+      F.id = id; F.st = 'load'; F.data = null; F.status = ''; F.busy = false; F.err = '';
+      this.go(6);
+      var sb = (typeof supabaseClient !== 'undefined') ? supabaseClient : null;
+      if (!sb) { F.st = 'err'; this.render(); return; }
+      Promise.resolve(sb.rpc('get_shared_invoice', { p_id: id }).single()).then(function (r) {
+        if (r.error || !r.data) { F.st = 'err'; } else { F.st = 'ok'; F.data = r.data; F.status = (r.data.object_info || {}).status || ''; }
+        if (self.step === 6) self.render();
+      }, function () { F.st = 'err'; if (self.step === 6) self.render(); });
+    },
+    finLines: function () {
+      var d = (this.fin.data || {}), it = d.items || {}, eq = [], total = 0;
+      (it.equipment || []).forEach(function (x) {
+        if (!x || x.isOpt || x.o === 1) return;
+        var sum = Number(x.sum != null ? x.sum : (x.p || 0) * (x.q || 0)) || 0;
+        eq.push({ id: x.id || x.originalId || x.s, name: x.name || x.n || '', brand: x.brand || x.b || '', unit: x.unit || x.u || 'шт', q: x.q || 1, sum: sum, sectionTitle: x.sectionTitle || x.t });
+        total += sum;
+      });
+      var works = [];
+      (it.works || []).forEach(function (w) {
+        var q = w.q != null ? w.q : (w.qty != null ? w.qty : 1), pr = Number(w.price != null ? w.price : w.p) || 0;
+        var sum = Number(w.sum != null ? w.sum : pr * q) || 0;
+        var nm = w.name || w.n; if (!nm || !sum) return;
+        works.push({ name: nm, q: q, sum: sum }); total += sum;
+      });
+      if (!total) total = Number((d.totals || {}).grandTotal) || 0;
+      return { eq: eq, works: works, total: total };
+    },
+    viewFinal: function () {
+      var F = this.fin;
+      if (F.st === 'load') return '<div class="u-narrow u-center"><h1>Открываю смету…</h1></div>';
+      if (F.st === 'err') return '<div class="u-narrow u-center"><h1>Смета не нашлась.<br><span>Проверьте ссылку или спросите мастера.</span></h1>' +
+        '<button type="button" class="u-btn2" style="margin-top:24px;width:100%" onclick="UI2.toNormal()">Открыть в обычном виде</button></div>';
+      var d = F.data, obj = d.object_info || {}, mgr = d.manager_info || {}, L = this.finLines();
+      var groups = [], byKey = {};
+      L.eq.forEach(function (x) {
+        var k = secTitle(x.sectionTitle);
+        if (!byKey[k]) { byKey[k] = { title: k, items: [], sum: 0 }; groups.push(byKey[k]); }
+        byKey[k].items.push(x); byKey[k].sum += x.sum;
+      });
+      var html = groups.map(function (g) {
+        var rows = g.items.map(function (x) {
+          return '<div class="u-rw">' + imgHtml(x.id) + '<div class="u-pmeta"><div class="u-pn">' + shortName(x.name) + '</div><div class="u-sub">' + esc(x.brand) + '</div></div>' +
+            '<span class="u-val">' + x.q + ' ' + esc(x.unit) + '<b class="u-ps" style="min-width:96px;text-align:right;color:var(--u-text)">' + rub(x.sum) + '</b></span></div>';
+        }).join('');
+        return '<div class="u-cap"><span>' + esc(g.title) + '</span><span style="margin-left:auto">' + rub(g.sum) + '</span></div><div class="u-grp u-sec">' + rows + '</div>';
+      }).join('');
+      if (L.works.length) {
+        var ws = L.works.reduce(function (a, w) { return a + w.sum; }, 0);
+        html += '<div class="u-cap"><span>Монтаж</span><span style="margin-left:auto">' + rub(ws) + '</span></div><div class="u-grp u-sec">' +
+          L.works.map(function (w) {
+            return '<div class="u-rw"><div class="u-pmeta"><div class="u-pn">' + esc(w.name) + '</div></div><span class="u-val">' + w.q + '<b class="u-ps" style="min-width:96px;text-align:right;color:var(--u-text)">' + rub(w.sum) + '</b></span></div>';
+          }).join('') + '</div>';
+      }
+      var done = F.status === 'confirmed';
+      var who = [mgr.name, mgr.phone].filter(Boolean).join(' · ');
+      var tel = String(mgr.phone || '').replace(/[^\d+]/g, '');
+      var head = '<div class="u-est-head"><div><h1 style="font-size:40px">Итоговая смета</h1>' +
+        '<div class="u-sub" style="font-size:15px;margin-top:6px">' + esc(obj.projectName || (obj.area ? 'Дом, ' + obj.area + ' м²' : 'после замера')) + '</div></div></div>';
+      var cap = '<div class="u-capsule" id="ui2-capsule"><div style="line-height:1.15"><div class="u-sub">' + (done ? 'Согласовано' : 'Итого, с монтажом') + '</div>' +
+        '<div class="d" style="font-size:24px;font-weight:600;letter-spacing:-.8px">' + (L.total ? rub(L.total) : '—') + '</div></div>' +
+        (done ? '<span class="u-val" style="margin-left:auto;color:var(--u-ok,#1c8f4c);display:flex;align-items:center;gap:6px">' + ico('check', '', 'width:18px;height:18px;stroke-width:2.4') + 'Мастер получил ваш ответ</span>'
+          : (tel ? '<a class="u-btn2" style="margin-left:auto" href="tel:' + esc(tel) + '">Позвонить мастеру</a>' : '<span style="margin-left:auto"></span>') +
+            '<button type="button" class="u-cta" id="ui2-fok" onclick="UI2.approve()"' + (F.busy ? ' disabled' : '') + '>' + (F.busy ? 'Отправляем…' : 'Согласовать') + '</button>') + '</div>';
+      return '<div style="padding-top:28px;max-width:860px">' + head +
+        (who ? '<div class="u-hint u-sub" style="margin:0 0 16px 4px">Смету составил: ' + esc(who) + '</div>' : '') +
+        '<div id="ui2-est">' + (html || '<div class="u-empty">В смете нет позиций.</div>') +
+        (F.err ? '<div class="u-err" style="display:block;margin:14px 20px">' + esc(F.err) + '</div>' : '') + '</div></div>' + cap;
+    },
+    approve: async function () {
+      var F = this.fin, self = this; if (F.busy || F.status === 'confirmed') return;
+      var ok = await this.app.confirmChoice('Мастер получит ваше согласие и приедет с этой сметой. Менять состав после согласования придётся с ним лично.',
+        'Согласовать смету?', 'Согласовать', 'Ещё посмотрю');
+      if (ok !== true) return;
+      F.busy = true; F.err = ''; this.render();
+      var sb = (typeof supabaseClient !== 'undefined') ? supabaseClient : null;
+      try {
+        if (!sb) throw new Error('no client');
+        var r = await sb.rpc('set_shared_invoice_status', { p_id: F.id, p_status: 'confirmed', p_comment: null });
+        if (r.error) throw r.error;
+        F.status = 'confirmed';
+      } catch (e) { F.err = 'Не получилось отправить согласие. Попробуйте ещё раз или позвоните мастеру.'; }
+      F.busy = false; this.render();
     },
 
     capsuleHtml: function () {
