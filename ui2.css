@@ -183,3 +183,36 @@ html.ui2-open, html.ui2-open body { overflow: hidden !important; }
   #ui2 .u-center { padding-top: 40px; }
   #ui2 .u-fr > span { width: 78px; }
 }
+
+/* Экраны 1, 2, 4, 5 на компьютере помещаются в одно окно: размеры подгоняются по высоте окна */
+@media (min-width: 901px) {
+  #ui2 .u-wrap:has(.u-narrow) { padding-bottom: clamp(16px, 4vh, 140px); }
+  #ui2 .u-narrow { padding-top: clamp(4px, 2.2vh, 28px); }
+  #ui2 .u-narrow h1 { font-size: clamp(26px, 4.6vh, 40px); }
+  #ui2 .u-center { padding-top: clamp(8px, 4.5vh, 64px); }
+  #ui2 .u-done { width: clamp(46px, 7vh, 72px); height: clamp(46px, 7vh, 72px); margin-bottom: clamp(10px, 2.2vh, 22px); }
+  #ui2 .u-done svg { width: 55%; height: 55%; }
+  #ui2 .u-st { min-height: clamp(46px, 6.2vh, 64px); }
+  #ui2 .u-narrow .u-grp { margin-top: clamp(14px, 3vh, 32px) !important; }
+  #ui2 .u-narrow .u-cta, #ui2 .u-center .u-cta { height: clamp(42px, 5.4vh, 52px); margin-top: clamp(12px, 2.4vh, 28px); }
+  #ui2 .u-narrow .u-btn2 { margin-top: clamp(8px, 1.4vh, 12px) !important; }
+  #ui2 .u-in { height: clamp(34px, 4.6vh, 40px); }
+  #ui2 .u-fr { min-height: clamp(44px, 6.2vh, 54px); }
+  #ui2 .u-consent { margin-top: clamp(8px, 1.8vh, 18px); }
+  #ui2 .u-start { padding-top: clamp(8px, 5vh, 9vh); }
+  #ui2 .u-start h1 { font-size: clamp(30px, min(5.4vw, 7.6vh), 68px); }
+}
+@media (min-width: 901px) {
+  #ui2 .u-wrap:has(.u-start) { padding-bottom: clamp(12px, 3vh, 40px); }
+  #ui2 .u-compose { margin-top: clamp(14px, 4vh, 40px); }
+  #ui2 .u-chips, #ui2 .u-manual { margin-top: clamp(8px, 2vh, 18px); }
+  #ui2 .u-shelf { margin-top: clamp(14px, 5vh, 9vh); }
+  #ui2 .u-tile { height: clamp(84px, 12vh, 120px); }
+  #ui2 .u-tile img { width: clamp(60px, 9vh, 84px); height: clamp(60px, 9vh, 84px); }
+}
+@media (min-width: 901px) {
+  #ui2 .u-wrap:has(.u-cols) { padding-bottom: clamp(12px, 3vh, 40px); }
+  #ui2 .u-cols { padding-top: clamp(4px, 2.2vh, 28px); gap: clamp(32px, 5vw, 64px); }
+  #ui2 .u-cols h1 { font-size: clamp(26px, 4.6vh, 40px); }
+  #ui2 .u-cols .u-rw { min-height: clamp(44px, 6.2vh, 54px); }
+}

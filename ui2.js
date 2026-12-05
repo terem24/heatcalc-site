@@ -411,6 +411,9 @@
       this._openSec = this._openSec || {}; this._openSec[g.title] = true;
       var est = document.getElementById('ui2-est'); if (est) est.outerHTML = this.estimateBody();
     },
+    // Был ли приложен план дома. Пока в новом виде плана нет, поле p.plan появится вместе с загрузкой плана:
+    // с планом мастер выезжает на замер, без плана проверяет расчёт, цены и наличие.
+    hasPlan: function () { return !!(this.p && this.p.plan); },
     // ---------- шаг 4: заявка ----------
     lead: { name: '', phone: '', place: '', consent: false, err: '', busy: false, id: '' },
     phoneDigits: function (raw) {
@@ -447,7 +450,7 @@
       };
       return '<div class="u-narrow">' +
         '<a class="u-back" onclick="UI2.go(3)">' + ico('back', '', 'width:16px;height:16px;stroke-width:2.2') + 'Смета</a>' +
-        '<h1>Куда позвонить?<br><span>Мастер замерит и пришлёт точную смету.</span></h1>' +
+        '<h1>Куда позвонить?<br><span>' + (this.hasPlan() ? 'Мастер замерит дом и пришлёт точную смету.' : 'Мастер проверит расчёт и пришлёт точную смету.') + '</span></h1>' +
         '<div class="u-grp" style="margin-top:28px">' +
         row('name', 'Имя', 'text', 'Как к вам обращаться', 'name') +
         row('phone', 'Телефон', 'tel', '+7', 'tel', 'inputmode="tel" maxlength="18"') +
@@ -478,7 +481,7 @@
       return new Promise(function (resolve, reject) {
         if (window.hcSendLead) return resolve();
         var sc = document.createElement('script');
-        sc.src = 'lead_send.js?v=1'; sc.onload = function () { window.hcSendLead ? resolve() : reject(new Error('no sender')); };
+        sc.src = 'lead_send.js?v=2'; sc.onload = function () { window.hcSendLead ? resolve() : reject(new Error('no sender')); };
         sc.onerror = function () { reject(new Error('load')); };
         document.head.appendChild(sc);
       });
@@ -526,8 +529,9 @@
         '<h1>Заявка у мастера.<br><span>Позвонит в рабочий день.</span></h1>' +
         '<div class="u-grp" style="margin-top:32px;text-align:left">' +
         step(true, 'Заявка принята', id ? 'Номер ' + esc(id) : 'Мы её получили') +
-        step(false, 'Мастер позвонит', 'Договоритесь о дне замера') +
-        step(false, 'Точная смета', 'Придёт после замера') +
+        (this.hasPlan()
+          ? step(false, 'Мастер позвонит', 'Договоритесь о дне замера') + step(false, 'Точная смета', 'Придёт после замера')
+          : step(false, 'Мастер позвонит', 'Уточнит детали по дому') + step(false, 'Точная смета', 'Придёт после проверки расчёта, цен и наличия')) +
         '</div>' +
         '<button type="button" class="u-cta" onclick="UI2.go(3)">Вернуться к смете</button>' +
         '<button type="button" class="u-btn2" style="margin-top:12px;width:100%" onclick="UI2.toNormal()">Открыть в обычном виде</button>' +
