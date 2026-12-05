@@ -32,6 +32,7 @@ const RecognizeGeo = {
     // проёмы до 2,4 м (гардеробная без двери), 0,35 м — обычную дверь 0,7 м.
     LEVELS_MM: [1200, 900, 650, 450, 300],
     SHELL_MM: 4000,        // снаружи: окна и витражи до 4 м закрыты
+    HATCH_GROW_PT: 1.3,    // на сколько pt штрих штриховки толстеет в hatchPolys
     GROW_MM: 700,          // насколько комнаты дорастают в полосу у стен
 
     ops() {
@@ -67,9 +68,16 @@ const RecognizeGeo = {
             OPS.closeFillStroke, OPS.closeEOFillStroke].filter(v => v !== undefined));
         let ctm = [1, 0, 0, 1, 0, 0], fillColor = '#000000', strokeColor = '#000000', lw = 1;
         const stack = [], segs = [], fills = [];
+        let pathFrom = -1;           // с какого отрезка начался текущий путь: цвет и толщину ставит операция рисования
         let pending = null;          // контуры последнего constructPath
         // толщина линии в пунктах листа: lw задана в единицах пользователя, CAD-экспорт даёт их с масштабом 0,12
         const ctmK = () => Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2]));
+        // Цвет и толщину линии PDF вправе задать после построения пути (так пишут PyMuPDF и часть экспортёров):
+        // действует то, что стоит в момент рисования, поэтому проставляем его по операции stroke/fill.
+        const stamp = () => {
+            if (pathFrom >= 0) for (let j = pathFrom; j < segs.length; j++) { segs[j].c = strokeColor; segs[j].w = lw * ctmK(); }
+            pathFrom = -1;
+        };
         for (let i = 0; i < list.fnArray.length; i++) {
             const fn = list.fnArray[i], a = list.argsArray[i];
             if (fn === OPS.save) stack.push([ctm, fillColor, strokeColor, lw]);
@@ -86,6 +94,7 @@ const RecognizeGeo = {
             else if (fn === OPS.setFillGray) fillColor = hex([a[0] * 255, a[0] * 255, a[0] * 255]);
             else if (fn === OPS.constructPath) {
                 const ops = a[0], co = a[1];
+                if (pathFrom < 0) pathFrom = segs.length;
                 let k = 0, cur = null, start = null;
                 const polys = [];
                 let poly = null;
@@ -121,7 +130,8 @@ const RecognizeGeo = {
             } else if (FILL.has(fn)) {
                 if (pending && pending.length) fills.push({ color: fillColor, polys: pending });
                 pending = null;
-            } else if (fn === OPS.endPath || fn === OPS.stroke || fn === OPS.closeStroke) pending = null;
+                stamp();
+            } else if (fn === OPS.endPath || fn === OPS.stroke || fn === OPS.closeStroke) { pending = null; stamp(); }
         }
         page._geoPaths = { segs, fills, aspect: vp.width / vp.height, wPt: vp.width, hPt: vp.height };
         return page._geoPaths;
@@ -212,7 +222,8 @@ const RecognizeGeo = {
      * Каждый штрих — узкий прямоугольник в своей группе (чётно-нечётная
      * заливка внутри группы сняла бы наложения). null — штриховки нет.
      */
-    hatchPolys(paths) {
+    hatchPolys(paths, maxLen) {
+        if (maxLen === undefined) return this.hatchPolys(paths, 6) || this.hatchPolys(paths, 24);   // штрих длиннее 6 pt - стена толще (40 см на 1:100 даёт 11-16 pt, 65 см - до 26)
         const { wPt, hPt } = paths;
         const by = new Map();
         for (const s of paths.segs) {
@@ -222,14 +233,14 @@ const RecognizeGeo = {
             const lum = (r + g + b) / 3;
             if (Math.abs(r - g) > 12 || Math.abs(g - b) > 12 || lum < 60 || lum > 215) continue;
             const dx = (s[1][0] - s[0][0]) / 100 * wPt, dy = (s[1][1] - s[0][1]) / 100 * hPt;
-            if (Math.hypot(dx, dy) > 6) continue;
+            if (Math.hypot(dx, dy) > maxLen) continue;
             if (!by.has(s.c)) by.set(s.c, []);
             by.get(s.c).push(s);
         }
         let best = null;
         for (const a of by.values()) if (!best || a.length > best.length) best = a;
         if (!best || best.length < 300) return null;
-        const E = 1.3;                     // pt: на сколько штрих «толстеет» — штрихи сливаются в сплошную полосу
+        const E = this.HATCH_GROW_PT;      // pt: на сколько штрих «толстеет» — штрихи сливаются в сплошную полосу
         const out = [];
         for (const s of best) {
             const x0 = s[0][0] / 100 * wPt, y0 = s[0][1] / 100 * hPt, x1 = s[1][0] / 100 * wPt, y1 = s[1][1] / 100 * hPt;
