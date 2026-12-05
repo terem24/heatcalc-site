@@ -154,12 +154,13 @@
     bind();
     var panel = box.querySelector('.p3d-panel'); if (panel) { W.panel = panel; panel.style.display = 'none'; }
     box.classList.add('p3w-on');
+    try { initBoiler(); } catch (e) { console.warn('[plan_walk] котельная:', e); }
     // старт: самая большая комната первого этажа, лучше всего - гостиная
     var f0 = ctx.floors[0];
     setFloor(0, true);
     S.walk = { cam: cam, tick: tick, resize: resize, exit: exit };
     teleportTo(bestRoom(f0.fl), true);
-    toast('Кликните по виду, чтобы управлять мышью', false);
+    toast(W.boilerNote || 'Кликните по виду, чтобы управлять мышью', !!W.boilerNote);
   }
 
   function bestRoom(fl) {
@@ -296,7 +297,7 @@
   function others(excl) { return W.ctx.furn.filter(function (q) { return q.fi === W.ctx.floors[W.fi].i && !q.hide && q !== excl; }).map(function (q) { return q.rect; }); }
   function flNow() { return W.ctx.floors[W.fi]; }
 
-  function useAny() { if (W.held) return placeHeld(); if (W.hov && W.hov.door) return useDoor(); useItem(); }
+  function useAny() { if (W.heldB) return placeBlock(); if (W.held) return placeHeld(); if (W.hov && W.hov.door) return useDoor(); useItem(); }
   function useDoor() {
     var d = W.hov && W.hov.door; if (!d) return;
     if (d.target) d.target = 0;
@@ -306,7 +307,9 @@
     }
   }
   function useItem() {
+    if (W.heldB) return placeBlock();
     if (W.held) return placeHeld();
+    if (W.hov && W.hov.blk) return grabBlock(W.hov.blk);
     var it = W.hov && W.hov.item; if (!it) return;
     W.held = { it: it, prev: { dx: it.dx, dz: it.dz, rot: it.rot } };
     W.hi.visible = false; toast('Взято: ' + itemName(it) + '. Клик - поставить, R - повернуть, правая кнопка - вернуть', false);
@@ -318,6 +321,7 @@
     W.undo.push({ it: h.it, p: h.prev }); applyItem(h.it); W.held = null; W.ghost.visible = false; saveFurn(); toast('Поставлено, положение сохранено', false);
   }
   function cancelHeld() {
+    if (W.heldB) return cancelBlock();
     var h = W.held; if (!h) return;
     h.it.dx = h.prev.dx; h.it.dz = h.prev.dz; h.it.rot = h.prev.rot; applyItem(h.it); W.held = null; W.ghost.visible = false;
   }
@@ -330,14 +334,17 @@
   }
   function undo() {
     if (!W) return;
-    if (W.held) { cancelHeld(); return; }
+    if (W.held || W.heldB) { cancelHeld(); return; }
     var u = W.undo.pop(); if (!u) { toast('Отменять нечего', false); return; }
+    if (u.ovr !== undefined) { setBoilerOvr(u.ovr, 'Оборудование котельной возвращено'); return; }
     u.it.dx = u.p.dx; u.it.dz = u.p.dz; u.it.rot = u.p.rot; u.it.hide = !!u.p.hide; applyItem(u.it); saveFurn(); toast('Отменено', false);
   }
   function resetFurn() {
     var n = 0;
     W.ctx.furn.forEach(function (it) { if (it.dx || it.dz || it.rot || it.hide) { n++; it.dx = it.dz = it.rot = 0; it.hide = false; applyItem(it); } });
-    W.held = null; W.ghost.visible = false; W.undo = []; saveFurn(); toast(n ? 'Мебель возвращена на места' : 'Вся мебель на местах', false);
+    W.held = null; W.heldB = null; W.ghost.visible = false; W.undo = []; saveFurn();
+    if (W.B && W.B.ovr && Object.keys(W.B.ovr).length) { setBoilerOvr(null, 'Мебель и оборудование котельной возвращены на места'); return; }
+    toast(n ? 'Мебель возвращена на места' : 'Вся мебель на местах', false);
   }
 
   var NAMES = { bed: 'кровать', wardrobe: 'шкаф', plant: 'растение', kbed: 'детская кровать', desk: 'стол', sofa: 'диван', tv: 'тумба с ТВ', kitchen: 'кухня', dining: 'обеденный стол', desk2: 'рабочий стол', shelf: 'стеллаж', hallw: 'прихожая', shelves: 'стеллаж', bath: 'ванна', toilet: 'унитаз', sink: 'раковина' };
@@ -366,6 +373,7 @@
     });
     // предмет в руке идёт за прицелом по полу
     if (W.held) holdUpdate(f);
+    if (W.heldB) holdBlock(f);
     cam_(f);
     if (now - W.hovT > 80) { W.hovT = now; hover(f); }
     if (now - W.mapT > 120) { W.mapT = now; drawMap(f); }
@@ -381,6 +389,7 @@
       for (i = 0; i < W.poly.length; i++) pushOut(p, W.poly[i], r);
       W.ctx.doors.forEach(function (d) { if (d.kind === 'door' && Math.abs(d.y0 - f.elev) < 1e-6 && Math.abs(d.open) < 0.8) pushOut(p, doorPoly(d), r); });
       W.ctx.furn.forEach(function (it) { if (it.fi === f.i && !it.hide && !(W.held && W.held.it === it)) pushOut(p, it.rect, r * 0.8); });
+      if (W.B && W.B.fi === W.fi) W.B.items.forEach(function (b) { if (!(W.heldB && W.heldB.it.id === b.id)) pushOut(p, blockRect(b, b.x), r * 0.8); });
     }
     W.x = p[0]; W.z = p[1];
   }
@@ -389,6 +398,7 @@
     ray.setFromCamera({ x: 0, y: 0 }, W.cam);
     W.ctx.doors.forEach(function (d) { if (Math.abs(d.y0 - f.elev) < 1e-6) roots.push(d.piv); });
     W.ctx.furn.forEach(function (it) { if (it.fi === f.i && !it.hide && !(W.held && W.held.it === it)) roots.push(it.outer); });
+    if (W.B && W.B.fi === W.fi && !W.heldB) W.B.items.forEach(function (b) { roots.push(W.B.mesh[b.id]); });
     var wallsGrp = f.g.children[0]; if (wallsGrp) roots.push(wallsGrp);
     var hits = ray.intersectObjects(roots, true);
     for (var i = 0; i < hits.length && !found; i++) {
@@ -397,18 +407,21 @@
       while (o) {
         if (o.userData && o.userData.door) { if (hit.distance <= REACH_D) found = { door: o.userData.door, obj: o }; break; }
         if (o.userData && o.userData.furn) { if (hit.distance <= REACH_F) found = { item: o.userData.furn, obj: o }; break; }
+        if (o.userData && o.userData.blk) { if (hit.distance <= REACH_F) found = { blk: o.userData.blk, obj: o }; break; }
         o = o.parent;
       }
       if (!found) break;   // первой оказалась стена или другой предмет: сквозь неё не достать
     }
     W.hov = found;
     var txt = '';
-    if (W.held) txt = 'Клик: поставить   R: повернуть   правая кнопка: вернуть';
+    if (W.heldB) txt = 'Клик: поставить на стене   правая кнопка: вернуть';
+    else if (found && found.blk) txt = 'Клик или F: передвинуть по стене - ' + found.blk.name;
+    else if (W.held) txt = 'Клик: поставить   R: повернуть   правая кнопка: вернуть';
     else if (found && found.door) txt = 'E или клик: ' + (found.door.target ? 'закрыть ' : 'открыть ') + (found.door.kind === 'win' ? 'окно' : 'дверь');
     else if (found && found.item) txt = 'Клик или F: взять - ' + itemName(found.item) + '   Del: убрать';
     W.tip.style.display = txt ? 'block' : 'none'; W.tip.textContent = txt;
-    W.cross.classList.toggle('on', !!found || !!W.held);
-    W.hi.visible = !!found && !W.held;
+    W.cross.classList.toggle('on', !!found || !!W.held || !!W.heldB);
+    W.hi.visible = !!found && !W.held && !W.heldB;
   }
   function holdUpdate(f) {
     var T = W.T, h = W.held, it = h.it, ray = W.ray, pl = new T.Plane(new T.Vector3(0, 1, 0), -f.elev), pt = new T.Vector3();
@@ -451,12 +464,154 @@
       g.fillStyle = (W.held && W.held.it === it) ? 'rgba(34,197,94,.7)' : 'rgba(79,107,237,.45)';
       g.beginPath(); it.rect.forEach(function (p, k) { if (k) g.lineTo(X(p[0]), Z(p[1])); else g.moveTo(X(p[0]), Z(p[1])); }); g.closePath(); g.fill();
     });
+    if (W.B && W.B.fi === W.fi) W.B.items.forEach(function (b) {
+      g.fillStyle = 'rgba(249,115,22,.55)';
+      g.beginPath(); blockRect(b, b.x).forEach(function (p, k) { if (k) g.lineTo(X(p[0]), Z(p[1])); else g.moveTo(X(p[0]), Z(p[1])); }); g.closePath(); g.fill();
+    });
     // игрок: стрелка по направлению взгляда
     var px = X(W.x), pz = Z(W.z), fxv = -Math.sin(W.yaw), fzv = -Math.cos(W.yaw);
     g.fillStyle = '#ef4444'; g.beginPath();
     g.moveTo(px + fxv * 11, pz + fzv * 11); g.lineTo(px - fxv * 6 - fzv * 6, pz - fzv * 6 + fxv * 6); g.lineTo(px - fxv * 6 + fzv * 6, pz - fzv * 6 - fxv * 6); g.closePath(); g.fill();
   }
   function resize(w, h) { if (!W) return; W.cam.aspect = w / h; W.cam.updateProjectionMatrix(); }
+
+  // ── оборудование котельной на стене ────────────────────────────────
+  // Раскладку считает boiler_wall.js, тот же файл, по которому смета берёт длину подводок от котла к узлу и к бойлеру.
+  // Здесь оборудование стоит у самой длинной стены зоны «Котельная» в натуральную величину и передвигается вдоль стены:
+  // сдвиги уходят в калькулятор (app.setBoilerWallOvr), смета пересчитывается. Модели - условные тела по габаритам; настоящие
+  // модели общего вида (room_3d.js) в этот вид пока не встроены.
+  function hostApp() {
+    try { if (window.parent && window.parent !== window && window.parent.app) return window.parent.app; } catch (e) { }
+    try { if (window.opener && !window.opener.closed && window.opener.app) return window.opener.app; } catch (e) { }
+    return null;
+  }
+  function clone(o) { return o ? JSON.parse(JSON.stringify(o)) : o; }
+  function curCtx(ovr) { return Object.assign({}, W.B.ctx, { ovr: ovr === undefined ? W.B.ovr : ovr }); }
+  function fm(mm) { return String(Math.round(mm / 10) / 100).replace('.', ',') + ' м'; }
+
+  function initBoiler() {
+    var BW = window.boilerWall, app = hostApp();
+    if (!BW || !app || !app.boilerWallCtx) return;
+    var ctx = app.boilerWallCtx(); if (!ctx) return;
+    var fi = -1, zone = null;
+    W.ctx.floors.forEach(function (f, k) { if (zone) return; (f.fl.zones || []).forEach(function (z) { if (!zone && z.type === 'boiler' && z.pts.length > 2) { zone = z; fi = k; } }); });
+    if (!zone) return;
+    // стена для оборудования: самая длинная, но лучше без дверей и ворот (за ними оборудование перекрыло бы проход)
+    var fwalls = W.ctx.floors[fi].fl.walls || [];
+    function hasDoor(e) {
+      return fwalls.some(function (w) {
+        var dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], L = Math.hypot(dx, dz) || 1, wu = [dx / L, dz / L];
+        return (w.ops || []).some(function (o) {
+          if (o.k === 'win') return false;
+          var c = [w.a[0] + wu[0] * o.o, w.a[1] + wu[1] * o.o], s = (c[0] - e.a[0]) * e.u[0] + (c[1] - e.a[1]) * e.u[1], d = Math.abs((c[0] - e.a[0]) * e.n[0] + (c[1] - e.a[1]) * e.n[1]);
+          return s > -o.w / 2 && s < e.l + o.w / 2 && d < (w.t || 0.15) / 2 + 0.3;
+        });
+      });
+    }
+    var eds = G.PlanFit.edgesOf(zone.pts).edges.slice().sort(function (a, b) { return b.l - a.l; });
+    var ed = eds.filter(function (e) { return !hasDoor(e); })[0] || eds[0];
+    if (!ed) return;
+    var grp = new W.T.Group();
+    W.B = { app: app, ctx: ctx, zone: zone, fi: fi, a: ed.a, u: ed.u, n: ed.n, L: ed.l * 1000, items: [], mesh: {}, ovr: clone(ctx.ovr) || {}, grp: grp, th: Math.atan2(ed.n[0], ed.n[1]) };
+    W.S.scene.add(grp); W.extras.push(grp);
+    // условные коробки котла и бака из plan_3d: здесь вместо них настоящая раскладка
+    W.stubs = []; W.S.scene.traverse(function (o) { if (o.userData && o.userData.boilerStub && o.visible) { o.visible = false; W.stubs.push(o); } });
+    layoutBlocks();
+    var need = BW.plan(curCtx()).W;
+    if (need > W.B.L + 1) W.boilerNote = 'Оборудование занимает ' + fm(need) + ', а стена котельной ' + fm(W.B.L) + ': не помещается';
+  }
+  function blockRect(b, x) {
+    var B = W.B, u = B.u, n = B.n, p0 = [B.a[0] + u[0] * x / 1000, B.a[1] + u[1] * x / 1000], p1 = [p0[0] + u[0] * b.w / 1000, p0[1] + u[1] * b.w / 1000];
+    return [p0, p1, [p1[0] + n[0] * b.d / 1000, p1[1] + n[1] * b.d / 1000], [p0[0] + n[0] * b.d / 1000, p0[1] + n[1] * b.d / 1000]];
+  }
+  var BCOL = { gas: 0xf1f4f8, el: 0xe9eef5, hydro: 0xa8b3c2, boiler: 0xf7f9fb };
+  function makeBlock(b) {
+    var T = W.T, g = new T.Group(), mat, mesh, ed;
+    if (b.kind === 'tank' || b.kind === 'boiler') {
+      mat = new T.MeshStandardMaterial({ color: b.kind === 'tank' ? (b.id === 'tankH' ? 0xd9534f : 0x4a7fd0) : BCOL.boiler, roughness: 0.45, metalness: 0.15 });
+      mesh = new T.Mesh(new T.CylinderGeometry(b.w / 2000, b.w / 2000, b.h / 1000, 32), mat);
+    } else {
+      mat = new T.MeshStandardMaterial({ color: BCOL[b.kind] || 0xe8edf3, roughness: 0.4, metalness: 0.2 });
+      mesh = new T.Mesh(new T.BoxGeometry(b.w / 1000, b.h / 1000, b.d / 1000), mat);
+    }
+    mesh.castShadow = true; g.add(mesh);
+    ed = new T.LineSegments(new T.EdgesGeometry(mesh.geometry), new T.LineBasicMaterial({ color: 0x8fa3bf, transparent: true, opacity: 0.8 })); g.add(ed);
+    if (b.kind === 'gas' || b.kind === 'el') {   // панель управления на лицевой стороне
+      var pn = new T.Mesh(new T.BoxGeometry(b.w / 1000 * 0.5, 0.09, 0.012), new T.MeshStandardMaterial({ color: 0x2f6fed, roughness: 0.3 }));
+      pn.position.set(0, b.h / 2000 - 0.12, b.d / 2000 + 0.006); g.add(pn);
+    }
+    if (b.kind === 'boiler') {
+      var cp = new T.Mesh(new T.CylinderGeometry(b.w / 2000 + 0.004, b.w / 2000 + 0.004, 0.03, 32), new T.MeshStandardMaterial({ color: 0x2f6fed, roughness: 0.4 }));
+      cp.position.y = b.h / 2000; g.add(cp);
+    }
+    g.rotation.y = W.B.th;
+    return g;
+  }
+  function placeMesh(m, b, x) {
+    var B = W.B, f = W.ctx.floors[B.fi], c = [B.a[0] + B.u[0] * (x + b.w / 2) / 1000 + B.n[0] * b.d / 2000, B.a[1] + B.u[1] * (x + b.w / 2) / 1000 + B.n[1] * b.d / 2000];
+    m.position.set(c[0], f.elev + (b.z + b.h / 2) / 1000, c[1]);
+  }
+  function layoutBlocks() {
+    var B = W.B, BW = window.boilerWall;
+    B.items = BW.items(curCtx());
+    var seen = {};
+    B.items.forEach(function (b) {
+      var m = B.mesh[b.id]; seen[b.id] = 1;
+      if (!m) { m = B.mesh[b.id] = makeBlock(b); B.grp.add(m); }
+      m.userData.blk = b; placeMesh(m, b, b.x);
+    });
+    Object.keys(B.mesh).forEach(function (id) { if (!seen[id]) { B.grp.remove(B.mesh[id]); delete B.mesh[id]; } });
+  }
+  function pipeInfo() {
+    var BW = window.boilerWall, sp = BW.spans(curCtx()), ts = BW.tankSpan(curCtx()), t = [];
+    if (sp.length) t.push('котёл - узел ' + fm(Math.max.apply(null, sp)));
+    if (ts != null) t.push('котёл - бойлер ' + fm(ts));
+    return t;
+  }
+  function grabBlock(b) {
+    W.heldB = { it: b, prevX: b.x, x: b.x, bad: '' };
+    W.hi.visible = false; toast('Взято: ' + b.name + '. Ведите вдоль стены, клик - поставить, правая кнопка - вернуть', false);
+  }
+  function holdBlock(f) {
+    var T = W.T, B = W.B, h = W.heldB, it = h.it, BW = window.boilerWall, ray = W.ray, pl = new T.Plane(new T.Vector3(0, 1, 0), -f.elev), pt = new T.Vector3();
+    ray.setFromCamera({ x: 0, y: 0 }, W.cam);
+    if (ray.ray.intersectPlane(pl, pt)) {
+      var s = ((pt.x - B.a[0]) * B.u[0] + (pt.z - B.a[1]) * B.u[1]) * 1000 - it.w / 2;
+      h.x = Math.max(0, Math.min(Math.max(0, B.L - it.w), Math.round(s / 10) * 10));
+    }
+    var list = B.items.map(function (q) { return q.id === it.id ? Object.assign({}, q, { x: h.x }) : q; }), bad = BW.overlaps(list, 30)[0], other = null;
+    if (bad) { var oid = bad.a === it.id ? bad.b : (bad.b === it.id ? bad.a : null); if (oid) other = B.items.filter(function (q) { return q.id === oid; })[0]; }
+    h.bad = bad && other ? 'пересекается с «' + other.name + '»' : '';
+    placeMesh(B.mesh[it.id], it, h.x);
+    var rc = blockRect(it, h.x), pos = W.ghost.geometry.attributes.position, y = f.elev + 0.03, i;
+    for (i = 0; i < 4; i++) pos.setXYZ(i, rc[i][0], y, rc[i][1]);
+    pos.needsUpdate = true; W.ghost.visible = true; W.ghost.material.color.setHex(h.bad ? 0xef4444 : 0x22c55e);
+    W.hi.visible = false;
+  }
+  function placeBlock() {
+    var h = W.heldB, B = W.B; if (!h) return;
+    if (h.bad) { toast('Сюда нельзя: ' + h.bad, true); return; }
+    var it = h.it, dx = Math.round(h.x - it.base), o = clone(B.ovr) || {}, prev = clone(B.ovr);
+    if (it.key === 'boilers') { o.boilers = o.boilers || []; o.boilers[it.i] = dx; } else o[it.key] = dx;
+    W.undo.push({ ovr: prev || null });
+    setBoilerOvr(o, 'Поставлено: ' + it.name);
+  }
+  function cancelBlock() {
+    var h = W.heldB; if (!h) return;
+    placeMesh(W.B.mesh[h.it.id], h.it, h.prevX); W.heldB = null; W.ghost.visible = false;
+  }
+  /** Записать сдвиги в калькулятор, пересчитать смету и обновить вид; msg - первая часть сообщения. */
+  function setBoilerOvr(ovr, msg) {
+    var B = W.B, BW = window.boilerWall, before = pipeInfo();
+    var any = ovr && (ovr.hydro || ovr.tankH || ovr.tankD || ovr.indirect || (ovr.boilers || []).some(Boolean));
+    ovr = any ? clone(ovr) : null;
+    if (ovr) { var ts = BW.tankSpan(curCtx(ovr)); if (ts != null) ovr.tankSpanMm = Math.round(ts); }
+    B.ovr = ovr || {};
+    try { B.app.setBoilerWallOvr(ovr); } catch (e) { console.warn('[plan_walk] пересчёт сметы:', e); toast('Смета не пересчиталась: ' + (e && e.message || e), true); }
+    layoutBlocks(); W.heldB = null; W.ghost.visible = false;
+    var after = pipeInfo();
+    toast(msg + (after.length ? '. Смета пересчитана: ' + after.join(', ') + (before.join() !== after.join() ? ' (было: ' + before.join(', ') + ')' : '') : '. Смета пересчитана'), false);
+  }
 
   // ── выход ───────────────────────────────────────────────────────────
   function exit(silent) {
@@ -476,6 +631,7 @@
     w.box.classList.remove('p3w-on');
     if (w.panel) w.panel.style.display = '';
     w.sprites.forEach(function (o) { o.visible = true; });
+    (w.stubs || []).forEach(function (o) { o.visible = true; });
     S.scene.background = null; S.walk = null; S.ctl.enabled = true;
     if (!silent) { try { w.ctx.S.r.setSize(w.box.clientWidth, w.box.clientHeight); } catch (e) { } }
     try { var b = document.getElementById('p3d_cutbtn'); if (b && !b.classList.contains('on')) b.click(); } catch (e) { }
