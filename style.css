@@ -21556,21 +21556,18 @@ body.dark-mode .save-remind-field input { background: #121212; border-color: #4B
 .sg-cmp-tbl small { color: var(--text-sec, #6b7280); font-size: 10.5px; }
 .sg-cmp-base { color: var(--text-sec, #6b7280); }
 .sg-cmp-note { margin-top: 6px; color: var(--text-sec, #6b7280); font-size: 11px; line-height: 1.45; }
-/* Подсветка позиции: матовое стекло в духе Apple, одна сплошная плашка без разделителей между ячейками */
+/* Подсветка позиции: «жидкое стекло» без размытия фона (backdrop-filter тормозил и мылил иконки). Только заливка и блики, одна плашка без разделителей между ячейками. */
 #print-area tr.sg-row-hl td {
-    background: rgba(10, 132, 255, 0.10) !important;
-    -webkit-backdrop-filter: saturate(160%) blur(6px);
-    backdrop-filter: saturate(160%) blur(6px);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.70) 0%, rgba(10, 132, 255, 0.10) 100%) !important;
     border-left-color: transparent !important;
     border-right-color: transparent !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 rgba(10, 132, 255, 0.16);
-    transition: background-color .25s ease;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(10, 132, 255, 0.22), inset 0 -8px 12px -10px rgba(10, 132, 255, 0.35);
 }
-#print-area tr.sg-row-hl td:first-child { border-radius: 12px 0 0 12px; box-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 -1px 0 rgba(10,132,255,.16), inset 1px 0 0 rgba(255,255,255,.45); }
-#print-area tr.sg-row-hl td:last-child { border-radius: 0 12px 12px 0; box-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 -1px 0 rgba(10,132,255,.16), inset -1px 0 0 rgba(255,255,255,.45); }
-body.dark-mode #print-area tr.sg-row-hl td { background: rgba(120, 170, 255, 0.14) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(255,255,255,.06); }
-body.dark-mode #print-area tr.sg-row-hl td:first-child { box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(255,255,255,.06), inset 1px 0 0 rgba(255,255,255,.10); }
-body.dark-mode #print-area tr.sg-row-hl td:last-child { box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 -1px 0 rgba(255,255,255,.06), inset -1px 0 0 rgba(255,255,255,.10); }
+#print-area tr.sg-row-hl td:first-child { border-radius: 16px 0 0 16px; box-shadow: inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(10,132,255,.22), inset 0 -8px 12px -10px rgba(10,132,255,.35), inset 1px 0 0 rgba(255,255,255,.8); }
+#print-area tr.sg-row-hl td:last-child { border-radius: 0 16px 16px 0; box-shadow: inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(10,132,255,.22), inset 0 -8px 12px -10px rgba(10,132,255,.35), inset -1px 0 0 rgba(255,255,255,.8); }
+body.dark-mode #print-area tr.sg-row-hl td { background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(120, 170, 255, 0.10) 100%) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(255,255,255,.06); }
+body.dark-mode #print-area tr.sg-row-hl td:first-child { box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(255,255,255,.06), inset 1px 0 0 rgba(255,255,255,.18); }
+body.dark-mode #print-area tr.sg-row-hl td:last-child { box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -1px 0 rgba(255,255,255,.06), inset -1px 0 0 rgba(255,255,255,.18); }
 #print-area tr.sg-row-flash td { animation: sg-flash 1.8s ease-out; }
 @keyframes sg-flash { 0%, 40% { background: rgba(250, 204, 21, 0.55); } 100% { background: transparent; } }
 .sg-summary { display: none !important; } /* пояснение под схемой отключено для всех (20.11.2026) */
