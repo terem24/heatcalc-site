@@ -658,8 +658,41 @@
         var r = await sb.rpc('set_shared_invoice_status', { p_id: F.id, p_status: 'confirmed', p_comment: null });
         if (r.error) throw r.error;
         F.status = 'confirmed';
+        this.tellMaster(sb);
       } catch (e) { F.err = 'Не получилось отправить согласие. Попробуйте ещё раз или позвоните мастеру.'; }
       F.busy = false; this.render();
+    },
+
+    // Сообщить мастеру о согласии: так же, как делает старая страница сметы.
+    // Статус уже сохранён; ошибки здесь заказчику не показываем.
+    tellMaster: function (sb) {
+      var F = this.fin, d = F.data || {}, oi = d.object_info || {}, mi = d.manager_info || {};
+      var U = 'https://ahanbwugsmcyvrwbmtlx.supabase.co/functions/v1/';
+      var H = { 'Content-Type': 'application/json', apikey: 'sb_publishable_gcMJ-PvJmKavObbnePFGZQ_O-pu5O2p' };
+      var post = function (fn, body) {
+        return fetch(U + fn, { method: 'POST', headers: H, body: JSON.stringify(body) }).catch(function () {});
+      };
+      (async function () {
+        try {
+          var rowId = null;
+          if (oi.sequence_id) {
+            var r = await sb.from('invoice_events').insert([{
+              calc_id: String(oi.sequence_id), event: 'confirmed',
+              project_name: oi.projectName || 'Без названия',
+              meta: { comment: '', kp_version: oi.kp_version || null, device: 'новый вид', viewer: 'client' }
+            }]).select('id');
+            if (!r.error && r.data && r.data[0]) rowId = String(r.data[0].id);
+          }
+          if (rowId) post('send-push', { reason: 'invoice_event', id: rowId });
+        } catch (e) {}
+        post('send-push', { reason: 'shared_invoice', id: String(F.id) });
+        if (mi.email) post('mail-status', {
+          to: mi.email, projectName: oi.projectName || 'Новый объект',
+          statusText: 'Поздравляем! Смета одобрена заказчиком!', comment: '',
+          invoiceUrl: location.origin + '/invoice.html?id=' + F.id,
+          calcId: oi.sequence_id ? String(oi.sequence_id) : '', event: 'confirmed'
+        });
+      })();
     },
 
     capsuleHtml: function () {
