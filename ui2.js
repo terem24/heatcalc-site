@@ -118,14 +118,7 @@
     mount: function (app) {
       this.app = app;
       this.customer = !!app._ui2Customer;
-      if (!this.customer && !document.querySelector('.ui2-pill')) {
-        var b = document.createElement('button');
-        b.type = 'button'; b.className = 'ui2-pill';
-        b.innerHTML = ico('spark') + 'Новый дизайн';
-        b.title = 'Новый дизайн для покупателя (тест, видят только администраторы)';
-        b.onclick = function () { UI2.show(); };
-        document.body.appendChild(b);
-      }
+      if (!this.customer) this.pill(!!app._ui2Offer);
       if (this.customer && app._ui2Auto && !this.open && !this._autoOpened) { this._autoOpened = true; this.show(); return; }
       try {
         var q = new URLSearchParams(location.search).get('ui2');
@@ -135,6 +128,23 @@
           if (fin && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fin)) this.openFinal(fin);
         }
       } catch (e) { }
+    },
+    // Плашка входа в новый вид: у администратора всегда («Новый дизайн»), у посетителя, который
+    // ушёл в обычный вид, — «Новый вид» (возврат; выбор «обычный» при этом снимается)
+    pill: function (offer) {
+      var old = document.querySelector('.ui2-pill'); if (old) old.remove();
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'ui2-pill';
+      b.innerHTML = ico('spark') + (offer ? 'Новый вид' : 'Новый дизайн');
+      b.title = offer ? 'Вернуться в новый вид' : 'Новый дизайн для покупателя (тест, видят только администраторы)';
+      b.onclick = function () { offer ? UI2.returnToNew() : UI2.show(); };
+      document.body.appendChild(b);
+    },
+    returnToNew: function () {
+      try { localStorage.removeItem(this.app.UI2_PREF_LS); } catch (e) { }
+      var b = document.querySelector('.ui2-pill'); if (b) b.remove();
+      this.app._ui2Offer = false; this.app._ui2Customer = true; this.customer = true;
+      this.step = 1; this.show();
     },
     destroy: function () {
       if (this.open) this.close(false);
@@ -189,12 +199,21 @@
 
     // Обычный вид: если расчёт уже есть, предлагаем взять его параметры с собой
     toNormal: async function () {
-      if (this.customer && this.fin && this.fin.id) { location.href = 'invoice.html?id=' + encodeURIComponent(this.fin.id); return; }
-      if (this.step < 2 || !this.p || !this.result || this.result.error) { this.rememberClassic(); this.close(false); return; }
+      if (this.customer && this.fin && this.fin.id) {
+        try { localStorage.setItem('hc_ui2_final', this.fin.id); } catch (e) { }
+        location.href = 'invoice.html?id=' + encodeURIComponent(this.fin.id); return;
+      }
+      if (this.step < 2 || !this.p || !this.result || this.result.error) { this.rememberClassic(); this.close(false); this.offerBack(); return; }
       var ans = await this.app.confirmChoice('Дом ' + this.p.area + ' м²: параметры и смета. Текущая смета в калькуляторе будет заменена.',
         'Перенести этот расчёт в обычный вид?', 'Перенести расчёт', 'Нет, вернуть как было');
-      if (ans === true) { this.rememberClassic(); this.close(true); }
-      else if (ans === false) { this.rememberClassic(); this.close(false); }
+      if (ans === true) { this.rememberClassic(); this.close(true); this.offerBack(); }
+      else if (ans === false) { this.rememberClassic(); this.close(false); this.offerBack(); }
+    },
+    // После ухода в обычный вид посетитель видит плашку «Новый вид» — путь назад
+    offerBack: function () {
+      if (!this.customer) return;
+      this.customer = false; this.app._ui2Customer = false; this.app._ui2Offer = true;
+      this.pill(true);
     },
     // Посетитель выбрал обычный вид: больше сам не открываем (только у посетителей, у администратора выбор не хранится)
     rememberClassic: function () {
