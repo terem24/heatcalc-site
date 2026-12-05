@@ -522,7 +522,7 @@
 
   // ── проверка разметки: что на подложке ещё не обведено, где контур разорван ──────────
   var uShow = 'both';      // что видно на шаге «Стены»: 'both' | 'marks' (только разметка) | 'under' (только план)
-  var uDim = 0.5;          // насколько подложка приглушена, 0..0.9
+  var uDim = 0.65;         // насколько подложка приглушена, 0..0.9 (0,65 с 05.12.2026: стены читаются поверх плана)
   var showUncov = true;    // штриховка необведённых стен
   var focusPt = null;      // место, к которому послали кнопкой «К проблеме»: кольцо мигает пару секунд
   var issueI = -1;
@@ -668,8 +668,8 @@
     var sw = function (bg, extra) { return '<i style="display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-2px;background:' + bg + ';' + (extra || '') + '"></i>'; };
     var bs = 'display:inline-block;width:auto;padding:3px 9px;margin:3px 4px 0 0;font-size:12px;';
     var h = '<div style="margin-top:8px;font-size:12px;line-height:1.7">' +
-      '<span style="margin-right:10px;white-space:nowrap">' + sw('#fbbf24') + 'Наружная</span>' +
-      '<span style="margin-right:10px;white-space:nowrap">' + sw('#34d399') + 'Внутренняя</span>' +
+      '<span style="margin-right:10px;white-space:nowrap">' + sw(G.darkPlan ? '#eceef2' : '#1f2937', 'border:1px solid rgba(128,128,128,.5)') + 'Наружная</span>' +
+      '<span style="margin-right:10px;white-space:nowrap">' + sw(G.darkPlan ? '#969eac' : '#64748b') + 'Внутренняя</span>' +
       (over ? '<span style="margin-right:10px;white-space:nowrap">' + sw('repeating-linear-gradient(135deg,#ef4444 0 2px,rgba(239,68,68,.25) 2px 4px)') + 'Не обведено</span>' : '') +
       '<span style="white-space:nowrap">' + sw('transparent', 'border:2px solid #ef4444;border-radius:50%;box-sizing:border-box') + 'Разрыв</span>';
     var ok = !is.gaps && !is.unc;
@@ -719,8 +719,13 @@
     // Цвета не сливаются с планом (серый) и с окнами (синий): наружные жёлтые, внутренние зелёные, красный - «не обведено» и разрыв.
     // Вне шага «Стены» стены лишь намечены тонкой линией.
     var quiet = G.mode !== 'wall';
-    var FILL_IMG = quiet ? { ext: 'rgba(251,191,36,0.10)', int: 'rgba(52,211,153,0.08)' } : { ext: 'rgba(251,191,36,0.50)', int: 'rgba(52,211,153,0.48)' },
-      EDGE_IMG = quiet ? { ext: 'rgba(251,191,36,0.55)', int: 'rgba(52,211,153,0.55)' } : { ext: '#fbbf24', int: '#34d399' };
+    // 05.12.2026: вместо жёлтого и зелёного - сплошная «заливка разреза», как на чертеже: на приглушённом плане сразу
+    // видно, где стена есть, а где её нет. Наружные - светлые (в светлой теме тёмные), перегородки - серые.
+    var dp = !!G.darkPlan;
+    var FILL_IMG = quiet ? (dp ? { ext: 'rgba(236,238,242,0.14)', int: 'rgba(160,166,178,0.12)' } : { ext: 'rgba(31,41,55,0.12)', int: 'rgba(100,116,139,0.10)' })
+      : (dp ? { ext: 'rgba(236,238,242,0.92)', int: 'rgba(150,158,172,0.9)' } : { ext: 'rgba(31,41,55,0.88)', int: 'rgba(100,116,139,0.82)' }),
+      EDGE_IMG = quiet ? (dp ? { ext: 'rgba(236,238,242,0.5)', int: 'rgba(160,166,178,0.45)' } : { ext: 'rgba(31,41,55,0.5)', int: 'rgba(100,116,139,0.45)' })
+      : (dp ? { ext: '#f4f5f7', int: '#aeb4c0' } : { ext: '#111827', int: '#475569' });
     (w || []).forEach(function (s, i) {
       var t = thickPx(s), dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], l = Math.hypot(dx, dy) || 1;
       var ux = dx / l, uy = dy / l, nx = -uy, ny = ux, h = t / 2;
@@ -742,11 +747,11 @@
         cx.lineTo((B[0] - nx * h) * kk, (B[1] - ny * h) * kk);
         cx.lineTo((A[0] - nx * h) * kk, (A[1] - ny * h) * kk);
         cx.closePath();
-        if (overImg && !quiet) { cx.lineWidth = 4; cx.strokeStyle = 'rgba(0,0,0,.55)'; cx.stroke(); }   // тёмная обводка: разметка видна на любом фоне
+        if (overImg && !quiet) { cx.lineWidth = 4; cx.strokeStyle = dp ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.7)'; cx.stroke(); }   // обводка: разметка видна на любом фоне
         cx.fillStyle = overImg ? FILL_IMG[kk2] : ((G.rvWallFill && G.rvWallFill(cx, kk2, dark)) || COL[kk2][dark]);
         cx.globalAlpha = overImg ? 1 : 0.92; cx.fill(); cx.globalAlpha = 1;
         cx.lineWidth = i === sel ? 3 : (overImg ? (quiet ? 1 : 2) : 1);
-        cx.strokeStyle = i === sel ? '#ffffff' : (overImg ? EDGE_IMG[kk2] : (dark ? '#1f2937' : '#0b1220'));
+        cx.strokeStyle = i === sel ? (dp ? '#818cf8' : '#2563eb') : (overImg ? EDGE_IMG[kk2] : (dark ? '#1f2937' : '#0b1220'));
         cx.stroke();
       });
     });
@@ -783,11 +788,14 @@
       cx.beginPath(); cx.arc(focusPt.p[0] * kk, focusPt.p[1] * kk, (0.3 + ph * 0.7) * ppm() * kk, 0, 7);
       cx.lineWidth = 3; cx.strokeStyle = 'rgba(248,113,113,' + (1 - ph) + ')'; cx.stroke();
     }
-    // подписи длин
+    // подписи длин: у всех стен - только инструментом «Размер» или на пустом листе; поверх плана - у выбранной и под курсором
+    // (05.12.2026: подпись у каждой из 30 стен поверх чертежа с его размерами - каша)
     cx.font = '11px system-ui'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    var allLen = !overImg || (G.mode === 'wall' && tool === 'size');
     (w || []).forEach(function (s, i) {
       var len = dist(s.a, s.b);
       if (len / ppm() < 0.3) return;
+      if (!allLen && i !== sel && i !== hoverW) return;
       var mx = (s.a[0] + s.b[0]) / 2, my = (s.a[1] + s.b[1]) / 2;
       var dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], l = Math.hypot(dx, dy) || 1;
       var off = thickPx(s) / 2 + 9 / kk;

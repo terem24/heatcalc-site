@@ -1231,6 +1231,9 @@
     return { t: ROOF_TYPES.some(function (q) { return q[0] === o.t; }) ? o.t : 'gable', rot: (o.rot | 0) & 3, a: Math.max(10, Math.min(45, (o.a | 0) || 30)), m: ROOF_KINDS.indexOf(o.m) >= 0 ? o.m : 'roof', ch: !!o.ch, dw: !!o.dw, oh: isFinite(o.oh) && o.oh !== null ? Math.max(0, Math.min(1, +o.oh)) : 0.45, ph: isFinite(o.ph) && o.ph !== null ? Math.max(0, Math.min(1.2, +o.ph)) : 0.34 };
   })();
   function roofSave() { try { localStorage.setItem('p3d_roof', JSON.stringify(roofSet)); } catch (e) { } }
+  /** Крышу выбирали (тип, цвет, уклон в блоке «Стены, окна и крыша»): до этого слой «Крыша» выключен - дом без крыши,
+   *  которой никто не задавал, и без её тени. */
+  function roofChosen() { try { return !!localStorage.getItem('p3d_roof'); } catch (e) { return false; } }
 
   /**
    * Крыша по габариту верхнего этажа: двускатная, вальмовая, односкатная или плоская; конёк (скат) поворачивается, уклон и цвет выбираются.
@@ -1370,6 +1373,9 @@
     else if (b.hasAttribute('data-rm')) roofSet.m = b.getAttribute('data-rm');
     else if (b.hasAttribute('data-rx')) { var kx = b.getAttribute('data-rx'); roofSet[kx] = !roofSet[kx]; }
     roofSave(); roofRebuild(); wallsRender();
+    // выбрали крышу - показываем её: слой «Крыша» включается, разрез снимается (под разрезом крыши не видно)
+    var rc = panel && panel.querySelector('input[data-l="roof"]'); if (rc) rc.checked = true;
+    if (S && S.cutV != null && S.cutV < S.totalH + 0.4) cutToggle(false); else if (S) cutShadows(null);
   }
 
   function build(m, data) {
@@ -1592,10 +1598,12 @@
     });
     // основание под домом
     var cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2, span = Math.max(maxX - minX, maxZ - minZ, 4);
-    var base = new T.Mesh(new T.PlaneGeometry(span * 3, span * 3), new T.ShadowMaterial({ color: 0x1e3a6e, opacity: 0.16 }));
+    // тёмная тема редактора: фон рамки тёмный (plan_theme.js), сетка и тень под домом - под него
+    var darkBg = !document.documentElement.classList.contains('light');
+    var base = new T.Mesh(new T.PlaneGeometry(span * 3, span * 3), new T.ShadowMaterial({ color: darkBg ? 0x000000 : 0x1e3a6e, opacity: darkBg ? 0.45 : 0.16 }));
     base.rotation.x = -Math.PI / 2; base.position.set(cx, -0.012, cz); base.receiveShadow = true; group.add(base);
-    var grid = new T.GridHelper(span * 2.2, Math.round(span * 2.2), 0xd7e1f0, 0xe6edf7); grid.position.set(cx, -0.01, cz);
-    grid.material.transparent = true; grid.material.opacity = 0.55; group.add(grid);
+    var grid = new T.GridHelper(span * 2.2, Math.round(span * 2.2), darkBg ? 0x2c313b : 0xd7e1f0, darkBg ? 0x1d2129 : 0xe6edf7); grid.position.set(cx, -0.01, cz);
+    grid.material.transparent = true; grid.material.opacity = darkBg ? 0.9 : 0.55; group.add(grid);
     // цоколь под домом и пунктирный контур участка (синий, как размерные линии на иллюстрациях)
     var plinth = new T.Mesh(new T.BoxGeometry(maxX - minX + 0.9, 0.12, maxZ - minZ + 0.9), mats.slab);
     plinth.position.set(cx, -0.07, cz); plinth.receiveShadow = true; plinth.castShadow = true; group.add(plinth);
@@ -1688,11 +1696,16 @@
   }
 
   var CUT_H = 1.5;   // отметка разреза по умолчанию: стены ниже подоконников и вся обстановка на виду
+  /** Разрез - на этаже, открытом в плане: на 2 этаже резали на 1,5 м от земли, и 3D показывало пустой 1 этаж (05.12.2026). */
+  function cutAtFloor() {
+    var c = G.cur | 0, f = (S.floors || []).filter(function (x) { return x.i === c; })[0];
+    return f ? f.elev + Math.min(CUT_H, Math.max(0.5, f.h - 0.3)) : CUT_H;
+  }
   function cutToggle(force) {
     if (!S) return;
     var b = document.getElementById('p3d_cutbtn'), rg = document.getElementById('p3d_cut');
     var on2 = typeof force === 'boolean' ? force : (S.r.clippingPlanes.length === 0);
-    var v = on2 ? CUT_H : S.totalH + 0.5;
+    var v = on2 ? cutAtFloor() : S.totalH + 0.5;
     setCut(v); if (rg) rg.value = v;
     if (b) b.classList.toggle('on', on2);
   }
@@ -1704,6 +1717,23 @@
     if (!cut) S.r.clippingPlanes = [];
     else { S.plane.constant = v; S.r.clippingPlanes = [S.plane]; }
     (S.caps || []).forEach(function (c) { c.visible = cut && v > c.userData.ya + 0.001 && v < c.userData.yb - 0.001; if (c.visible) c.position.y = v - 0.002; });
+    cutShadows(cut ? v : null);
+  }
+  /**
+   * Срез отрезает видимое, но не тень: плоскость среза three.js в карту теней не идёт. Без этого срезанные крыша и второй
+   * этаж бросали на участок большую тень того, чего на экране нет (05.12.2026). Крыша при срезе скрыта целиком,
+   * у фигур целиком выше среза тень выключается; без среза всё как было.
+   */
+  function cutShadows(v) {
+    var rc = panel && panel.querySelector('input[data-l="roof"]'), roofOn = rc ? rc.checked : roofChosen();
+    (S.lg.roof || []).forEach(function (g) { g.visible = v == null && roofOn; });
+    if (!S.box3) S.box3 = new S.T.Box3();
+    S.group.traverse(function (o) {
+      if (!o.isMesh || o.isLineSegments) return;
+      if (o.userData.cs === undefined) { o.userData.cs = o.castShadow; S.box3.setFromObject(o); o.userData.y0 = S.box3.min.y; }
+      if (!o.userData.cs || o.userData.origMat) return;          // призрак «только инженерка» тень не бросает и так
+      o.castShadow = v == null || o.userData.y0 < v;
+    });
   }
 
   // ── ролик «Сборка дома»: стены растут вверх (на срезе видны слои), затем фасад, крыша и обстановка ──
@@ -1944,7 +1974,7 @@
     });
     h += '<div style="margin-top:4px;font-weight:700;font-size:11px;letter-spacing:.06em;opacity:.7">СЛОИ <span style="font-weight:400;opacity:.7">трубы ×2</span></div>';
     LAYERS.forEach(function (l) { h += '<label><input type="checkbox" data-l="' + l[0] + '" checked> ' + l[1] + '</label>'; });
-    h += '<label title="Крыша по габариту дома: тип, поворот, уклон и цвет - в блоке «Стены, окна и крыша». Видна, когда разрез выключен"><input type="checkbox" data-l="roof" checked> Крыша</label>';
+    h += '<label title="Крыша по габариту дома: тип, поворот, уклон и цвет - в блоке «Стены, окна и крыша». Видна, когда разрез выключен"><input type="checkbox" data-l="roof"' + (roofChosen() ? ' checked' : '') + '> Крыша</label>';
     panel.innerHTML = h + '</div><button type="button" data-walls="1" class="p3d-link" title="Необязательно: материал и слои наружных стен и тип окон, отделка фасада, крыша и влияние на теплопотери">Стены, окна и крыша \u25b8</button><div class="p3d-walls" style="display:none"></div>';
     panel.onclick = function (e) {
       var x = e.target.closest && e.target.closest('[data-kpx]');
@@ -1991,6 +2021,7 @@
       }
       else if (t.getAttribute && t.getAttribute('data-l') != null) {
         (S.lg[t.getAttribute('data-l')] || []).forEach(function (grp) { grp.visible = t.checked; });
+        if (t.getAttribute('data-l') === 'roof') cutShadows(S.cutV != null && S.cutV < S.totalH + 0.4 ? S.cutV : null);
       } else if (t.getAttribute && t.getAttribute('data-f') != null) {
         S.floors.forEach(function (f) { if (String(f.i) === t.getAttribute('data-f')) f.g.visible = t.checked; });
       }
