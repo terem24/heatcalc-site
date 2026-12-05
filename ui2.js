@@ -84,8 +84,13 @@
     if (m) { p.floors = Math.min(2, Math.max(1, +m[1])); src.floors = 1; }
     else if (/двух\s*этаж|2\s*этажа/.test(t)) { p.floors = 2; src.floors = 1; }
     else if (/одно\s*этаж/.test(t)) { p.floors = 1; src.floors = 1; }
-    if (/газ/.test(t)) { p.fuel = 'gas'; src.fuel = 1; }
-    else if (/электр|электро/.test(t)) { p.fuel = 'el'; src.fuel = 1; }
+    // Газ и электрокотёл можно вместе (газовый + резервный электро). «Газобетон», «газосиликат»,
+    // «без газа», «газа нет» — не газовый котёл
+    var t2 = t.replace(/газо(?:бетон|силикат|блок)\S*/g, ' ');
+    var noGas = /(?:без|нет)\s+газ|газа?\s+нет/.test(t2);
+    var hasGas = !noGas && /газ/.test(t2), hasEl = /электр/.test(t2);
+    if (hasGas || hasEl) { p.fuel = hasGas && hasEl ? 'both' : hasGas ? 'gas' : 'el'; src.fuel = 1; }
+    else if (noGas) { p.fuel = 'el'; src.fuel = 1; }
     if (/радиатор|батаре/.test(t)) { p.rad = true; src.sys = 1; }
     if (/тепл\S* пол/.test(t)) { p.tp = true; src.sys = 1; }
     if (/бойлер|водонагрев|горяч/.test(t)) { p.hw = true; src.hw = 1; }
@@ -108,6 +113,22 @@
     p.src = src;
     return p;
   }
+
+  // Котёл: 'gas' — газовый, 'el' — электро, 'both' — газовый и резервный электрокотёл
+  function fuelsOf(f) { return f === 'both' ? ['gas', 'el'] : f === 'el' ? ['el'] : ['gas']; }
+  // Площадь — в пределах калькулятора (app.MAX_AREA), иначе экран и смета покажут разные дома
+  var AREA_MIN = 20;
+  function areaMax() { var a = typeof UI2 !== "undefined" && UI2.app; return (a && a.MAX_AREA) || 360; }
+  function clampArea(v) { v = Math.round(+v || 0); return v > 0 ? Math.min(areaMax(), Math.max(AREA_MIN, v)) : 0; }
+  // Город — так же, как его ищет applyOprosData: точное имя или начало имени
+  function findCity(name) {
+    if (typeof CITIES_DB === 'undefined' || !name) return null;
+    var key = String(name).trim().toLowerCase();
+    if (!key) return null;
+    return CITIES_DB.find(function (c) { return String(c.name).toLowerCase() === key; })
+      || CITIES_DB.find(function (c) { return String(c.name).toLowerCase().indexOf(key) === 0; }) || null;
+  }
+  function fuelText(f) { return f === 'both' ? 'газ и электрокотёл' : f === 'el' ? 'электричество' : 'газ'; }
 
   // ---------- сам модуль ----------
   var UI2 = {
@@ -327,6 +348,7 @@
     },
     // То, чего нет в тексте, — разумное умолчание, но помечено «уточните»
     withDefaults: function (p) {
+      if (p.area) { var a = clampArea(p.area); if (a !== p.area) { p.area = a; if (p.src) delete p.src.area; } }
       if (!p.area) p.area = 120;
       if (!p.floors) p.floors = p.area > 180 ? 2 : 1;
       if (!p.fuel) p.fuel = 'gas';
@@ -357,12 +379,12 @@
         '<h1>' + (parsedAny ? 'Вот что я понял.' : 'Пара вопросов о доме.') + '<br><span>Остальное посчитаю сам.</span></h1>' +
         (p.flat ? '<div class="u-hint u-sub" style="margin-left:0">Квартиры в новом виде пока не считаются — посчитаю как дом.</div>' : '') +
         '<div class="u-cap">Дом</div><div class="u-grp">' +
-        '<div class="u-rw' + warn('area') + '">Площадь' + note('area') + '<span class="u-val">' + ai('area') + '<input class="u-num" type="number" min="20" max="360" value="' + p.area + '" onchange="UI2.set(\'area\', +this.value)"> м²</span></div>' +
+        '<div class="u-rw' + warn('area') + '">Площадь' + note('area') + '<span class="u-val">' + ai('area') + '<input class="u-num" type="number" min="' + AREA_MIN + '" max="' + areaMax() + '" value="' + p.area + '" onchange="UI2.set(\'area\', this.value)"> м²</span></div>' +
         '<div class="u-rw' + warn('floors') + '">Этажей' + note('floors') + '<span class="u-val">' + ai('floors') + seg('floors', [[1, '1'], [2, '2']]) + '</span></div>' +
-        '<div class="u-rw' + warn('city') + '">Город' + note('city') + '<span class="u-val">' + ai('city') + '<input class="u-text" list="ui2-cities" value="' + esc(p.city) + '" onchange="UI2.set(\'city\', this.value)"></span></div>' +
+        '<div class="u-rw' + (p.cityBad ? ' warn' : warn('city')) + '">Город' + (p.cityBad ? '<span class="u-note">нет в списке, считаю по Москве</span>' : note('city')) + '<span class="u-val">' + ai('city') + '<input class="u-text" list="ui2-cities" value="' + esc(p.city) + '" onchange="UI2.set(\'city\', this.value)"></span></div>' +
         '</div><datalist id="ui2-cities">' + cityList + '</datalist>' +
         '<div class="u-cap">Тепло и вода</div><div class="u-grp">' +
-        '<div class="u-rw' + warn('fuel') + '">Котёл' + note('fuel') + '<span class="u-val">' + ai('fuel') + seg('fuel', [['gas', 'Газ'], ['el', 'Электро']]) + '</span></div>' +
+        '<div class="u-rw' + warn('fuel') + '">Котёл' + note('fuel') + '<span class="u-val">' + ai('fuel') + seg('fuel', [['gas', 'Газ'], ['el', 'Электро'], ['both', 'Оба']]) + '</span></div>' +
         '<div class="u-rw' + warn('sys') + '">Отопление' + note('sys') + '<span class="u-val">' + ai('sys') +
         '<div class="u-seg">' + [['rad', 'Радиаторы'], ['tp', 'Тёплый пол'], ['both', 'Оба']].map(function (o) {
           return '<button type="button" class="' + (sysVal === o[0] ? 'on' : '') + '" onclick="UI2.setSys(\'' + o[0] + '\')">' + o[1] + '</button>';
@@ -389,7 +411,13 @@
         '<button type="button" class="u-cta" onclick="UI2.go(3)">Открыть смету</button>';
     },
     set: function (k, v) {
-      var p = this.p; p[k] = v; p.ok = p.ok || {};
+      var p = this.p;
+      if (k === 'area') { v = clampArea(v); if (!v) { this.render(); return; } }
+      if (k === 'city') {
+        v = String(v || '').trim(); if (!v) { this.render(); return; }
+        var c = findCity(v); p.cityBad = !c; if (c) v = c.name; p.cityLabel = null;
+      }
+      p[k] = v; p.ok = p.ok || {};
       p.ok[k === 'tp' || k === 'rad' ? 'sys' : k] = 1;
       this.render();
     },
@@ -414,7 +442,7 @@
         s.disabledSections = []; s.customWorks = {}; s.optItems = {}; s.userAddedEq = [];
         s.water = false; s.waterInput = false; s.well = false; s.ventilationEnabled = false; s.snowMelt = false;
         s.selectedCity = null; s.projectName = 'Новый дизайн, дом ' + p.area + ' м²';
-        app.applyOprosData({ area: p.area, floors: p.floors, rad: p.rad, tp: p.tp, fuel: p.fuel, hw: p.hw, city: p.city,
+        app.applyOprosData({ area: p.area, floors: p.floors, rad: p.rad, tp: p.tp, fuel: p.fuel === 'el' ? 'el' : 'gas', fuels: fuelsOf(p.fuel), hw: p.hw, city: p.cityBad ? 'Москва' : p.city,
           tpArea: p.tp ? Math.round(p.area * (p.rad ? 0.3 : 0.85)) : 0 });
         app.render();
         var items = (app.currentEquipmentList || []).filter(function (i) { return !i.isOpt && !i.custSupply && (i.sum || 0) > 0; });
@@ -438,7 +466,7 @@
     viewEstimate: function () {
       var p = this.p;
       var city = p.cityLabel || p.city;
-      var what = [p.fuel === 'gas' ? 'газ' : 'электричество', p.rad && p.tp ? 'радиаторы и тёплый пол' : p.tp ? 'тёплый пол' : 'радиаторы', p.hw ? 'горячая вода' : ''].filter(Boolean).join(' · ');
+      var what = [fuelText(p.fuel), p.rad && p.tp ? 'радиаторы и тёплый пол' : p.tp ? 'тёплый пол' : 'радиаторы', p.hw ? 'горячая вода' : ''].filter(Boolean).join(' · ');
       return '<div style="padding-top:28px;max-width:860px">' +
         '<a class="u-back" onclick="UI2.go(2)">' + ico('back', '', 'width:16px;height:16px;stroke-width:2.2') + 'Параметры</a>' +
         '<div class="u-est-head"><div><h1 style="font-size:40px">Дом, ' + p.area + ' м²</h1>' +
@@ -620,7 +648,7 @@
     // Ответы в формате опросника для ссылки ?opros=… (имени и телефона в ней нет)
     calcPayload: function () {
       var p = this.p;
-      var d = { city: p.city, area: p.area, floors: p.floors, rad: !!p.rad, tp: !!p.tp, fuel: p.fuel, hw: !!p.hw, from: 'ui2',
+      var d = { city: p.city, area: p.area, floors: p.floors, rad: !!p.rad, tp: !!p.tp, fuel: p.fuel === 'el' ? 'el' : 'gas', fuels: fuelsOf(p.fuel), hw: !!p.hw, from: 'ui2',
         comment: 'Из нового вида, дом ' + p.area + ' м²' };
       return btoa(unescape(encodeURIComponent(JSON.stringify(d)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     },
@@ -640,7 +668,7 @@
         works: works, place: kind === 'wait' ? (L.place.trim() || p.city || rg || 'не указано') : L.place.trim(),
         area: String(Math.max(1, Math.min(9999, Math.round(p.area)))),
         name: L.name.trim(), phone: L.phone.trim(), region: rg, kind: kind,
-        comment: (kind === 'wait' ? 'Ждёт мастера: в регионе монтаж пока не предлагается\n' : '') + 'Из нового вида\nДом: ' + (p.city ? p.city + ', ' : '') + p.area + ' м², ' + (p.floors === 2 ? '2 этажа' : '1 этаж') + ', ' + (p.fuel === 'gas' ? 'газ' : 'электричество') + ', ' + sys +
+        comment: (kind === 'wait' ? 'Ждёт мастера: в регионе монтаж пока не предлагается\n' : '') + 'Из нового вида\nДом: ' + (p.city ? p.city + ', ' : '') + p.area + ' м², ' + (p.floors === 2 ? '2 этажа' : '1 этаж') + ', ' + fuelText(p.fuel) + ', ' + sys +
           ', ' + (p.hw ? 'горячая вода от котла' : 'вода отдельно') + (sum ? '\nПредварительно' + (kind === 'wait' ? ', оборудование' : '') + ': ' + rub(sum) : ''),
         website: (document.getElementById('ui2-l-website') || {}).value || '', consent: true,
         page: location.pathname + '?ui2', src: 'ui2', calc: this.calcPayload()
