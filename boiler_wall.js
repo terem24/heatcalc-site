@@ -187,5 +187,27 @@
     return a.length ? Math.max.apply(null, a) : 0;
   }
 
-  window.boilerWall = { C: C, plan: plan, spans: spans, boilerSpan: boilerSpan, items: items, overlaps: overlaps, tankSpan: tankSpan, tankSize: tankSize, boilerTankSize: boilerTankSize, elWhSize: elWhSize };
+  /**
+   * Добавка к трубе от котлов из-за глубины и высоты, мм: по одной на котёл, порядок как в spans.
+   * dy - на сколько котёл и узел разошлись по глубине (труба идёт в обе стороны), dz - на сколько вертикальный
+   * спуск стал длиннее (короче, если отрицательно) против расчётной раскладки, где всё висит на своих высотах.
+   */
+  function extras(ctx) {
+    var it = items(ctx), h = it.filter(function (q) { return q.id === 'hydro'; })[0];
+    if (!h) return [];
+    return it.filter(function (q) { return q.id.indexOf('boiler') === 0 && q.kind !== 'boiler'; }).map(function (b) {
+      return { dy: Math.abs((b.y || 0) - (h.y || 0)), dz: Math.abs(b.z - h.z) - Math.abs(b.z0 - h.z0) };
+    });
+  }
+  /** То же для пары ближайший котёл - бойлер (общая сумма dy + dz, мм); без бойлера или котлов - null. */
+  function tankExtra(ctx) {
+    var it = items(ctx), t = it.filter(function (q) { return q.id === 'indirect'; })[0];
+    var bs = it.filter(function (q) { return q.id.indexOf('boiler') === 0 && q.kind !== 'boiler'; });
+    if (!t || !bs.length) return null;
+    var tx = t.x + t.w / 2, best = null, bd = 1e18;
+    bs.forEach(function (b) { var d = Math.abs(tx - (b.x + b.w / 2)); if (d < bd) { bd = d; best = b; } });
+    return Math.abs((best.y || 0) - (t.y || 0)) + (Math.abs(best.z - t.z) - Math.abs(best.z0 - t.z0));
+  }
+
+  window.boilerWall = { extras: extras, tankExtra: tankExtra, C: C, plan: plan, spans: spans, boilerSpan: boilerSpan, items: items, overlaps: overlaps, tankSpan: tankSpan, tankSize: tankSize, boilerTankSize: boilerTankSize, elWhSize: elWhSize };
 })();
