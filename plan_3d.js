@@ -1585,7 +1585,7 @@
         fl.walls.forEach(function (w) { [w.a, w.b].forEach(function (p) { topBox.x0 = Math.min(topBox.x0, p[0] - w.t / 2); topBox.x1 = Math.max(topBox.x1, p[0] + w.t / 2); topBox.z0 = Math.min(topBox.z0, p[1] - w.t / 2); topBox.z1 = Math.max(topBox.z1, p[1] + w.t / 2); }); });
       }
       group.add(g);
-      floors.push({ i: fl.i, g: g, top: elev + fl.h, h: fl.h, elev: elev, fl: fl });
+      floors.push({ i: fl.i, g: g, top: elev + fl.h, h: fl.h, elev: elev, fl: fl, ly: ly, ppm: pm });
       totalH = Math.max(totalH, elev + fl.h);
       elev += fl.h + 0.2;
     });
