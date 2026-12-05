@@ -153,7 +153,7 @@ body.dark-mode #ui2, body.dark-mode .ui2-pill {
 
 /* Пока открыт новый вид, плавающие кнопки старого сайта (стрелки прокрутки, ИИ-заполнение, обратная связь) не нужны */
 html.ui2-open .to-top-btn, html.ui2-open .ai-parse-fab, html.ui2-open .desktop-feedback-btn, html.ui2-open .ui2-pill,
-html.ui2-open .hc-cookie-banner, html.ui2-open .hc-cookie-overlay { display: none !important; } /* баннер согласия вернётся, когда новый вид закроют */
+html.ui2-open .hc-cookie-banner, html.ui2-open .hc-cookie-overlay, html.ui2-open .mobile-bottom-nav { display: none !important; } /* баннер согласия вернётся, когда новый вид закроют */
 #ui2 .u-theme { width: 34px; height: 34px; border-radius: 17px; background: var(--u-fill); display: inline-flex; align-items: center; justify-content: center; margin-left: auto; }
 #ui2 .u-theme + .u-close { margin-left: 8px; }
 #ui2 button.u-note { white-space: nowrap; cursor: pointer; background: none; border: 0; padding: 0; font: inherit; color: var(--u-warn); text-decoration: underline; text-underline-offset: 2px; }
