@@ -134,6 +134,14 @@
       var ind = ctx.indirect || {};
       out.push({ id: 'indirect', key: 'indirect', kind: 'boiler', name: ind.el ? 'Электрический водонагреватель' : 'Бойлер косвенного нагрева', x: B.indirect.x, base: B0.indirect.x, w: B.indirect.w, d: B.indirect.w, z: ind.z || 0, h: ind.h || 1200 });
     }
+    // Глубина (отступ от стены) и подъём настенных приборов - из режима «Прогулка»: ovr.dy[id], ovr.dz[id], мм.
+    var oo = (ctx.ovr && typeof ctx.ovr === 'object') ? ctx.ovr : {};
+    out.forEach(function (it) {
+      it.z0 = it.z; it.hang = it.z > 0;
+      it.y = Math.max(0, +(oo.dy || {})[it.id] || 0);
+      it.lift = it.hang ? (+(oo.dz || {})[it.id] || 0) : 0;
+      it.z += it.lift;
+    });
     return out;
   }
 
@@ -144,6 +152,8 @@
       var a = list[i], b = list[j];
       // выше или ниже друг друга не пересекаются: настенный бак над напольным бойлером и так далее
       if (a.z >= b.z + b.h || b.z >= a.z + a.h) continue;
+      // дальше или ближе к стене (глубина): один отодвинули от стены за другого - не пересекаются
+      if ((a.y || 0) >= (b.y || 0) + b.d + g || (b.y || 0) >= (a.y || 0) + a.d + g) continue;
       if (a.x < b.x + b.w + g && b.x < a.x + a.w + g) out.push({ a: a.id, b: b.id });
     }
     return out;
