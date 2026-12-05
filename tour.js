@@ -784,6 +784,8 @@ const Tour = {
     // успевает проставить класс, а tgUser восстанавливается из localStorage
     // сразу при загрузке.
     allowed: function () {
+        // В новом дизайне (ui2) обучения нет: оно показывает подсказки обычного вида
+        if (document.documentElement.classList.contains('ui2-open')) return false;
         try { return !!(typeof app !== 'undefined' && app.state && app.state.tgUser); } catch (e) { return false; }
     },
 
