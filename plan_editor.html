@@ -1442,6 +1442,7 @@ function applyPlanCanvas(c, later) {
   if (UFH) { f.rads = []; delete f.coll; wzFresh[cur] = 1; }   // новый план — разметка с нуля
   delete imgFailed[cur];
   delete maskCache[cur];
+  delete VEC_WALL[cur];
   delete winCache[cur];
   // Канвас уже нарисован — кладём его в кэш как есть: и первая отрисовка
   // быстрее, и карта стен строится сразу, не дожидаясь, пока браузер
@@ -1482,6 +1483,22 @@ function getMask(fi) {
   g.drawImage(imgCache[idx], 0, 0, w, h);
   var d = g.getImageData(0, 0, w, h).data;
   var bar = new Uint8Array(w * h);
+  if (VEC_WALL[idx]) {
+    // План из проекта: стены — штриховка в векторе листа. Картинка для маски не годится (штриховка светлая,
+    // поверх неё размеры, мебель, оси), поэтому стены рисуются из векторных штрихов сплошным чёрным.
+    var vq = VEC_WALL[idx], vc = document.createElement('canvas'); vc.width = w; vc.height = h;
+    var vg = vc.getContext('2d', { willReadFrequently: true });
+    vg.fillStyle = '#fff'; vg.fillRect(0, 0, w, h); vg.fillStyle = '#000'; vg.beginPath();
+    for (var qi = 0; qi < vq.length; qi += 8) {
+      vg.moveTo(vq[qi] * k, vq[qi + 1] * k); vg.lineTo(vq[qi + 2] * k, vq[qi + 3] * k);
+      vg.lineTo(vq[qi + 4] * k, vq[qi + 5] * k); vg.lineTo(vq[qi + 6] * k, vq[qi + 7] * k); vg.closePath();
+    }
+    vg.fill();
+    var vd = vg.getImageData(0, 0, w, h).data;
+    for (var vi = 0, vp = 0; vi < bar.length; vi++, vp += 4) bar[vi] = vd[vp] < 128 ? 1 : 0;
+    maskCache[idx] = { w: w, h: h, k: k, bar: bar };
+    return maskCache[idx];
+  }
   for (var i = 0, p = 0; i < bar.length; i++, p += 4) {
     var r = d[p], gg = d[p + 1], b = d[p + 2];
     var lum = (r * 3 + gg * 6 + b) / 10;
@@ -4848,10 +4865,8 @@ function loadPdfPlan(file, done) {
             renderTabs();
           }
           var fiPage = cur;
-          return pdfDoc.getPage(pno).then(renderPdfPage).then(function () {
-            // План из проекта (АР из CAD): мебель на нём — контурные значки, растровый поиск их не читает и
-            // выдаёт ложные «кровать» и «шкаф». Пустой список — автопоиск не запускается, 3D ставит условную мебель.
-            if (PROJECT_PAGES && DATA.floors[fiPage]) DATA.floors[fiPage].furn = [];
+          return pdfDoc.getPage(pno).then(function (page) {
+            return renderPdfPage(page).then(function () { return vectorFurniture(page, fiPage); });
           });
         });
       });
@@ -4918,7 +4933,7 @@ function loadScriptOnce(src) {
   });
 }
 function projectPlanPages(pdf) {
-  return loadScriptOnce('recognize_geo.js?v=1.3').then(function () { return loadScriptOnce('recognize_files.js?v=2.11'); }).then(function () {
+  return loadScriptOnce('recognize_geo.js?v=1.4').then(function () { return loadScriptOnce('recognize_files.js?v=2.11'); }).then(function () {
     return window.RecognizeFiles.projectSheets(pdf);
   }).then(function (set) {
     if (!set || !set.rooms || !set.rooms.length) return null;
@@ -5011,6 +5026,42 @@ function planCropBox(page) {
   }, function () { return null; });
 }
 
+/** Рамка и масштаб выреза по этажам: пункты листа -> пиксели подложки (нужно, чтобы перенести найденную мебель). */
+var VEC_BOX = {};
+/** Стены плана из проекта — четырёхугольники штриховки в пикселях подложки (8 чисел на штрих), только на время сессии. */
+var VEC_WALL = {};
+
+/**
+ * Мебель плана из проекта — по векторным линиям листа (PlanFurn.fromVector): на чертежах АР из CAD она нарисована
+ * контурными значками, растровый поиск их не читает и выдаёт ложные «кровать» и «шкаф». Лист без штриховки стен
+ * вектором не читается — тогда мебель остаётся неопределённой, и 3D найдёт её по картинке, как раньше.
+ */
+function vectorFurniture(page, fi) {
+  var f = DATA.floors[fi], vb = VEC_BOX[fi];
+  if (!PROJECT_PAGES || !f || !f.pxPerM || !vb || !window.RecognizeGeo || !window.PlanFurn || !PlanFurn.fromVector) {
+    return Promise.resolve();
+  }
+  return window.RecognizeGeo.pagePaths(page).then(function (P) {
+    if (!P) return;
+    var segs = P.segs.map(function (s) {
+      return { x0: s[0][0] / 100 * P.wPt, y0: s[0][1] / 100 * P.hPt, x1: s[1][0] / 100 * P.wPt, y1: s[1][1] / 100 * P.hPt, c: s.c, w: s.w, cv: s.cv };
+    });
+    // стены для «Обвести по подложке» и зон: штриховка из вектора вместо тёмных пикселей картинки
+    var hp = window.RecognizeGeo.hatchPolys ? window.RecognizeGeo.hatchPolys(P) : null;
+    if (hp && hp.length) {
+      var wq = new Float32Array(hp.length * 8), wi = 0;
+      hp.forEach(function (g) { g[0].forEach(function (pt) { wq[wi++] = (pt[0] / 100 * P.wPt - vb.x0) * vb.k; wq[wi++] = (pt[1] / 100 * P.hPt - vb.y0) * vb.k; }); });
+      VEC_WALL[fi] = wq; delete maskCache[fi];
+    }
+    delete page._geoPaths;
+    var items = PlanFurn.fromVector(segs, f.pxPerM / vb.k);      // пунктов листа в метре натуры
+    if (!items) { delete f.furn; return; }                      // лист нарисован иначе (нет штриховки стен): мебель найдёт растровый поиск
+    f.furn = items.map(function (m) {
+      return { kind: m.kind, x: Math.round((m.x - vb.x0) * vb.k), y: Math.round((m.y - vb.y0) * vb.k), w: Math.round(m.w * 100) / 100, d: Math.round(m.d * 100) / 100, ang: Math.round(m.ang), src: 'plan' };
+    });
+  }, function () { });
+}
+
 function renderPdfPage(page) {
   return planCropBox(page).then(function (box) { return renderPdfPageBox(page, box); });
 }
@@ -5019,6 +5070,7 @@ function renderPdfPageBox(page, box) {
   var vp1 = page.getViewport({ scale: 1 });
   var bw = box ? box.x1 - box.x0 : vp1.width, bh = box ? box.y1 - box.y0 : vp1.height;
   var k = Math.min(4, 1600 / Math.max(bw, bh));
+  VEC_BOX[cur] = { x0: box ? box.x0 : 0, y0: box ? box.y0 : 0, k: k };
   var vp = box ? page.getViewport({ scale: k, offsetX: -box.x0 * k, offsetY: -box.y0 * k }) : page.getViewport({ scale: k });
   var c = document.createElement('canvas');
   c.width = box ? Math.round(bw * k) : Math.round(vp.width); c.height = box ? Math.round(bh * k) : Math.round(vp.height);
@@ -10908,7 +10960,7 @@ if (UFH && F().img && fsPref() !== '0') setTimeout(fsAuto, 0);
 <script src="plan_revit.js?v=1.3"></script>
 <script src="plan_trace.js?v=1.6"></script>
 <script src="plan_fit.js?v=1.2"></script>
-<script src="plan_furniture.js?v=1.0"></script>
+<script src="plan_furniture.js?v=1.1"></script>
 <script src="plan_3d.js?v=1.45"></script>
 <script src="boiler_wall.js?v=1.1"></script>
 <script src="plan_walk.js?v=1.2"></script>

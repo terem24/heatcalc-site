@@ -68,6 +68,8 @@ const RecognizeGeo = {
         let ctm = [1, 0, 0, 1, 0, 0], fillColor = '#000000', strokeColor = '#000000', lw = 1;
         const stack = [], segs = [], fills = [];
         let pending = null;          // контуры последнего constructPath
+        // толщина линии в пунктах листа: lw задана в единицах пользователя, CAD-экспорт даёт их с масштабом 0,12
+        const ctmK = () => Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2]));
         for (let i = 0; i < list.fnArray.length; i++) {
             const fn = list.fnArray[i], a = list.argsArray[i];
             if (fn === OPS.save) stack.push([ctm, fillColor, strokeColor, lw]);
@@ -87,7 +89,7 @@ const RecognizeGeo = {
                 let k = 0, cur = null, start = null;
                 const polys = [];
                 let poly = null;
-                const push = (p, q) => { if (p && q && (p[0] !== q[0] || p[1] !== q[1])) { const sg = [p, q]; sg.c = strokeColor; sg.w = lw; segs.push(sg); } };
+                const push = (p, q) => { if (p && q && (p[0] !== q[0] || p[1] !== q[1])) { const sg = [p, q]; sg.c = strokeColor; sg.w = lw * ctmK(); segs.push(sg); } };
                 for (const op of ops) {
                     if (op === OPS.moveTo) {
                         cur = ap(ctm, co[k], co[k + 1]); start = cur; k += 2;
@@ -96,7 +98,13 @@ const RecognizeGeo = {
                         const p = ap(ctm, co[k], co[k + 1]); push(cur, p); cur = p; k += 2;
                         if (poly) poly.push(p);
                     } else if (op === OPS.curveTo) {
-                        const p = ap(ctm, co[k + 4], co[k + 5]); push(cur, p); cur = p; k += 6;
+                        const p = ap(ctm, co[k + 4], co[k + 5]);
+                        // середина кривой — отдельной точкой: дуга стула или двери по хорде одной линией не видна
+                        const m1 = ap(ctm, co[k], co[k + 1]), m2 = ap(ctm, co[k + 2], co[k + 3]);
+                        if (cur) { const mid = [(cur[0] + 3 * m1[0] + 3 * m2[0] + p[0]) / 8, (cur[1] + 3 * m1[1] + 3 * m2[1] + p[1]) / 8];
+                            const a1 = [cur, mid], a2 = [mid, p]; a1.c = a2.c = strokeColor; a1.w = a2.w = lw * ctmK(); a1.cv = a2.cv = 1; segs.push(a1, a2); }
+                        else push(cur, p);
+                        cur = p; k += 6;
                         if (poly) poly.push(p);
                     } else if (op === OPS.curveTo2 || op === OPS.curveTo3) {
                         const p = ap(ctm, co[k + 2], co[k + 3]); push(cur, p); cur = p; k += 4;
