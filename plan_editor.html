@@ -363,6 +363,15 @@
                            color: inherit; cursor: pointer; }
   .namepick .grid button.calc { border-color: var(--ok); }
   .namepick .row { display: flex; gap: 6px; }
+  .pj-confirm .box { max-width: 560px; }
+  .pj-sheets { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 4px 0 14px; }
+  .pj-sheet { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1.5px solid var(--border-soft); border-radius: 10px; cursor: pointer; position: relative; }
+  .pj-sheet:has(input:checked) { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 10%, transparent); }
+  .pj-sheet input { position: absolute; top: 12px; left: 12px; width: 16px; height: 16px; accent-color: var(--primary); }
+  .pj-sheet .th { display: block; background: #fff; border-radius: 6px; overflow: hidden; aspect-ratio: 1.41; }
+  .pj-sheet .th canvas { width: 100%; height: 100%; object-fit: contain; display: block; background: #fff !important; }
+  .pj-sheet .tx { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; line-height: 1.3; }
+  .pj-sheet .tx small { color: var(--text-sec); font-size: 11.5px; }
   .namepick input { flex: 1; font: inherit; padding: 6px 8px; border-radius: 7px;
                     border: 1px solid var(--border-soft); background: #2a2a2a; color: inherit; }
   /* Полный экран: план во всё окно, шапка — тонкой лентой, карточка шага со всеми
@@ -4913,23 +4922,48 @@ function pickPdfPages(file, n, pdf) {
       hint('');
       if (!pl || !pl.length) return pickPdfPagesBasic(file, n);
       return new Promise(function (res) {
-        var div = document.createElement('div'); div.className = 'namepick';
-        var list = pl.map(function (p) { return String(p.label).replace(/[&<>]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]; }) + ' — стр. ' + p.num; }).join('<br>');
-        div.innerHTML = '<div class="box"><h3>Это проект: ' + n + ' стр.</h3>' +
-          '<div class="sub">Нашла планы этажей:<br><b>' + list + '</b><br>План вырежу по контуру стен, масштаб и мебель найду по чертежу.' +
-          (pl.skipped ? '<br>Калькулятор считает два этажа, остальные не беру.' : '') + '</div>' +
+        // Проект разобран, листы с планами найдены: показываем их миниатюрами с галочками и просим подтвердить,
+        // а не «загрузить» - так видно, что весь комплект уже просмотрен и выбраны именно эти листы (05.12.2026)
+        var esc = function (x) { return String(x).replace(/[&<>"]/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]; }); };
+        var div = document.createElement('div'); div.className = 'namepick pj-confirm';
+        var cards = pl.map(function (p) {
+          return '<label class="pj-sheet"><input type="checkbox" data-n="' + p.num + '" checked><span class="th"><canvas data-th="' + p.num + '"></canvas></span>' +
+            '<span class="tx"><b>' + esc(p.label) + '</b><small>лист ' + p.num + ' из ' + n + '</small></span></label>';
+        }).join('');
+        var nw = n % 10 === 1 && n % 100 !== 11 ? 'лист' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? 'листа' : 'листов';
+        div.innerHTML = '<div class="box"><h3>Проект разобран: ' + n + ' ' + nw + '</h3>' +
+          '<div class="sub">Планы этажей нашлись на ' + pl.length + ' ' + (pl.length === 1 ? 'листе' : 'листах') + '. Проверьте, что это они: по ним вырежу план по контуру стен, найду масштаб, комнаты и мебель.' +
+          (pl.skipped ? ' Калькулятор считает два этажа, остальные планы не беру.' : '') + '</div>' +
+          '<div class="pj-sheets">' + cards + '</div>' +
           '<div class="grid" style="flex-direction:column;align-items:stretch">' +
-          '<button class="calc" data-a="proj">Загрузить планы этажей</button>' +
-          '<button data-a="pick">Другая страница…</button></div></div>';
+          '<button class="go" data-a="proj"></button>' +
+          '<button data-a="pick">Выбрать другой лист…</button></div></div>';
+        var go = div.querySelector('[data-a=proj]');
+        var sync = function () {
+          var k = div.querySelectorAll('.pj-sheet input:checked').length;
+          go.disabled = !k; go.textContent = k ? 'Подтвердить ' + (k === 1 ? '1 лист' : k + ' листа') : 'Отметьте хотя бы один лист';
+        };
+        sync();
+        div.onchange = sync;
         div.onclick = function (e) {
           var b = e.target.closest ? e.target.closest('button') : null;
-          if (!b) return;
+          if (!b || b.disabled) return;
           var a = b.getAttribute('data-a');
-          div.remove();
-          if (a === 'proj') { PROJECT_PAGES = pl.map(function (p) { return p.num; }); res(PROJECT_PAGES.slice()); }
-          else res(pickPdfPagesBasic(file, n, true));
+          if (a === 'proj') {
+            PROJECT_PAGES = [].map.call(div.querySelectorAll('.pj-sheet input:checked'), function (x) { return +x.getAttribute('data-n'); });
+            div.remove(); res(PROJECT_PAGES.slice());
+          } else { div.remove(); res(pickPdfPagesBasic(file, n, true)); }
         };
         document.body.appendChild(div);
+        // миниатюры листов - следом, окно не ждёт отрисовки
+        [].forEach.call(div.querySelectorAll('canvas[data-th]'), function (cv) {
+          pdf.getPage(+cv.getAttribute('data-th')).then(function (pg) {
+            var v1 = pg.getViewport({ scale: 1 }), k = 220 / v1.width, vp = pg.getViewport({ scale: k });
+            cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+            var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+            return pg.render({ canvasContext: g, viewport: vp }).promise;
+          }).catch(function () { });
+        });
       });
     }, function () { hint(''); return pickPdfPagesBasic(file, n); });
   }
@@ -8813,7 +8847,8 @@ function wzBody(id) {
     var ws = window.wallsStats ? wallsStats() : { n: 0, ext: 0, int: 0 }, wk = window.wallsKindGet ? wallsKindGet() : 'ext';
     var fm = function (x) { return String(Math.round(x * 10) / 10).replace('.', ','); };
     var wt = window.wallsToolGet ? wallsToolGet() : 'wall', wm = mode === 'wall', hasImg = F().img && !F().blank;
-    var Bt = function (fn, t, on) { return '<button class="' + (on ? 'on' : '') + '" onclick="' + fn + '">' + t + '</button>'; };
+    // режим-переключатель: aria-pressed и тумблер справа - видно, включён он или нет (оформление - plan_theme.js)
+    var Bt = function (fn, t, on) { return '<button class="' + (on ? 'on' : '') + '" aria-pressed="' + (on ? 'true' : 'false') + '" onclick="' + fn + '">' + t + wzOnBadge(on) + '</button>'; };
     // Пока стен нет и не рисуем - один выбор. Инструменты (стена, окно, дверь) появляются, когда начали рисовать.
     if (!wm && !ws.n) {
       return { next: 'Пропустить →',
@@ -11087,16 +11122,16 @@ renderTabs(); draw(); renderZones();
 // мастер открыли с уже загруженным планом — тоже сразу на весь экран
 if (UFH && F().img && fsPref() !== '0') setTimeout(fsAuto, 0);
 </script>
-<script src="plan_walls.js?v=2.28"></script>
+<script src="plan_walls.js?v=2.29"></script>
 <script src="plan_revit.js?v=1.3"></script>
 <script src="plan_trace.js?v=1.9"></script>
 <script src="plan_fit.js?v=1.3"></script>
 <script src="plan_furniture.js?v=1.1"></script>
-<script src="plan_3d.js?v=1.47"></script>
+<script src="plan_3d.js?v=1.48"></script>
 <script src="boiler_wall.js?v=1.3"></script>
 <script src="plan_routes.js?v=1.0"></script>
 <script src="plan_walk.js?v=1.6"></script>
 <script src="plan_layout.js?v=1.3"></script>
-<script src="plan_theme.js?v=1.4"></script>
+<script src="plan_theme.js?v=1.5"></script>
 </body>
 </html>

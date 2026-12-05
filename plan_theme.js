@@ -1,9 +1,9 @@
 /**
  * plan_theme.js - оформление редактора плана в духе Revit / AutoCAD.
  *
- * Рабочий фон чёрный (в светлой теме - светло-серый), плоские панели без стекла и градиентов, тонкие серые линии, почти без скруглений. Акцент не цветной:
- * активный инструмент - светлая плашка с чёрным текстом, как выбранный инструмент на ленте САПР; зелёный - только «готово» и
- * главное действие шага. Линейные иконки 16 px (штрих 1,6) на кнопках инструментов, цвет берут из текста.
+ * Рабочий фон чёрный (в светлой теме - светло-серый), плоские панели без стекла и градиентов, тонкие серые линии, мягкие скругления.
+ * Акцент - цвет калькулятора (--primary): выбранное и главное действие шага - сплошной акцент, режимы-переключатели - мягкий
+ * акцент с тумблером; зелёный - только галочка пройденного шага (с 05.12.2026, раньше акцентом была белая инверсия и зелёные кнопки). Линейные иконки 16 px (штрих 1,6) на кнопках инструментов, цвет берут из текста.
  * Файл только добавляет стили и иконки: логику редактора не трогает. Две темы: тёмная (как у САПР) и светлая (по теме калькулятора).
  */
 (function () {
@@ -13,60 +13,85 @@
     // Две темы. Цвета редактора - переменные --k-*: тёмная (графит, как Revit) и светлая (белые панели, синий акцент
     // калькулятора). Тема берётся у калькулятора: светлый калькулятор ставит html.light (applyUfhTheme в plan_editor.html),
     // отдельный редактор проектирования без класса остаётся тёмным.
-    'html{--k-bg:#000;--k-panel:#0b0b0b;--k-cv:#050505;--k-row:#101010;--k-row2:#141414;--k-line:#262626;--k-line2:#3a3a3a;',
-    '--k-text:#e6e6e6;--k-sec:#8d8d8d;--k-inv:#e6e6e6;--k-invt:#000;--k-go:#173d24;--k-gob:#3fae5a;--k-gof:#c9f5d6;--k-gohv:#1f5030;',
+    // --k-inv - выбранное (шаг, вкладка, инструмент) и главное действие: акцент калькулятора (--primary ставит applyUfhTheme),
+    // а не белая инверсия и не зелёный (05.12.2026: «откуда зелёный, если стиль калькулятора другой»)
+    'html{--k-bg:#000;--k-panel:#121212;--k-cv:#0a0a0a;--k-row:#181818;--k-row2:#1c1c1c;--k-line:#262626;--k-line2:#363636;',
+    '--k-text:#e6e6e6;--k-sec:#8d8d8d;--k-inv:var(--primary,#6366f1);--k-invt:#fff;--k-acc-soft:rgba(99,102,241,.16);--k-acc-soft:color-mix(in srgb,var(--primary,#6366f1) 18%,transparent);--k-go:#173d24;--k-gob:#3fae5a;--k-gof:#c9f5d6;--k-gohv:#1f5030;',
     '--k-seg:#101010;--k-segt:#cfcfcf;--k-sw:#262626;--k-canvas:#000;--k-done:#6fcf8a;--k-sel:rgba(255,255,255,.07)}',
     'html.light{--k-bg:#eef0f3;--k-panel:#fff;--k-cv:#e6e9ee;--k-row:#f6f7f9;--k-row2:#f1f3f5;--k-line:#dfe3e8;--k-line2:#c5ccd6;',
-    '--k-text:#1f2937;--k-sec:#5b6573;--k-inv:#203F6F;--k-invt:#fff;--k-go:#e4f4e9;--k-gob:#2f9e50;--k-gof:#14532d;--k-gohv:#d1ecd9;',
+    '--k-text:#1f2937;--k-sec:#5b6573;--k-inv:var(--primary,#2563eb);--k-invt:#fff;--k-acc-soft:rgba(37,99,235,.10);--k-acc-soft:color-mix(in srgb,var(--primary,#2563eb) 11%,transparent);--k-go:#e4f4e9;--k-gob:#2f9e50;--k-gof:#14532d;--k-gohv:#d1ecd9;',
     '--k-seg:#f3f4f6;--k-segt:#374151;--k-sw:#e5e7eb;--k-canvas:#fff;--k-done:#15803d;--k-sel:rgba(32,63,111,.08)}',
     // палитра темы редактора: только тёмная, у светлой остаются цвета калькулятора
     'html:not(.light),html.ufh:not(.light){',
-    '--acc:#e6e6e6;--acc-soft:rgba(255,255,255,.08);--primary:#e6e6e6;--primary-dim:#bdbdbd;--primary-light:rgba(255,255,255,.10);',
-    '--bg:#000;--surface:#0b0b0b;--surface-light:#151515;--surface-hi:#202020;',
+    '--primary:#6366f1;--acc:var(--primary);--acc-soft:var(--k-acc-soft);--primary-light:var(--k-acc-soft);',
+    '--bg:#000;--surface:#121212;--surface-light:#1a1a1a;--surface-hi:#242424;',
     '--text-main:#e6e6e6;--text-sec:#8d8d8d;--border:#3a3a3a;--border-soft:#262626;',
-    '--ok:#3fae5a;--ok-bg:rgba(63,174,90,.16);--rad:3px;--ai-grad:#2a2a2a;',
-    '--k-panel:#0b0b0b;--k-line:#262626;--k-row:#101010;--k-field:#000;--k-canvas:#000;--k-shadow:none}',
-    'html.light{--ok:#15803d;--ok-bg:rgba(21,128,61,.10);--rad:3px}',
+    '--ok:#3fae5a;--ok-bg:rgba(63,174,90,.16);--rad:8px;--ai-grad:#2a2a2a;',
+    '--k-field:#000;--k-canvas:#000;--k-shadow:none}',
+    'html.light{--ok:#15803d;--ok-bg:rgba(21,128,61,.10);--rad:8px}',
     'html body,html:not(.light) body,html.ufh body{background:var(--k-bg)!important;color:var(--k-text)}',
     '.topbar,html:not(.light) .topbar,html.ufh .topbar,html.ufh.light .topbar{background:var(--k-panel)!important;border-bottom:1px solid var(--k-line)!important;box-shadow:none!important}',
-    '.cvbox,html.ufh.light .cvbox{background:var(--k-cv)!important;border:1px solid var(--k-line)!important;border-radius:3px!important;box-shadow:none!important;backdrop-filter:none!important}',
-    '.side,html.ufh.light .side{background:var(--k-panel)!important;border:1px solid var(--k-line)!important;border-radius:3px!important;box-shadow:none!important;backdrop-filter:none!important}',
+    '.cvbox,html.ufh.light .cvbox{background:var(--k-cv)!important;border:1px solid var(--k-line)!important;border-radius:12px!important;box-shadow:none!important;backdrop-filter:none!important}',
+    '.side,html.ufh.light .side{background:var(--k-panel)!important;border:1px solid var(--k-line)!important;border-radius:12px!important;box-shadow:none!important;backdrop-filter:none!important}',
     'canvas{background:var(--k-canvas)!important;border-radius:0!important}',
-    '#steps,html.fs #steps{background:var(--k-panel)!important;border:1px solid var(--k-line)!important;border-radius:3px!important;box-shadow:none!important;backdrop-filter:none!important}',
-    '.wz-do,html.ufh.light .wz-do{background:var(--k-row)!important;border:1px solid var(--k-line)!important;border-radius:3px!important;color:var(--k-text)}',
+    '#steps,html.fs #steps{background:var(--k-panel)!important;border:1px solid var(--k-line)!important;border-radius:12px!important;box-shadow:none!important;backdrop-filter:none!important}',
+    '.wz-do,html.ufh.light .wz-do{background:var(--k-row)!important;border:1px solid var(--k-line)!important;border-radius:10px!important;color:var(--k-text)}',
     // текст внутри шага: цвет не наследуется от калькулятора (в светлой теме он выходил чёрным на чёрном)
     '.wz-do .ai-h,.wz-do .ai-h b,.wz-do .tx,.wz-do .tx b,.wz-up b{color:var(--k-text)!important}',
     '.wz-todo,.zone,.croom{color:var(--k-text)}',
     // шаги: текущий - сплошная плашка, пройденные - зелёная галочка
-    '.wz-st{border-radius:3px!important;border-color:var(--k-line)!important;background:transparent!important;color:var(--k-sec)}',
+    '.wz-st{border-radius:8px!important;border-color:var(--k-line)!important;background:transparent!important;color:var(--k-sec)}',
     '.wz-st.cur{background:var(--k-inv)!important;border-color:var(--k-inv)!important;color:var(--k-invt)!important;font-weight:600}',
     'html.light .wz-st:not(.cur):not(.done) .n{background:#6b7280!important;color:#fff!important}',
     '.wz-st.cur .n{background:var(--k-invt)!important;color:var(--k-inv)!important}',
-    '.wz-st.done{color:var(--k-done)!important}.wz-st.done .n{background:transparent!important;color:var(--k-done)!important}',
-    // кнопки: плоские, тонкая рамка; включённая - инверсия; главное действие - зелёная
-    'button,.steps button{border-radius:3px!important;box-shadow:none!important}',
+    '.wz-st.done{color:var(--k-text)!important}.wz-st.done .n{background:transparent!important;color:var(--k-done)!important}',
+    // Кнопки трёх видов, одинаково в обеих темах:
+    //  - выбранное (вкладка этажа, 2D/3D, инструмент) и главное действие шага - сплошной акцент калькулятора;
+    //  - режим-переключатель (aria-pressed: «Внешний край», «Прилипание») - мягкий акцент и тумблер справа: видно, включён ли;
+    //  - разовое действие - спокойная кнопка с рамкой.
+    'button,.steps button{border-radius:8px!important;box-shadow:none!important;transition:background .12s,border-color .12s,color .12s}',
+    'button:not(.go):not(.on):not([aria-pressed="true"]):hover{border-color:var(--k-line2)!important;background:var(--surface-hi)!important}',
     'button.ghost,.bar b,.ufh-keep b{color:var(--k-text)}button.ghost:disabled,button.ghost.off{color:var(--k-sec)}',
-    'button.on,button[aria-pressed="true"],.p3d-seg button.on,#b_fs.on{background:var(--k-inv)!important;border-color:var(--k-inv)!important;color:var(--k-invt)!important}',
-    'button.go,.wz-do button.go{background:var(--k-go)!important;border:1px solid var(--k-gob)!important;color:var(--k-gof)!important}',
-    'button.go:hover,.wz-do button.go:hover{background:var(--k-gohv)!important}',
-    '.wz-sw{display:inline-block;width:8px;height:8px;min-width:8px;padding:0!important;margin-left:8px;border-radius:50%;border:1.5px solid currentColor;background:transparent!important;color:var(--k-sec)!important;vertical-align:0}',
-    '.wz-sw.on{background:currentColor!important;color:var(--k-invt)!important;border-color:var(--k-invt)}',
+    'button.on,.p3d-seg button.on,#b_fs.on{background:var(--k-inv)!important;border-color:var(--k-inv)!important;color:var(--k-invt)!important}',
+    'button[aria-pressed="true"],button.on[aria-pressed="true"]{background:var(--k-acc-soft)!important;border-color:var(--k-inv)!important;color:var(--k-text)!important}',
+    'button.go,.wz-do button.go,.pl-pop button.go{background:var(--k-inv)!important;border:1px solid var(--k-inv)!important;color:var(--k-invt)!important;font-weight:600}',
+    'button.go:hover,.wz-do button.go:hover{filter:brightness(1.12)}',
+    // тумблер вместо точки: серый слева - выключено, акцентный справа - включено
+    '.wz-sw{position:relative;display:inline-block;width:26px;height:14px;min-width:26px;padding:0!important;margin-left:8px;border-radius:999px;border:0;background:var(--k-line2)!important;vertical-align:-2px;box-sizing:border-box}',
+    '.wz-sw::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#fff;transition:left .15s}',
+    '.wz-sw.on{background:var(--k-inv)!important}.wz-sw.on::after{left:14px}',
     '.p3d-seg,.p3d-panel,.pl-pop{border-radius:3px!important;box-shadow:none!important}',
     '.p3d-seg button{background:var(--k-seg)!important;color:var(--k-segt)!important}',
+    '.p3d-seg,.p3d-panel,.pl-pop{border-radius:10px!important}',
     '.p3d-panel{background:var(--k-panel)!important;border:1px solid var(--k-line)}',
     '.pl-pop{background:var(--k-panel)!important;border:1px solid var(--k-line2)!important}.pl-pop button.go{background:var(--k-go)!important}',
     '.p3d-view{background:linear-gradient(#fbfdff,#e8eff9)!important;border-radius:6px!important}',
+    // 3D в тёмной теме: тёмная рамка и панель вместо белого листа (05.12.2026); светлая - как была
+    'html:not(.light) .p3d-view{background:radial-gradient(120% 90% at 50% 35%,#1b1e25,#0b0c10)!important}',
     '.p3d-panel{background:rgba(255,255,255,.82)!important;border:1px solid rgba(160,185,225,.45)!important;border-radius:16px!important;color:#334155!important;box-shadow:0 10px 30px rgba(40,70,130,.14)!important}',
     '.p3d-panel button{border-radius:8px!important}.p3d-panel .p3d-segrow button{border-radius:999px!important;background:transparent!important;color:#51607a!important}',
     '.p3d-panel .p3d-segrow button.on{background:#fff!important;color:#2f6fed!important}.p3d-panel .p3d-link{background:transparent!important;color:#51607a!important}',
     '.p3d-panel label{color:#334155}',
+    'html:not(.light) .p3d-panel{background:rgba(20,22,28,.88)!important;border-color:rgba(255,255,255,.08)!important;color:#d1d5db!important;box-shadow:0 10px 30px rgba(0,0,0,.45)!important}',
+    'html:not(.light) .p3d-panel label,html:not(.light) .p3d-panel button,html:not(.light) .p3d-ph{color:#d1d5db!important}',
+    'html:not(.light) .p3d-panel .p3d-segrow,html:not(.light) .p3d-panel .p3d-ph button,html:not(.light) .pw-bar{background:#262932!important}',
+    'html:not(.light) .p3d-panel .p3d-segrow button,html:not(.light) .p3d-panel .p3d-link{color:#aab2c0!important}',
+    'html:not(.light) .p3d-panel .p3d-segrow button.on{background:#3a3e4a!important;color:#fff!important;box-shadow:none!important}',
+    'html:not(.light) .p3d-panel .pw-chips button,html:not(.light) .pw-row select,html:not(.light) .pw-row input{background:#1c1f26!important;border-color:#353a45!important;color:#d1d5db!important}',
+    'html:not(.light) .p3d-panel .pw-chips button.on{background:var(--primary)!important;border-color:var(--primary)!important;color:#fff!important}',
+    'html:not(.light) .p3d-panel .p3d-more,html:not(.light) .p3d-walls,html:not(.light) .pw-sub{border-color:#2c303a!important}',
+    'html:not(.light) .pw-sub,html:not(.light) .pw-hint,html:not(.light) .pw-sec,html:not(.light) .pw-row small,html:not(.light) .p3d-kp .kpn,html:not(.light) .pw-ang{color:#8b93a3!important}',
+    'html:not(.light) .pw-note{color:#aab2c0!important}html:not(.light) .pw-note.ok,html:not(.light) .pw-msg{color:#4ade80!important}html:not(.light) .pw-note.bad{color:#fbbf24!important}',
     // остальное синее: вкладки этажей, список комнат, подсказка-плашка
     '.tab.on,html.ufh .tab.on{background:var(--k-inv)!important;color:var(--k-invt)!important;box-shadow:none!important;border-color:var(--k-inv)!important}',
     '.zone.zsel{background:var(--k-sel)!important;box-shadow:inset 3px 0 0 var(--k-inv)!important}',
     '.zone .rn{background:var(--k-inv)!important;color:var(--k-invt)!important}',
     '.wz-todo{background:var(--k-row2)!important;border:1px solid var(--k-line)}',
     '.wz-ai .ai-ic,.ai-ic{background:var(--k-sw)!important;color:var(--k-text)!important}',
-    '.fs-corner button,.pj-path .p.cur{background:var(--k-inv)!important;color:var(--k-invt)!important}',
+    '.pj-path .p.cur{background:var(--k-inv)!important;color:var(--k-invt)!important}',
+    // кнопка поверх чертежа - не главное действие: спокойная плашка, а не акцент
+    '.fs-corner button{background:rgba(24,26,32,.85)!important;border:1px solid var(--k-line2)!important;color:var(--k-text)!important}',
+    'html.light .fs-corner button{background:rgba(255,255,255,.92)!important}',
     '.ai-h .ai-step{color:var(--k-sec)!important}',
     // иконки на кнопках
     '.ic{display:inline-block;width:16px;height:16px;vertical-align:-3px;margin-right:6px;flex:none}',
