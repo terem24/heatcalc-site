@@ -341,8 +341,11 @@
       var pr = projOn(pt, s.a, s.b);
       if (pr.d < tol && dist(pt, s.a) > tol && dist(pt, s.b) > tol) {
         var nid2 = nextId(), l1 = dist(s.a, pt) / ppm();
-        out.push({ id: s.id, a: s.a, b: [pt[0], pt[1]], k: s.k });
-        out.push({ id: nid2, a: [pt[0], pt[1]], b: s.b, k: s.k });
+        // половинки наследуют всё, что задано у стены: толщину, материал, утеплитель (раньше терялись при разрезе в Т-узле)
+        var h1 = {}, h2 = {}, key;
+        for (key in s) if (Object.prototype.hasOwnProperty.call(s, key)) { h1[key] = s[key]; h2[key] = s[key]; }
+        h1.b = [pt[0], pt[1]]; h2.id = nid2; h2.a = [pt[0], pt[1]];
+        out.push(h1); out.push(h2);
         // проёмы за точкой разреза переезжают на вторую половину
         ops().forEach(function (o) { if (o.wid === s.id && o.o > l1) { o.wid = nid2; o.o = Math.round((o.o - l1) * 1000) / 1000; } });
       } else out.push(s);
@@ -1531,7 +1534,9 @@
    * В сам план (f.walls) ничего не пишется - перемычки живут только в расчёте комнат.
    */
   function bridgedWalls() {
-    var base = walls().map(function (w) { return { id: w.id, a: w.a, b: w.b, k: w.k, t: w.t }; });
+    var offW = F().bridgeOff || [];
+    var base = walls().filter(function (w) { return !offW.some(function (o) { return sameBridge(o, w); }); })
+      .map(function (w) { return { id: w.id, a: w.a, b: w.b, k: w.k, t: w.t }; });
     var snap = base.slice(), px = ppm(), maxG = 1.6 * px, near = 0.25 * px, virt = [], pend = [];
     function joined(e, s) {
       for (var j = 0; j < snap.length; j++) {
@@ -1576,6 +1581,9 @@
       });
       base = out;
     }
+    // перегородки, дорисованные делением по подписям площадей (fitByLabels): короткий кусок стены у двери обводка
+    // отбрасывает (короче 0,8 м), и две комнаты сливаются в одну
+    (F().bridgeAdd || []).forEach(function (o) { pend.push({ e: [o[0], o[1]], p: [o[2], o[3]], k: 'int' }); });
     pend.forEach(function (b) {
       var p = b.p;
       // цель у конца чужой стены - берём сам конец, чтобы узлы совпали
@@ -1585,8 +1593,117 @@
       var dup = virt.some(function (v) { return (dist(v.a, b.e) < 0.6 && dist(v.b, p) < 0.6) || (dist(v.a, p) < 0.6 && dist(v.b, b.e) < 0.6); });
       if (!dup) virt.push({ id: 'v' + virt.length, a: b.e, b: [p[0], p[1]], k: b.k, virt: true });
     });
-    lastBridges = virt.length;
+    // перемычки, снятые склейкой по подписям площадей (fitByLabels): проём ведёт в ту же комнату
+    var offB = F().bridgeOff || [];
+    if (offB.length) virt = virt.filter(function (v) { return !offB.some(function (o) { return sameBridge(o, v); }); });
+    lastBridges = virt.length; lastVirt = virt;
     return base.concat(virt);
+  }
+  var lastVirt = [];
+  function sameBridge(o, v) {
+    var a = [o[0], o[1]], b = [o[2], o[3]], tol = 0.15 * ppm();
+    return (dist(a, v.a) < tol && dist(b, v.b) < tol) || (dist(a, v.b) < tol && dist(b, v.a) < tol);
+  }
+
+  /**
+   * Склейка кусков комнаты по напечатанной площади. Перемычки в проёмах (bridgedWalls) режут открытые помещения:
+   * «Кухня-холл 20,6» распадалась на кухню и три куска холла у лестницы (АБК, 05.12.2026). Если комната с одной
+   * подписью площади заметно меньше подписи (меньше 94 %), а за перемычкой лежит кусок без подписи, перемычка
+   * снимается - когда сумма ближе к подписи и не больше её на 12 %. Жадно, по лучшему выигрышу, пока выигрыш есть.
+   * Снятые перемычки помнит этаж (f.bridgeOff), чтобы правка стен не разрезала комнату обратно.
+   */
+  /** Ошибка разбиения по подписям: у контура с одной подписью - относительное расхождение площади, лишняя подпись - 1. */
+  function labelScore(faces, labs) {
+    var sc = 0, hit = 0;
+    faces.forEach(function (fc) {
+      var In = labs.filter(function (L) { return inside([L.x, L.y], fc.pts); });
+      hit += In.length;
+      if (In.length === 1) sc += Math.min(1, Math.abs(fc.m2 - In[0].m2) / In[0].m2);
+      else if (In.length > 1) sc += In.length - 1;
+    });
+    return sc + 2 * Math.max(0, labs.length - hit);          // подпись вне всех контуров: деление сломало комнату
+  }
+
+  /**
+   * Контур с двумя подписями площади - две комнаты, между которыми обводка не нашла стену. Кандидаты на недостающую
+   * перегородку - продолжение стены от её конца по её направлению до ближайшей стены (не дальше 4 м). Берётся тот,
+   * после которого подписи расходятся по разным контурам и площади ближе всего к напечатанным. Жадно, пока улучшает.
+   */
+  function splitByLabels(labs) {
+    var f = F(), px = ppm(), n = 0, W = walls();
+    for (var guard = 0; guard < 6; guard++) {
+      var faces = roomsFromWalls(), base = labelScore(faces, labs);
+      if (!faces.some(function (fc) { return labs.filter(function (L) { return inside([L.x, L.y], fc.pts); }).length > 1; })) break;
+      var best = null, tried = {};
+      W.forEach(function (w) {
+        [[w.a, w.b], [w.b, w.a]].forEach(function (pr) {
+          var e = pr[0], o = pr[1], l = dist(e, o);
+          if (l < 1e-6) return;
+          var d = [(e[0] - o[0]) / l, (e[1] - o[1]) / l], hit = null;
+          if (Math.abs(d[0]) > 0.02 && Math.abs(d[1]) > 0.02) return;          // только горизонтальные и вертикальные
+          W.forEach(function (q) {
+            if (q === w) return;
+            var sx = q.b[0] - q.a[0], sy = q.b[1] - q.a[1], den = d[0] * sy - d[1] * sx;
+            if (Math.abs(den) < 1e-9) return;
+            var t = ((q.a[0] - e[0]) * sy - (q.a[1] - e[1]) * sx) / den, u = ((q.a[0] - e[0]) * d[1] - (q.a[1] - e[1]) * d[0]) / den;
+            if (t > 0.1 * px && t <= 4 * px && u >= -0.01 && u <= 1.01 && (!hit || t < hit.t)) hit = { t: t, p: [e[0] + d[0] * t, e[1] + d[1] * t] };
+          });
+          if (!hit) return;
+          var key = Math.round(e[0]) + ',' + Math.round(e[1]) + '>' + Math.round(hit.p[0]) + ',' + Math.round(hit.p[1]);
+          if (tried[key]) return;
+          tried[key] = 1;
+          var cand = [e[0], e[1], hit.p[0], hit.p[1]];
+          f.bridgeAdd.push(cand);
+          var sc = labelScore(roomsFromWalls(), labs);
+          f.bridgeAdd.pop();
+          if (sc < base - 0.3 && (!best || sc < best.sc)) best = { sc: sc, c: cand };
+        });
+      });
+      if (!best) break;
+      f.bridgeAdd.push(best.c); n++;
+    }
+    return n;
+  }
+
+  function fitByLabels() {
+    var f = F(), labs = (G.PDF_AREAS && G.PDF_AREAS[G.cur]) || [];
+    f.bridgeOff = []; f.bridgeAdd = [];
+    if (!labs.length) { delete f.bridgeOff; delete f.bridgeAdd; return 0; }
+    var n = splitByLabels(labs), px = ppm();
+    if (!f.bridgeAdd.length) delete f.bridgeAdd;
+    for (var guard = 0; guard < 12; guard++) {
+      var faces = roomsFromWalls(), virt = lastVirt.slice();
+      // и «стены» из одного проёма: обводка закрывает разрыв стеной с дверью во всю длину, а стены там нет
+      walls().forEach(function (w) {
+        var l = dist(w.a, w.b) / px, ow = 0;
+        if (l <= 0 || f.bridgeOff.some(function (o) { return sameBridge(o, w); })) return;
+        ops().forEach(function (o) { if (o.wid === w.id && o.k !== 'win') ow += o.w; });
+        if (ow >= l * 0.85) virt.push({ a: w.a, b: w.b, k: w.k, t: w.t });
+      });
+      var labIn = faces.map(function (fc) { return labs.filter(function (L) { return inside([L.x, L.y], fc.pts); }); });
+      var best = null;
+      virt.forEach(function (v) {
+        var l = dist(v.a, v.b); if (l < 1e-6) return;
+        var mid = [(v.a[0] + v.b[0]) / 2, (v.a[1] + v.b[1]) / 2], nx = -(v.b[1] - v.a[1]) / l, ny = (v.b[0] - v.a[0]) / l;
+        var off = thickPx(v) / 2 + 0.2 * px, A = -1, B = -1;
+        faces.forEach(function (fc, i) {
+          if (A < 0 && inside([mid[0] + nx * off, mid[1] + ny * off], fc.pts)) A = i;
+          if (B < 0 && inside([mid[0] - nx * off, mid[1] - ny * off], fc.pts)) B = i;
+        });
+        if (A < 0 || B < 0 || A === B) return;
+        var la = labIn[A].length, lb = labIn[B].length;
+        if (!((la === 1 && lb === 0) || (la === 0 && lb === 1))) return;
+        var L = la ? labIn[A][0] : labIn[B][0], own = la ? faces[A].m2 : faces[B].m2, sum = faces[A].m2 + faces[B].m2;
+        if (own >= L.m2 * 0.94 || sum > L.m2 * 1.12) return;
+        var gain = Math.abs(own - L.m2) - Math.abs(sum - L.m2);
+        if (gain > 0.05 && (!best || gain > best.gain)) best = { gain: gain, v: v };
+      });
+      if (!best) break;
+      f.bridgeOff.push([best.v.a[0], best.v.a[1], best.v.b[0], best.v.b[1]]);
+      n++;
+    }
+    if (!f.bridgeOff.length) delete f.bridgeOff;
+    return n;
   }
 
   /**
@@ -1832,6 +1949,7 @@
    * Возвращает { made, kept, gone }.
    */
   function syncRooms(create) {
+    if (create) { try { fitByLabels(); } catch (e) { console.error('[plan_walls] комнаты по подписям:', e); } }
     var f = F(), faces = roomsFromWalls(), used = {}, made = 0, kept = 0, gone = 0;
     var mine = (f.zones || []).filter(function (z) { return z.src === 'walls'; });
     if (!create && !mine.length) return { made: 0, kept: 0, gone: 0 };
@@ -1875,8 +1993,31 @@
     if (!total.length) { hintWall('Замкнутых контуров нет: стены нигде не замыкаются в комнату. Проверьте, что углы сошлись (зелёный кружок при наведении).'); if (G.undoStack.length && (f.zones || []).length === n0) G.undoStack.pop(); return; }
     hintWall('<span class=ok>Комнаты по стенам:</span> новых ' + r.made + ', обновлено ' + r.kept + (r.gone ? ', убрано ' + r.gone : '') +
       (lastBridges ? '. Проёмы в перегородках (' + lastBridges + ') замкнуты автоматически' : '') +
-      '. Впишите названия справа - по ним комнаты уйдут в расчёт.');
+      '. Впишите названия справа - по ним комнаты уйдут в расчёт.' + labelCheck(total));
   };
+  /**
+   * Сверка комнат с подписями площадей на листе: сколько сошлось (до 5 %), какие нет и какие подписи остались без комнаты.
+   * Пустая строка, если подписей нет (план не из PDF проекта).
+   */
+  function labelCheck(faces) {
+    var labs = (G.PDF_AREAS && G.PDF_AREAS[G.cur]) || [];
+    if (!labs.length) return '';
+    var ok = 0, bad = [], lost = [], fm = function (x) { return String(Math.round(x * 10) / 10).replace('.', ','); };
+    labs.forEach(function (L) {
+      var fc = faces.filter(function (q) { return inside([L.x, L.y], q.pts); })[0], nm = String(L.name || 'подпись ' + fm(L.m2)).replace(/[&<>]/g, '');
+      if (!fc) { lost.push(nm); return; }
+      var two = labs.filter(function (M) { return M !== L && inside([M.x, M.y], fc.pts); }).length;
+      if (two) { bad.push(nm + ': в одном контуре с другой комнатой'); return; }
+      if (Math.abs(fc.m2 - L.m2) <= L.m2 * 0.05) ok++;
+      else bad.push(nm + ' ' + fm(fc.m2) + ' м² вместо ' + fm(L.m2));
+    });
+    var all = ok === labs.length;
+    return '<br><b style="color:' + (all ? 'var(--ok,#16a34a)' : 'var(--warn-text,#d97706)') + '">Сверка с проектом: ' + ok + ' из ' + labs.length +
+      ' комнат совпали с подписями площадей (до 5 %).</b>' +
+      (bad.length ? ' Не сошлось: ' + bad.join('; ') + '.' : '') +
+      (lost.length ? ' Без комнаты: ' + lost.join(', ') + ' - контур не замкнулся, проверьте стены рядом.' : '');
+  }
+
   G.wallsRoomsCount = function () { try { return roomsFromWalls().length; } catch (e) { return 0; } };
   G.wallsFaces = roomsFromWalls;
 
