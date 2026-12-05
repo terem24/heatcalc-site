@@ -51,7 +51,26 @@
 
   // Повтор только при обрыве или тайм-ауте: ответ базы (в том числе отказ по полям или частоте) не повторяем.
   // Если первая попытка всё же дошла, дубль заявки гасит лимит по телефону (3 в час).
+  // Сравнение нового вида со старым (20261205_ui_funnel.sql): посетитель, которого главная уже
+  // отнесла к группе (hc_ab_ui2), оставил заявку на другой странице сайта (/dom/, монтаж в СПб) —
+  // заявка засчитывается его группе. Новый вид пишет свои заявки сам (src = ui2). Свои устройства
+  // (hc_noc) не считаются. Имени и телефона в событии нет, только номер заявки.
+  function abLead(body, res) {
+    try {
+      if (!res || res.status !== 200 || !res.data || !res.data.id || body.src === 'ui2') return;
+      if (localStorage.getItem('hc_noc') === '1') return;
+      var grp = localStorage.getItem('hc_ab_ui2'), sid = localStorage.getItem('hc_vid') || '';
+      if ((grp !== 'new' && grp !== 'old') || !sid) return;
+      fetch(SB_URL.replace(/lead_submit$/, 'ui_event'), {
+        method: 'POST', keepalive: true,
+        headers: { 'Content-Type': 'application/json', 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY },
+        body: JSON.stringify({ p_sid: sid, p_variant: grp, p_event: 'lead_sent', p_value: null, p_region: null, p_lead: String(res.data.id) })
+      }).catch(function () { });
+    } catch (e) { }
+  }
+
   window.hcSendLead = function (body) {
-    return once(body, 9000).catch(function () { return once(body, 12000); });
+    return once(body, 9000).catch(function () { return once(body, 12000); })
+      .then(function (res) { abLead(body, res); return res; });
   };
 })();
