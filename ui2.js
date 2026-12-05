@@ -117,7 +117,8 @@
     noImg: function (el) { el.onerror = null; el.removeAttribute('src'); el.classList.add('ph0'); },
     mount: function (app) {
       this.app = app;
-      if (!document.querySelector('.ui2-pill')) {
+      this.customer = !!app._ui2Customer;
+      if (!this.customer && !document.querySelector('.ui2-pill')) {
         var b = document.createElement('button');
         b.type = 'button'; b.className = 'ui2-pill';
         b.innerHTML = ico('spark') + 'Новый дизайн';
@@ -179,6 +180,7 @@
 
     // Обычный вид: если расчёт уже есть, предлагаем взять его параметры с собой
     toNormal: async function () {
+      if (this.customer && this.fin && this.fin.id) { location.href = 'invoice.html?id=' + encodeURIComponent(this.fin.id); return; }
       if (this.step < 2 || !this.p || !this.result || this.result.error) { this.close(false); return; }
       var ans = await this.app.confirmChoice('Дом ' + this.p.area + ' м²: параметры и смета. Текущая смета в калькуляторе будет заменена.',
         'Перенести этот расчёт в обычный вид?', 'Перенести расчёт', 'Нет, вернуть как было');
@@ -205,9 +207,9 @@
         for (var i = 1; i <= 6; i++) prog += '<i class="' + (i <= this.step ? 'on' : '') + '"></i>';
         prog += '</div>';
       }
-      return '<header class="u-head"><a class="u-logo d" onclick="UI2.go(1)">HeatCalc</a><span class="u-test">тест</span>' + prog +
+      return '<header class="u-head"><a class="u-logo d" onclick="UI2.go(1)">HeatCalc</a>' + (this.customer ? '' : '<span class="u-test">тест</span>') + prog +
         '<button type="button" class="u-theme" aria-label="Светлая или тёмная тема" onclick="UI2.toggleTheme()">' + ico(document.body.classList.contains('dark-mode') ? 'sun' : 'moon', '', 'width:18px;height:18px') + '</button>' +
-        '<button type="button" class="u-close" onclick="UI2.toNormal()">Обычный вид</button></header>';
+        (this.customer ? '' : '<button type="button" class="u-close" onclick="UI2.toNormal()">Обычный вид</button>') + '</header>';
     },
     render: function () {
       var root = document.getElementById('ui2'); if (!root) return;
@@ -570,7 +572,7 @@
       var F = this.fin;
       if (F.st === 'load') return '<div class="u-narrow u-center"><h1>Открываю смету…</h1></div>';
       if (F.st === 'err') return '<div class="u-narrow u-center"><h1>Смета не нашлась.<br><span>Проверьте ссылку или спросите мастера.</span></h1>' +
-        '<button type="button" class="u-btn2" style="margin-top:24px;width:100%" onclick="UI2.toNormal()">Открыть в обычном виде</button></div>';
+        '<button type="button" class="u-btn2" style="margin-top:24px;width:100%" onclick="UI2.toNormal()">' + (this.customer ? 'Обычная страница сметы' : 'Открыть в обычном виде') + '</button></div>';
       var d = F.data, obj = d.object_info || {}, mgr = d.manager_info || {}, L = this.finLines();
       var groups = [], byKey = {};
       L.eq.forEach(function (x) {
