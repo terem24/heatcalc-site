@@ -3944,6 +3944,36 @@ function roomsTotalHtml() {
   return '<span style="color:' + (inner > 0 && sum > inner * 1.03 ? 'var(--warn-text)' : 'var(--ok)') + ';font-weight:600">' + txt + '</span>';
 }
 
+/**
+ * Мебель на подложке плана (PlanFurn, без ИИ): тонкие контуры внутри комнат -> f.furn = [{ kind, x, y, w, d, ang }]
+ * в пикселях плана, габариты в метрах. 3D рисует найденное вместо условной расстановки. force - искать заново.
+ * Возвращает число найденного или -1, если искать не по чему (нет подложки или масштаба).
+ */
+function detectFurniture(fi, force) {
+  var f = DATA.floors[fi == null ? cur : fi];
+  if (!f || !f.img || !f.pxPerM || !window.PlanFurn) return -1;
+  if (f.furn && !force) return f.furn.length;
+  var src = ORIG_IMG[fi == null ? cur : fi] || imgCache[fi == null ? cur : fi];
+  if (!src) return -1;
+  var sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
+  if (!sw || !sh) return -1;
+  var kx = f.w / sw, ppmSrc = f.pxPerM / kx, k = Math.min(1, 90 / ppmSrc, 2400 / Math.max(sw, sh));   // около 90 пикселей на метр, не больше
+  var w = Math.max(1, Math.round(sw * k)), h = Math.max(1, Math.round(sh * k)), c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  var g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(src, 0, 0, w, h);
+  var d = g.getImageData(0, 0, w, h).data, q = w / f.w;      // пиксель плана -> пиксель рабочей картинки
+  var rooms = (f.zones || []).filter(function (z) { return z && z.type !== 'cold' && z.pts && z.pts.length > 2; }).map(function (z) {
+    return { pts: z.pts.map(function (p) { return [p[0] * q, p[1] * q]; }), seed: z.seed ? [z.seed[0] * q, z.seed[1] * q] : null };
+  });
+  var res = [];
+  try { res = PlanFurn.detect({ data: d, W: w, H: h, ch: 4 }, f.pxPerM * q, rooms.length ? rooms : null) || []; }
+  catch (e) { console.error('[plan_editor] мебель на плане:', e); return -1; }
+  f.furn = res.map(function (m) { return { kind: m.kind, x: Math.round(m.x / q), y: Math.round(m.y / q), w: Math.round(m.w * 100) / 100, d: Math.round(m.d * 100) / 100, ang: Math.round(m.ang), src: 'plan' }; });
+  return f.furn.length;
+}
+window.detectFurniture = detectFurniture;
+
 /** Радиатор не стоит в дверном проёме: участок вдоль прибора, занятый дверью или воротами (с запасом 5 см), вычитается,
  *  берётся самый длинный свободный кусок. Короче 35 см - null (прибор не ставится). */
 function radClearOfDoors(r) {
@@ -10759,11 +10789,12 @@ renderTabs(); draw(); renderZones();
 // мастер открыли с уже загруженным планом — тоже сразу на весь экран
 if (UFH && F().img && fsPref() !== '0') setTimeout(fsAuto, 0);
 </script>
-<script src="plan_walls.js?v=2.25"></script>
+<script src="plan_walls.js?v=2.26"></script>
 <script src="plan_revit.js?v=1.3"></script>
 <script src="plan_trace.js?v=1.6"></script>
 <script src="plan_fit.js?v=1.2"></script>
-<script src="plan_3d.js?v=1.42"></script>
+<script src="plan_furniture.js?v=1.0"></script>
+<script src="plan_3d.js?v=1.43"></script>
 <script src="plan_walk.js?v=1.0"></script>
 <script src="plan_layout.js?v=1.3"></script>
 <script src="plan_theme.js?v=1.4"></script>

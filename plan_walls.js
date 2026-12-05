@@ -2030,7 +2030,8 @@
             return { type: z.type, name: z.name || '', pts: z.pts.map(function (q) { return [q[0] / pm, q[1] / pm]; }),
               seed: z.seed ? [z.seed[0] / pm, z.seed[1] / pm] : null };
           }),
-          rads: (f.rads || []).map(function (r) { return { x: r.x / pm, y: r.y / pm, w: (r.w || 0) / pm || 0.8, ang: r.ang || 0 }; })
+          rads: (f.rads || []).map(function (r) { return { x: r.x / pm, y: r.y / pm, w: (r.w || 0) / pm || 0.8, ang: r.ang || 0 }; }),
+          furn: (f.furn || []).map(function (m) { return { kind: m.kind, x: m.x / pm, y: m.y / pm, w: m.w, d: m.d, ang: m.ang || 0, src: m.src || 'plan' }; })
         });
       } finally { G.cur = was; }
     });
