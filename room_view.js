@@ -14,7 +14,7 @@
   'use strict';
   var A = null;                           // приложение: подставляется в RoomView.html(app)
   var PXM = 1500;
-  var UFH_BODY_BOT = 0.55, UFH_BODY_ABOVE_LOW = 0.30;      // низ узла подмеса от пола (м) и на сколько он выше нижней точки кадра (замер по модели ufhmix: 0,69 и 0,39)
+  var UFH_BODY_BOT = 0.40, UFH_BODY_ABOVE_LOW = 0.30, UFH_BODY_MIN = 0.32;      // низ узла подмеса от пола (м) и на сколько он выше нижней точки кадра (замер по модели ufhmix: 0,69 и 0,39); UFH_BODY_MIN — ниже магистрали не помещаются над полом
   // ── фон стены: без фона (белый в светлой теме, тёмный в ночной), кирпич, серые блоки, брус; «из описания» берёт материал стены объекта
   var WALL_KINDS = ['off', 'auto', 'brick', 'block', 'wood'];
   var WALL_NAMES = { off: 'Без фона', auto: 'Как в описании объекта', brick: 'Кирпич', block: 'Серые блоки', wood: 'Дерево (брус)' };
@@ -111,7 +111,7 @@
   // подключения к котлу — на уровне концов заводских патрубков котла (низ котла − 0,47 м), магистрали идут к ним почти прямо, без подъёмов и спусков.
   // Петли тёплого пола уходят вниз к полу. Положение коллектора можно сдвинуть руками (state.roomViewPos[fid] = [вправо, вверх], м) — запоминается в смете.
   var ZLOW = BOILER_Z - 0.47;
-  function posOf(fid) { var P = (A && A.state && A.state.roomViewPos) || {}, q = P[fid]; return q ? [+q[0] || 0, +q[1] || 0] : [0, 0]; }
+  function posOf(fid) { var P = (A && A.state && A.state.roomViewPos) || {}, q = P[fid], r = q ? [+q[0] || 0, +q[1] || 0] : [0, 0]; if (fid.charAt(0) === 'u') r[1] = Math.max(r[1], UFH_BODY_MIN - UFH_BODY_BOT); return r; }      // сохранённый ранее сдвиг узла подмеса ниже предела (магистрали не поместятся) срезается
   var REF = null;
 
   // ── бойлер слева или справа от котла (state.roomViewTankSide: 'l' | 'r', по умолчанию справа, как в проектах).
@@ -454,6 +454,7 @@
           // бак отопления без бойлера и коллектора: на стене правее последнего потребителя (правее гребёнки узла подмеса с воздухоотводчиком)
           var xT = (nhR.length ? Math.max.apply(null, nhR.map(function (r) { return Math.max(r.sx, r.rx); })) + 0.35 * PXM : xPortMax + 0.35 * PXM) / PXM;
           if (nhCons.some(function (cn) { return cn.N; })) xT += 0.12;
+          layers.forEach(function (l) { if (l.kind === 'ufhmix' && l.fr) xT = Math.max(xT, layerBox(l, l.off).x1 + 0.25); });      // ось спуска бака: правее гребёнки на полуширину бака и зазор      // гребёнка шире своих портов: труба бака не должна идти сквозь неё
           var eH = heatExpAt(xT);
           if (eH) pR = [Math.max(retEnd, eH.port[0] - eH.side), 0];
         }
@@ -474,23 +475,23 @@
       var yEnd = proj([0, YP, BOILER_Z - 0.47])[1];   // конец заводского патрубка настенного котла (низ корпуса − 0,47 м): уровни линий считаем от него, а не от портов, у разных котлов они разные
       var STEP = 90, Y0 = Math.max(yEnd + 45, haveTank ? cR[1] - STEP + 70 : 0);
       if (HEAD) Y0 = Math.max(Y0, proj(HEAD.bot.ret)[1] + 45);
-      // узлы подмеса: петли гребёнки тёплого пола свисают ниже патрубков узла. С бойлером магистрали поднимаются к патрубкам змеевика
-      // и шли сквозь гребёнку; опускать их нельзя (ушли бы под пол) — поднимаем узел, чтобы низ петель был на 45 px выше верхней магистрали
+      // узлы подмеса тёплого пола. Низ узла (насосная группа и гребёнка) висит на UFH_BODY_BOT от пола плюс ручной сдвиг монтажника (posOf).
+      // Магистрали идут ПОД узлом: порты узла смотрят вниз, и труба к ним спускается по свободному месту, а не сквозь гребёнку, поэтому верхняя
+      // магистраль опускается до «низ самого нижнего узла − 8 см» (ниже она не уйдёт: см. UFH_BODY_MIN и movePos). Петли в кадре свисают ниже узла,
+      // в 3D они доходят до пола (room_3d.js, stretchLoops) и магистрали проходят перед ними
+      if (!hOff) {
+        var ufhLow = 1e9;
+        nhCons.forEach(function (cn, k) { if (cn.N) ufhLow = Math.min(ufhLow, UFH_BODY_BOT + posOf('u' + k)[1]); });
+        if (ufhLow < 1e9) Y0 = Math.max(Y0, -(ufhLow - 0.08) * PXM);
+      }
       if (!hOff) nhCons.forEach(function (cn, k) {
         if (!cn.N) return;
         var lu = layers.filter(function (l) { return l.fid === 'u' + k; })[0]; if (!lu || !lu.fr) return;
-        var yBot = proj([0, YP, layerBox(lu, lu.off).zb])[1], dy = yBot - (Y0 - 45);
-        var shift = function (dy) {
-          var dz = dy / Math.abs(REF.z[1]);
-          lu.off[2] += dz; cn.sup = add(cn.sup, [0, 0, dz]); cn.ret = add(cn.ret, [0, 0, dz]);
-          var r = nhR[k]; if (r) { if (r.ys != null) r.ys -= dy; if (r.yr != null) r.yr -= dy; }
-        };
-        if (dy > 0) shift(dy);
-        // коллектор тёплого пола вешают низом на 300-600 мм от чистового пола (середина гребёнки 500-800 мм: видны расходомеры, удобно крутить стоя).
-        // Низ узла (насосная группа, гребёнка) выше нижней точки кадра на UFH_BODY_ABOVE_LOW (петли в кадре свисают ниже), поэтому
-        // опускаем так, чтобы низ узла стоял на UFH_BODY_BOT от пола; петли в 3D доходят до пола сами (room_3d.js, stretchLoops)
-        var zNow = layerBox(lu, lu.off).zb, dzLow = (Math.max(UFH_BODY_BOT, -Y0 / PXM + 0.08) - UFH_BODY_ABOVE_LOW) - zNow;      // но не ниже верхней магистрали + 8 см
-        if (dzLow < -0.01) shift(dzLow * Math.abs(REF.z[1]));
+        var zBase = layerBox(lu, lu.off).zb - posOf('u' + k)[1], dzAuto = (UFH_BODY_BOT - UFH_BODY_ABOVE_LOW) - zBase;      // ручной сдвиг уже в lu.off, его не трогаем
+        if (Math.abs(dzAuto) < 0.005) return;
+        var dy = dzAuto * Math.abs(REF.z[1]), dz = dzAuto;
+        lu.off[2] += dz; cn.sup = add(cn.sup, [0, 0, dz]); cn.ret = add(cn.ret, [0, 0, dz]);
+        var r = nhR[k]; if (r) { if (r.ys != null) r.ys -= dy; if (r.yr != null) r.yr -= dy; }
       });      // уровни магистрали к коллектору — ниже концов общей трубы   // ret ниже порта обратки бойлера минимум на шаг: спуск обратки виден, а не «ступенька» в 20 px
       function build(perm) {
         var yl = {}; roles.forEach(function (r, i) { yl[r] = Y0 + STEP * perm[i]; });
@@ -2208,17 +2209,30 @@
     if (!app || !me) return false;
     var cur = posOf(me.fid), np = [Math.round((cur[0] + dx) * 1000) / 1000, Math.round((cur[1] + dz) * 1000) / 1000];
     var b = layerBox(me, [me.off[0] + dx, me.off[1], me.off[2] + dz]), msg = '';
-    if (b.zb < 0.05) msg = 'Ниже нельзя: низ коллектора не может быть ниже 5 см от пола';
+    var mix = me.kind === 'ufhmix', bz = b.zb + (mix ? UFH_BODY_ABOVE_LOW : 0);        // у узла подмеса петли свисают до пола, считаем по низу самого узла
+    if (mix && bz < UFH_BODY_MIN - 0.001) msg = 'Ниже нельзя: магистрали не поместятся над полом (низ узла не ниже ' + String(UFH_BODY_MIN).replace('.', ',') + ' м)';
+    else if (!mix && b.zb < 0.05) msg = 'Ниже нельзя: низ коллектора не может быть ниже 5 см от пола';
     else if (b.zt > 2.4) msg = 'Выше нельзя: верх коллектора выше 2,4 м';
     else L.forEach(function (o) {
       if (msg || o.fid === me.fid) return;
-      var q = layerBox(o, o.off);
-      if (b.x0 < q.x1 - 0.02 && b.x1 > q.x0 + 0.02 && b.zb < q.zt - 0.02 && b.zt > q.zb + 0.02) msg = 'Упрётся в ' + layerName(o) + ': сдвиг не выполнен';
+      var q = layerBox(o, o.off), bq = mix ? bz : b.zb, qq = o.kind === 'ufhmix' ? q.zb + UFH_BODY_ABOVE_LOW : q.zb;
+      if (b.x0 < q.x1 - 0.02 && b.x1 > q.x0 + 0.02 && bq < q.zt - 0.02 && b.zt > qq + 0.02) msg = 'Упрётся в ' + layerName(o) + ': сдвиг не выполнен';
     });
     if (msg) { toast(msg); return false; }
+    var P0 = app.state.roomViewPos || {}, had = P0.hasOwnProperty(me.fid), prev = had ? P0[me.fid] : null, probs0 = (CUR.c.s3.problems || []).slice();
     (app.state.roomViewPos = app.state.roomViewPos || {})[me.fid] = np;
     if (app.saveState) app.saveState();
     app.render(); renderFull();
+    // трубы перестраиваются под новое место сами; если после пересборки появилось новое пересечение (труба сквозь узел, налезание), сдвиг откатывается
+    (function chk(n) {
+      var e = A && entry(A, 'real');
+      if (!e || !e.c) { if (n < 60) setTimeout(function () { chk(n + 1); }, 250); return; }
+      var bad = ((e.c.s3 && e.c.s3.problems) || []).filter(function (t) { return probs0.indexOf(t) < 0; });
+      if (!bad.length) return;
+      if (had) A.state.roomViewPos[me.fid] = prev; else delete A.state.roomViewPos[me.fid];
+      if (A.saveState) A.saveState();
+      A.render(); renderFull(); toast('Сдвиг не принят: ' + bad[0]);
+    })(0);
     return true;
   }
   function resetPos() {
