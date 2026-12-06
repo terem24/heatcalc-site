@@ -1137,7 +1137,7 @@
     if (DATA || loading) return;
     loading = true;
     var j = function (u) { return fetch(u).then(function (r) { return r.ok ? r.json() : null; }); };
-    Promise.all([j('img/room_ports.json?v=9'), j('img/boiler_node_front/boiler.json?v=5'), j('img/hydro_node_front/hydro.json?v=4'), j('img/dhw_node_front/dhw.json?v=5'), j('img/ufhmix_node_front/ufhmix.json?v=4').catch(function () { return null; })])
+    Promise.all([j('img/room_ports.json?v=10'), j('img/boiler_node_front/boiler.json?v=6'), j('img/hydro_node_front/hydro.json?v=4'), j('img/dhw_node_front/dhw.json?v=5'), j('img/ufhmix_node_front/ufhmix.json?v=4').catch(function () { return null; })])
       .then(function (r) { if (r[0] && r[1] && r[2] && r[3]) { DATA = { PB: r[0].PB, PH: r[0].PH, BI: r[1], HI: r[2], DI: r[3], UI: r[4] || {} }; app.render(); } loading = false; })
       .catch(function () { loading = false; });
   }
@@ -1564,9 +1564,24 @@
     var eq = (app.currentEquipmentList || []).filter(function (it) { return !it.isOpt && /^2\./.test(String(it.group || '')); }), out = [], seen = {};
     var cb = boilerIds(), dk = null;
     try { dk = dhwKeys(); } catch (e) { dk = null; }
+    // дымоход (SCR) и стабилизатор ST 250 нарисованы в кадре газового котла (Haier, Navien), стабилизатор ST 600 — в кадре STATUS
+    // (tools/render_boiler_node.py: chimney, stab250, stab600); у POLIS стабилизатора в кадре нет
+    var fk = [];
+    (app.currentEquipmentList || []).forEach(function (it) {
+      var s = String(it.displaySku || it.id || ''), k = null;
+      if (it.isOpt || !cb[s]) return;
+      try { k = app.boilerFrameKey(it); } catch (e) { k = null; }
+      if (!k && /^PNGB/i.test(s) && /одноконтур/i.test(String(it.name || ''))) k = 'haier1';
+      if (k && DATA && DATA.BI && hasFrame(DATA.BI, k)) fk.push(k);
+    });
+    var flueF = fk.some(function (k) { return /^(haier|navien)/.test(k); }), stabF = flueF || fk.some(function (k) { return /^status/.test(k); });
     eq.forEach(function (it) {
       var s = String(it.displaySku || it.id || '');
       if (NOT_DEVICE.test(s) || PUBLIC_CHECKED.test(s) || cb[s]) return;
+      if ((/^SCR-/i.test(s) && flueF) || (/^SST-/i.test(s) && stabF)) return;
+      // трёхходовой клапан BAXI — в кадре STATUS (three_way): он есть в смете, значит кадр без «_n»; теплоизоляция K-FLEX — не прибор
+      if (/^BX4991100069$/i.test(s) && fk.some(function (k) { return /^status/.test(k); })) return;
+      if (/^R\d{8,}$/.test(s) && /K-FLEX/i.test(String(it.name || '') + ' ' + String(it.brand || ''))) return;
       if (/^STW-0015-/i.test(s) && dk && dk.exp) return;            // бак ГВС с кадром
       var k = s + '|' + it.name; if (seen[k]) return; seen[k] = 1;
       out.push({ kind: 'прочее', name: ((it.brand ? it.brand + ' ' : '') + String(it.name || s)).replace(/\s+/g, ' ').trim() + ' (' + s + ')' });
