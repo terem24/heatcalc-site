@@ -57,7 +57,7 @@ body.dark-mode #ui2, body.dark-mode .ui2-pill {
 #ui2 .u-compose textarea::placeholder { color: var(--u-ter); }
 #ui2 .u-compose-bar { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
 #ui2 .u-round { width: 40px; height: 40px; border-radius: 50%; background: var(--u-tile); display: flex; align-items: center; justify-content: center; }
-#ui2 .u-send { width: 40px; height: 40px; border-radius: 50%; background: var(--u-inv); color: var(--u-inv-text); display: flex; align-items: center; justify-content: center; margin-left: auto; }
+#ui2 .u-send { flex: none; width: 40px; height: 40px; min-width: 40px; min-height: 40px; max-width: 40px; max-height: 40px; padding: 0; border-radius: 50%; background: var(--u-inv); color: var(--u-inv-text); display: flex; align-items: center; justify-content: center; margin-left: auto; }
 #ui2 .u-send:disabled { opacity: .35; cursor: default; }
 #ui2 .u-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
 #ui2 .u-chip { height: 34px; padding: 0 15px; border-radius: 17px; background: var(--u-card); border: 1px solid var(--u-border); font-size: 13px; color: var(--u-sec); }
@@ -124,7 +124,13 @@ body.dark-mode #ui2, body.dark-mode .ui2-pill {
   #ui2 .u-start { padding-top: 32px; text-align: left; }
   #ui2 .u-start h1 { font-size: 38px; }
   #ui2 .u-compose { margin-top: 28px; }
-  #ui2 .u-chips { justify-content: flex-start; }
+  #ui2 .u-start h1 { font-size: 34px; letter-spacing: -1.2px; }
+  #ui2 .u-compose-in { padding: 14px 12px 10px 18px; }
+  #ui2 .u-compose textarea { font-size: 17px; min-height: 52px; }
+  #ui2 .u-compose-bar { margin-top: 4px; }
+  #ui2 .u-chips { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; margin: 14px -16px 0; padding: 0 16px; scrollbar-width: none; }
+  #ui2 .u-chips::-webkit-scrollbar { display: none; }
+  #ui2 .u-chip { flex: none; white-space: nowrap; }
   #ui2 .u-shelf { display: none; }
   #ui2 .u-tiles { grid-template-columns: repeat(2, minmax(0,1fr)); }
   #ui2 .u-tile { flex-direction: column; height: auto; padding: 10px 10px 14px; text-align: center; gap: 8px; }

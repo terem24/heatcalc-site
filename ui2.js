@@ -317,17 +317,21 @@
         return '<div class="u-tile">' + imgHtml(it.id, '') + '<div><div class="u-tn">' + (names[i] || shortName(it.name)) + '</div>' +
           '<div class="u-tb">' + esc(it.brand || 'STOUT') + '</div><div class="u-tp">' + rub(it.price) + '</div></div></div>';
       }).join('');
-      var chips = ['Дом 160 м² в Подмосковье, газ, радиаторы, бойлер 150 л', 'Дом 120 м², электричество, тёплый пол', 'Дом 200 м², 2 этажа, газ, Екатеринбург'];
+      var chips = [
+        ['160 м², газ, радиаторы', 'Дом 160 м² в Подмосковье, газ, радиаторы, бойлер 150 л'],
+        ['120 м², тёплый пол', 'Дом 120 м², электричество, тёплый пол'],
+        ['200 м², 2 этажа, газ', 'Дом 200 м², 2 этажа, газ, Екатеринбург']
+      ];
       return '<section class="u-start">' +
         '<div class="u-eyebrow">Новый расчёт</div>' +
         '<h1>Расскажите о доме.<br><span>Смету соберём сами.</span></h1>' +
         '<div class="u-compose"><div class="u-glow"></div><div class="u-compose-in">' +
-        '<textarea rows="2" placeholder="Например: дом 160 м² в Подмосковье, газовый котёл, радиаторы и бойлер на 150 литров" oninput="UI2.onType(this)" onkeydown="UI2.onKey(event)"></textarea>' +
-        '<div class="u-compose-bar"><span class="u-sub">Площадь, город, газ или электричество, радиаторы или тёплый пол</span>' +
+        '<textarea rows="2" placeholder="' + (window.matchMedia && matchMedia('(max-width: 900px)').matches ? 'Дом 160 м², газ, радиаторы' : 'Например: дом 160 м² в Подмосковье, газовый котёл, радиаторы и бойлер на 150 литров') + '" oninput="UI2.onType(this)" onkeydown="UI2.onKey(event)"></textarea>' +
+        '<div class="u-compose-bar"><span class="u-sub u-hide-m">Площадь, город, газ или электричество, радиаторы или тёплый пол</span>' +
         '<button type="button" class="u-send" id="ui2-send" aria-label="Посчитать" onclick="UI2.submit()">' + ico('up', '', 'stroke-width:2.2') + '</button></div>' +
         '</div></div>' +
-        '<div class="u-chips">' + chips.map(function (c) { return '<button type="button" class="u-chip" onclick="UI2.chip(this)">' + esc(c) + '</button>'; }).join('') + '</div>' +
-        '<a class="u-manual" onclick="UI2.manual()">Заполнить по шагам вручную ›</a>' +
+        '<div class="u-chips">' + chips.map(function (c) { return '<button type="button" class="u-chip" data-t="' + esc(c[1]) + '" onclick="UI2.chip(this)">' + esc(c[0]) + '</button>'; }).join('') + '</div>' +
+        '<a class="u-manual" onclick="UI2.manual()">Заполнить вручную ›</a>' +
         '<div class="u-shelf"><div class="u-shelf-head"><b>Подбираем из реального каталога</b><span class="u-hide-m">4 700+ позиций · STOUT, ROMMER, Haier, BAXI, Vaillant</span></div>' +
         '<div class="u-tiles">' + tiles + '</div></div>' +
         '</section>';
@@ -338,7 +342,7 @@
       ta.style.height = 'auto'; ta.style.height = Math.min(220, Math.max(64, ta.scrollHeight)) + 'px';
     },
     onKey: function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.submit(); } },
-    chip: function (el) { this.text = el.textContent; this.submit(); },
+    chip: function (el) { this.text = el.getAttribute('data-t') || el.textContent; this.submit(); },
     manual: function () { this.text = ''; this.p = this.withDefaults(parseText('')); this.go(2); this.track('described'); },
     submit: function () {
       if (!this.text.trim()) return;
