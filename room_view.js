@@ -14,6 +14,7 @@
   'use strict';
   var A = null;                           // приложение: подставляется в RoomView.html(app)
   var PXM = 1500;
+  var UFH_BODY_BOT = 0.55, UFH_BODY_ABOVE_LOW = 0.30;      // низ узла подмеса от пола (м) и на сколько он выше нижней точки кадра (замер по модели ufhmix: 0,69 и 0,39)
   // ── фон стены: без фона (белый в светлой теме, тёмный в ночной), кирпич, серые блоки, брус; «из описания» берёт материал стены объекта
   var WALL_KINDS = ['off', 'auto', 'brick', 'block', 'wood'];
   var WALL_NAMES = { off: 'Без фона', auto: 'Как в описании объекта', brick: 'Кирпич', block: 'Серые блоки', wood: 'Дерево (брус)' };
@@ -479,10 +480,17 @@
         if (!cn.N) return;
         var lu = layers.filter(function (l) { return l.fid === 'u' + k; })[0]; if (!lu || !lu.fr) return;
         var yBot = proj([0, YP, layerBox(lu, lu.off).zb])[1], dy = yBot - (Y0 - 45);
-        if (dy <= 0) return;
-        var dz = dy / Math.abs(REF.z[1]);
-        lu.off[2] += dz; cn.sup = add(cn.sup, [0, 0, dz]); cn.ret = add(cn.ret, [0, 0, dz]);
-        var r = nhR[k]; if (r) { if (r.ys != null) r.ys -= dy; if (r.yr != null) r.yr -= dy; }
+        var shift = function (dy) {
+          var dz = dy / Math.abs(REF.z[1]);
+          lu.off[2] += dz; cn.sup = add(cn.sup, [0, 0, dz]); cn.ret = add(cn.ret, [0, 0, dz]);
+          var r = nhR[k]; if (r) { if (r.ys != null) r.ys -= dy; if (r.yr != null) r.yr -= dy; }
+        };
+        if (dy > 0) shift(dy);
+        // коллектор тёплого пола вешают низом на 300-600 мм от чистового пола (середина гребёнки 500-800 мм: видны расходомеры, удобно крутить стоя).
+        // Низ узла (насосная группа, гребёнка) выше нижней точки кадра на UFH_BODY_ABOVE_LOW (петли в кадре свисают ниже), поэтому
+        // опускаем так, чтобы низ узла стоял на UFH_BODY_BOT от пола; петли в 3D доходят до пола сами (room_3d.js, stretchLoops)
+        var zNow = layerBox(lu, lu.off).zb, dzLow = (Math.max(UFH_BODY_BOT, -Y0 / PXM + 0.08) - UFH_BODY_ABOVE_LOW) - zNow;      // но не ниже верхней магистрали + 8 см
+        if (dzLow < -0.01) shift(dzLow * Math.abs(REF.z[1]));
       });      // уровни магистрали к коллектору — ниже концов общей трубы   // ret ниже порта обратки бойлера минимум на шаг: спуск обратки виден, а не «ступенька» в 20 px
       function build(perm) {
         var yl = {}; roles.forEach(function (r, i) { yl[r] = Y0 + STEP * perm[i]; });
@@ -584,7 +592,8 @@
       var a = layerBox(layers[i], layers[i].off), b = layerBox(layers[j], layers[j].off);
       if (a.x0 < b.x1 - eps && a.x1 > b.x0 + eps && a.zb < b.zt - eps && a.zt > b.zb + eps) out.push(layerName(layers[i]) + ' упирается в ' + layerName(layers[j]));
     }
-    var boxes = layers.map(function (l) { return { l: l, b: layerBox(l, l.off) }; });
+    // у узла подмеса петли гребёнки свисают ниже его корпуса (в 3D они доходят до пола) и магистрали проходят перед ними: для труб считаем низ самого узла
+    var boxes = layers.map(function (l) { var b = layerBox(l, l.off); return { l: l, b: b, zbBody: l.kind === 'ufhmix' ? b.zb + UFH_BODY_ABOVE_LOW : b.zb }; });
     routes.forEach(function (r) {
       if (!r.scr) return;
       var P = r.pts.map(function (p) { return [p[0] / PXM, -p[1] / PXM]; }), ends = [P[0], P[P.length - 1]];
@@ -593,7 +602,7 @@
         if (ends.some(function (e) { return e[0] > b.x0 - pad && e[0] < b.x1 + pad && e[1] > b.zb - pad && e[1] < b.zt + pad; })) return;     // свой узел
         for (var k = 0; k < P.length - 1; k++) {
           var x0 = Math.min(P[k][0], P[k + 1][0]), x1 = Math.max(P[k][0], P[k + 1][0]), z0 = Math.min(P[k][1], P[k + 1][1]), z1 = Math.max(P[k][1], P[k + 1][1]);
-          if (x0 < b.x1 - 0.01 && x1 > b.x0 + 0.01 && z0 < b.zt - 0.01 && z1 > b.zb + 0.01) { out.push('труба «' + r.role + '» идёт сквозь ' + layerName(o.l)); return; }
+          if (x0 < b.x1 - 0.01 && x1 > b.x0 + 0.01 && z0 < b.zt - 0.01 && z1 > o.zbBody + 0.01) { out.push('труба «' + r.role + '» идёт сквозь ' + layerName(o.l)); return; }
         }
       });
     });
