@@ -872,7 +872,7 @@
     if (!others.length || !S.lobj) return;
     var y0 = Infinity; others.forEach(function (k) { y0 = Math.min(y0, S.lbox[k].min.y); });
     S.floorY = floorLevel(y0);
-    var VER = /^труба_петли(\.\d+)?$/, LOW = /^(труба_петли,_отвод|фиксатор_90|втулка)(\.\d+)?$/;
+    var VER = /^труба_петли(\.?\d+|_\d+)?$/, LOW = /^(труба_петли,_отвод|фиксатор_90|втулка)(\.?\d+|_\d+)?$/;      // three.js убирает точку из имён: «труба петли.001» приходит как «труба_петли001»
     S.spec.layers.forEach(function (Ly) {
       var obj = Ly.kind === 'ufhmix' && S.lobj[Ly.fid]; if (!obj) return;
       obj.updateMatrixWorld(true);
