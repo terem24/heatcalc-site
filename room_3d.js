@@ -1166,11 +1166,25 @@
   function foldEval(cl, iL, iR, c) {
     var m = cl.length, Lg = iL > 0 ? grpStat(cl.slice(0, iL)) : null, Bg = grpStat(cl.slice(iL, iR)), Rg = iR < m ? grpStat(cl.slice(iR)) : null;
     var gapL = Lg ? Math.max(FOLD_PIPE_GAP, Lg.dep + Bg.L) : Bg.L, gapR = Rg ? Math.max(FOLD_PIPE_GAP, Rg.dep + Bg.R) : Bg.R;
-    var dL = Lg ? Math.max(FOLD_CORNER, Lg.R) : 0, dR = Rg ? Math.max(FOLD_CORNER, Rg.L) : 0;
+    // Узел не может висеть на окне или двери: группа на боковой стене сдвигается вдоль неё в ближайшее свободное место (отступ от проёма 10 см),
+    // группа на задней — вдоль задней. Нет свободного места — вариант не годится
+    var ops = opsOf(c), blocked = function (wall, a, b, pad) { return ops.some(function (o) { return o.wall === wall && o.at - pad < b && o.at + o.w + pad > a; }); };
+    var blk = 0, start = function (wall, g, d0, far) {
+      var last = c.D - g.len - far;
+      for (var d = d0; d <= last + 1e-6; d += 0.05) if (!blocked(wall, d, d + g.len, 0.1)) return r2(d);
+      blk++; return d0;
+    };
+    var dL = Lg ? start('l', Lg, Math.max(FOLD_CORNER, Lg.R), Lg.L) : 0, dR = Rg ? start('r', Rg, Math.max(FOLD_CORNER, Rg.L), Rg.R) : 0;
     var needL = gapL + Bg.len + gapR, needD = Math.max(Bg.dep, Lg ? dL + Lg.len + Lg.L : 0, Rg ? dR + Rg.len + Rg.R : 0);
     var defL = Math.max(0, needL - c.L), defD = Math.max(0, needD - c.D);
-    return { Lg: Lg, Bg: Bg, Rg: Rg, gapL: gapL, gapR: gapR, dL: dL, dR: dR, needL: needL, needD: needD, deficit: defL + defD, ok: defL < 1e-6 && defD < 1e-6,
-      top: Math.max(Bg.top, Lg ? Lg.top : 0, Rg ? Rg.top : 0) };
+    var lo = gapL, hi = c.L - Bg.len - gapR, offBest = null;
+    if (hi >= lo - 1e-6) {
+      var pref = Lg && Rg ? (lo + hi) / 2 : Rg ? hi : lo;
+      for (var q = lo; q <= hi + 1e-6; q += 0.05) { var oo = Math.min(q, hi); if (!blocked('b', oo, oo + Bg.len, 0.05) && (offBest === null || Math.abs(oo - pref) < Math.abs(offBest - pref))) offBest = oo; }
+      if (offBest === null) { blk++; offBest = pref; }
+    }
+    return { Lg: Lg, Bg: Bg, Rg: Rg, gapL: gapL, gapR: gapR, dL: dL, dR: dR, needL: needL, needD: needD, offBest: offBest, blocked: blk,
+      deficit: defL + defD + blk, ok: defL < 1e-6 && defD < 1e-6 && !blk, top: Math.max(Bg.top, Lg ? Lg.top : 0, Rg ? Rg.top : 0) };
   }
   function foldChoose(c, force) {
     var cl = clustersOf(nodeList()), m = cl.length; if (m < 2) return null;
@@ -1207,8 +1221,9 @@
     if (force === 'G') return tryG();
     if (force === 'P') return tryP();
     // Г или П: подходящий вариант без окон и дверей на пути, при равенстве — Г (меньше переносов)
-    var pool = [tryG(), tryP()].filter(function (r) { return r && r.ok; });
-    if (!pool.length) return null;
+    var all = [tryG(), tryP()].filter(Boolean); if (!all.length) return null;
+    var pool = all.filter(function (r) { return r.ok; });
+    if (!pool.length) return all.reduce(function (a, b) { return b.deficit < a.deficit ? b : a; });       // места нет нигде: показывается наименее плохая раскладка, ошибки — красным
     pool.forEach(function (r) { r.clash = clash(r); });
     return pool.reduce(function (a, b) { return b.clash < a.clash ? b : a; });
   }
@@ -1221,6 +1236,7 @@
   function foldApply(F, c) {
     var T = S.T, zb = S.zb, Lg = F.Lg, Bg = F.Bg, Rg = F.Rg;
     F.offFor = function (L) {
+      if (F.offBest != null) return F.offBest;          // место на задней стене выбрано в обход окон и дверей
       if (F.mode === 'P') return F.gapL + Math.max(0, L - F.gapL - Bg.len - F.gapR) / 2;
       if (F.side === 'l') return F.gapL;
       return Math.max(F.gapL, L - Bg.len - F.gapR);
@@ -1262,8 +1278,10 @@
     F.top = F.top || Math.max(Bg.top, Lg ? Lg.top : 0, Rg ? Rg.top : 0);
     S.fold = F;
   }
-  function flatFits(c) { var f = S.flat; return f.cnL + f.w + f.cnR <= c.L + 0.005; }
-  function wantFold(c) { return c.layout === 'G' || c.layout === 'P' || (c.layout !== 'wall' && !flatFits(c)); }
+  function flatFits(c) { var f = S.flat; return f.cnL + f.w + f.cnR + 0.12 <= c.L + 0.005; }       // 12 см запаса: фитинги и концы труб выступают за габарит узлов
+  // по одной стене: свободное от окон и дверей место есть (автосдвиг или заданное смещение)
+  function wallFree(c) { var off = c.auto ? autoOff(c) : c.off; return !openIssues(c, off, 0.05).some(function (x) { return x.lvl === 'bad'; }); }
+  function wantFold(c) { return c.layout === 'G' || c.layout === 'P' || (c.layout !== 'wall' && (!flatFits(c) || !wallFree(c))); }
   function foldSetup() {
     var T = S.T; S.fold = null; S.foldFail = false;
     var b = new T.Box3().setFromObject(S.root), x0 = b.min.x, x1 = b.max.x;
@@ -1328,6 +1346,7 @@
   function hitCheck(c, out, R) {
     var push = function (lvl, t) { out.push({ lvl: lvl, t: t }); };
     var tol = 0.01, x0 = R.x0, x1 = x0 + c.L, zb = S.zb, zD = zb + c.D, y1 = S.fy + c.H, nodes = nodeList(), hits = {};
+    out.forEach(function (x) { if (x.fid) hits[x.fid] = 1; });          // узел, что закрывает окно или дверь, тоже красный
     var hint = S.fold ? ': увеличьте помещение или смените компоновку' : ': включите расстановку углом («Г-образно» или «П-образно») или увеличьте помещение';
     nodes.forEach(function (n) {
       var b = n.b, m = [], ov = function (v, w, t) { if (v > (t || tol)) m.push(w + ' на ' + nf(v) + ' м'); };
@@ -1415,13 +1434,13 @@
       Object.keys(NB).forEach(function (fid) {
         if (F.grp[fid] !== o.wall) return;
         var b = NB[fid];
-        if (b.min.z < z1 - 0.01 && b.max.z > z0 + 0.01 && b.min.y < yb && b.max.y > ya) out.push({ lvl: 'bad', t: nm + ' ' + WALL_NAME[o.wall] + ' закрыто оборудованием на этой стене' });
+        if (b.min.z < z1 - 0.01 && b.max.z > z0 + 0.01 && b.min.y < yb && b.max.y > ya) out.push({ lvl: 'bad', fid: fid, t: nm + ' ' + WALL_NAME[o.wall] + ' закрыто оборудованием на этой стене' });
       });
       if (o.k === 'win') return;
       var xa = o.wall === 'r' ? x1 - o.w : x0, xb = o.wall === 'r' ? x1 : x0 + o.w;
       Object.keys(NB).forEach(function (fid) {
         var b = NB[fid];
-        if (b.min.x < xb && b.max.x > xa && b.min.z < z1 && b.max.z > z0 && b.min.y < S.fy + 2.05) out.push({ lvl: 'bad', t: nm + ' ' + WALL_NAME[o.wall] + ' при открытии упрётся в оборудование' });
+        if (b.min.x < xb && b.max.x > xa && b.min.z < z1 && b.max.z > z0 && b.min.y < S.fy + 2.05) out.push({ lvl: 'bad', fid: fid, t: nm + ' ' + WALL_NAME[o.wall] + ' при открытии упрётся в оборудование' });
       });
     });
     return out;
