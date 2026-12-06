@@ -15,7 +15,7 @@
   // Тяжёлые модели лежат не на сайте (лимит GitHub Pages 1 ГБ), а в публичном репозитории моделей и отдаются через jsDelivr.
   // Новая выгрузка = новый тег репозитория: поднять MODELS_TAG здесь. Новые разделы (тёплый пол, радиаторы...) — новые ключи карты,
   // при нехватке места — другой репозиторий. Для проверки с диска: ?models=local (нужна папка models3d/room рядом с сайтом).
-  var MODELS_TAG = 'v9';
+  var MODELS_TAG = 'v10';
   var MODEL_HOSTS = { room: 'https://cdn.jsdelivr.net/gh/terem24/heatcalc-models@' + MODELS_TAG + '/room/' };
   var GLB_DIR = (/[?&]models=local/.test(location.search) || /^(localhost|127.0.0.1)$/.test(location.hostname)) ? 'models3d/room/' : MODEL_HOSTS.room;     // на localhost — открытые файлы из папки сайта
   // Модели на CDN зашифрованы (AES-256-GCM: «HCM1» + 12 байт вектора + шифртекст с меткой). Ключ — app.modelKey('room'): его выдаёт база
@@ -428,7 +428,7 @@
     // переход по глубине — в ближайшем к патрубку углу, так что труба входит в патрубок строго по его оси
     var buildPts = function (rt) {
       if (rt.p3) return rt.p3.map(function (q) { return new T.Vector3(q[0], q[1], q[2]); });
-      var zp = rt.role === 'cw' ? (rt.plane || 100) / 1000 : (ROLE_Z[rt.role] || 0.1), pp = rt.pp, n = pp.length, pts = [], V = function (i, z) { return new T.Vector3(pp[i][0] / PXM, -pp[i][1] / PXM, z); };
+      var zp = rt.z3 != null ? rt.z3 : rt.role === 'cw' ? (rt.plane || 100) / 1000 : (ROLE_Z[rt.role] || 0.1), pp = rt.pp, n = pp.length, pts = [], V = function (i, z) { return new T.Vector3(pp[i][0] / PXM, -pp[i][1] / PXM, z); };
       var d0 = rt.d0 == null ? null : rt.d0, d1 = rt.d1 == null ? null : rt.d1;
       pts.push(V(0, d0 == null ? zp : d0));
       if (n === 2) {
