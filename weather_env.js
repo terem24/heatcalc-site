@@ -190,7 +190,7 @@
     var nm = st.city || '', k = KIND_RU[st.kind] || '', tm = st.temp !== null && st.temp !== undefined ? (st.temp > 0 ? '+' : st.temp < 0 ? '−' : '') + Math.abs(Math.round(st.temp)) + '°' : '';
     var ph = { day: 'день', dawn: 'утро', dusk: 'вечер', night: 'ночь' }[st.phase];
     if (!st.known) return (nm ? nm + ': ' : '') + 'погоду получить не удалось, показано ясное небо; сейчас ' + ph;
-    return [nm, tm, k].filter(Boolean).join(', ') + '; сейчас ' + ph + (st.holiday ? '; праздничная гирлянда' : '');
+    return [nm, tm, k].filter(Boolean).join(', ') + '; сейчас ' + ph;
   }
 
   // ── картинка за окном ─────────────────────────────────────────────────────────────────────────────────────────
@@ -222,20 +222,6 @@
     var gg = g.createLinearGradient(0, hor, 0, H); gg.addColorStop(0, css(mixC(ground, [255, 255, 255], 0.18))); gg.addColorStop(1, css(mixC(ground, [90, 100, 120], 0.2)));
     g.fillStyle = gg; g.fillRect(0, hor - 2, W, H - hor + 2);
     var dk = function (col) { return css(mixC([8, 10, 22], col, 0.28 + 0.72 * st.dayK)); };      // днём цвет как есть, ночью темнее
-    for (i = 0; i < 26; i++) {                                                                    // ёлки на горизонте
-      var tx = R() * W, th = 50 + R() * 90, tw = th * 0.42, k2;
-      for (k2 = 0; k2 < 4; k2++) {
-        var y1 = hor - th + k2 * th * 0.24, y2 = y1 + th * 0.4, ww = tw * (0.4 + k2 * 0.22);
-        g.fillStyle = dk([44, 92, 64]); g.beginPath(); g.moveTo(tx, y1); g.lineTo(tx + ww, y2); g.lineTo(tx - ww, y2); g.closePath(); g.fill();
-        if (st.snowy) { g.fillStyle = dk([240, 246, 252]); g.beginPath(); g.moveTo(tx, y1); g.lineTo(tx + ww * 0.55, y1 + (y2 - y1) * 0.55); g.lineTo(tx - ww * 0.55, y1 + (y2 - y1) * 0.55); g.closePath(); g.fill(); }
-      }
-    }
-    for (i = 0; i < 7; i++) {                                                                     // дома с окнами, ночью с огнями
-      var hx = (i + 0.2 + R() * 0.6) / 7 * W, hw = 70 + R() * 50, hh = 44 + R() * 30, hy = hor + 4 + R() * 30;
-      g.fillStyle = dk([146, 110, 96]); g.fillRect(hx, hy - hh, hw, hh);
-      g.fillStyle = dk(st.snowy ? [240, 244, 250] : [110, 74, 66]); g.beginPath(); g.moveTo(hx - 8, hy - hh); g.lineTo(hx + hw / 2, hy - hh - 36); g.lineTo(hx + hw + 8, hy - hh); g.closePath(); g.fill();
-      for (j = 0; j < 3; j++) { g.fillStyle = night > 0.4 && R() > 0.25 ? 'rgba(255,214,120,' + (0.95 * night).toFixed(2) + ')' : dk([160, 190, 214]); g.fillRect(hx + 10 + j * (hw - 20) / 3, hy - hh + 14, 14, 16); }
-    }
     if (st.kind === 'fog' || (st.kind === 'rain' && st.power > 0.6)) {                           // дымка у горизонта
       var fg = g.createLinearGradient(0, hor - 160, 0, H); fg.addColorStop(0, 'rgba(200,206,214,0)'); fg.addColorStop(0.5, 'rgba(200,206,214,' + (st.kind === 'fog' ? 0.8 : 0.4) + ')'); fg.addColorStop(1, 'rgba(200,206,214,0.2)');
       g.fillStyle = fg; g.fillRect(0, hor - 160, W, H - hor + 160);

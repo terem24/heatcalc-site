@@ -1187,10 +1187,6 @@
             sp.position.set(shw / 2 + q[0], gcy - y0 + q[1], 0); sash.add(sp);
           });
         }
-        if (G.WeatherEnv) {   // гирлянда на окне с двух сторон (weather_env.js)
-          var wxe = G.WeatherEnv.windowEnv({ T: T, w: s1 - s0, h: top - o.sill, t: w.t, sky: false, frost: false, precip: false, garland: ['in', 'out'], bulb: 0.024 });
-          wxe.group.position.set(gcx, gcy, gcz); wxe.group.rotation.y = rotY; grp.add(wxe.group); wxEnvs.push(wxe);
-        }
         // рама окна: четыре бруска и, у широких окон, средняя перемычка; подоконник выступает наружу
         frameOf(T, grp, mats, w, ux, uy, rotY, (s0 + s1) / 2, y0, s1 - s0, o.sill, top, 0.05, mats.frame);
         var sl = new T.Mesh(new T.BoxGeometry(s1 - s0 + 0.1, 0.03, w.t + 0.1), mats.frame);
@@ -2014,7 +2010,6 @@
     if (G.WeatherEnv) {
       var wst = G.WeatherEnv.get();
       h += '<label title="Свет, небо и осадки по времени суток и погоде города объекта"><input type="checkbox" data-wx="on"' + (wst.enabled ? ' checked' : '') + '> Погода и время суток</label>';
-      if (wst.enabled && wst.garlandSeason) h += '<label><input type="checkbox" data-wx="garland"' + (wst.holiday ? ' checked' : '') + '> Гирлянда на окнах</label>';
       if (wst.enabled) h += '<div class="pw-note">' + G.WeatherEnv.describe(wst).replace(/</g, '&lt;') + '</div>';
     }
     panel.innerHTML = h + '</div><button type="button" data-walls="1" class="p3d-link" title="Необязательно: материал и слои наружных стен и тип окон, отделка фасада, крыша и влияние на теплопотери">Стены, окна и крыша \u25b8</button><div class="p3d-walls" style="display:none"></div>';
@@ -2062,7 +2057,7 @@
         roofRebuild();
       }
       else if (t.getAttribute && t.getAttribute('data-wx') != null) {
-        if (t.getAttribute('data-wx') === 'on') G.WeatherEnv.setEnabled(t.checked); else G.WeatherEnv.setGarland(t.checked);
+        G.WeatherEnv.setEnabled(t.checked);
       }
       else if (t.getAttribute && t.getAttribute('data-l') != null) {
         (S.lg[t.getAttribute('data-l')] || []).forEach(function (grp) { grp.visible = t.checked; });
