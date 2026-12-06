@@ -214,10 +214,15 @@
     return { tank: tank, exp: exp ? 't' + sku(exp).slice(-2) : null };
   }
 
+  // кадр термостатического клапана ГВС по смете: STOUT SVM-0125 — «mix», ROMMER RVM-0122 — «mix_r»
+  function mixValve() {
+    var it = (A.currentEquipmentList || []).find(function (x) { return !x.isOpt && /^(SVM-0125|RVM-0122)-/i.test(String(x.displaySku || x.id || '')); });
+    return it ? (/^RVM/i.test(String(it.displaySku || it.id)) ? 'mix_r' : 'mix') : null;
+  }
   // steps: до какого шага включительно рисовать трубы (1..4)
   async function build(steps) {
     steps = steps || 4;
-    var bi = A.boilerIndex(), di = A.nodeIndex('dhw', A.DHW_DIR, 'dhw.json?v=3'), hi = A.nodeIndex('hydro', A.HYDRO_DIR, 'hydro.json?v=8');
+    var bi = A.boilerIndex(), di = A.nodeIndex('dhw', A.DHW_DIR, 'dhw.json?v=4'), hi = A.nodeIndex('hydro', A.HYDRO_DIR, 'hydro.json?v=8');
     var PB = DATA.PB;
     var PH = DATA.PH;
     var bf = boilerFrames();
@@ -344,16 +349,25 @@
           exps.push({ fid: e[0], key: key, role: e[5], text: e[4] + ' ' + e[2] + ' л', port: proj(add(pp[0].pos_m, off)), depth: -pp[0].pos_m[1], floor: flo, side: flo ? (di[key].w / 2 / PXM + 0.05) * PXM : 0 });
         });
       }
+      // термостатический клапан ГВС (SVM-0125 / RVM-0122): на стене над бойлером, по оси корпуса, на 0,30 м выше его верха.
+      // Кадр «mix»/«mix_r» (tools/render_dhw_node.py, mixer) — клапан с кранами на входах; трубы ГВС на виде не рисуются, как и линия ХВС у бака
+      var mv = mixValve();
+      if (mv && di[mv]) {
+        var lw = layers.filter(function (l) { return l.fid === 'w0'; })[0], bw = layerBox(lw, lw.off);
+        var offM = [(bw.x0 + bw.x1) / 2, YP, bw.zt + 0.30];
+        layers.push({ kind: 'dhw', fid: 'exm', key: mv, fr: di[mv], off: offM, src: A.DHW_DIR.replace('dhw_node', 'dhw_node_front') + 'dhw_' + mv + '.webp' });
+        exps.push({ fid: 'exm', key: mv, role: 'mix', text: 'Клапан термостатический ГВС' });
+      }
       // коллектор с группами шире своих патрубков (воздухоотводчики, крышки групп): бойлер справа с парой баков не должен в него упираться —
       // сдвигаем бойлер и баки вправо до зазора 0,10 м от габарита коллектора
       if (hOff && !left) {
         var hL = layers.filter(function (l) { return l.kind === 'hydro'; })[0], hx1 = hL ? layerBox(hL, hL.off).x1 : -1e9;
-        var mine = layers.filter(function (l) { return l.fid === 'w0' || l.fid === 'exh' || l.fid === 'exw'; });
+        var mine = layers.filter(function (l) { return l.fid === 'w0' || l.fid === 'exh' || l.fid === 'exw' || l.fid === 'exm'; });
         var minX0 = Math.min.apply(null, mine.map(function (l) { return layerBox(l, l.off).x0; }));
         var dxT = hx1 + 0.10 - minX0;
         if (dxT > 0) {
           mine.forEach(function (l) { l.off[0] += dxT; });              // у бойлера l.off — это сам tankOff
-          exps.forEach(function (e) { e.port = [e.port[0] + dxT * PXM, e.port[1]]; });
+          exps.forEach(function (e) { if (e.port) e.port = [e.port[0] + dxT * PXM, e.port[1]]; });
         }
       }
     } else if (dk) notes.push('нет кадра бойлера ' + tkey);
@@ -519,6 +533,7 @@
           lines.push({ role: 'ret', sz: 'main', d0: 0.081, pts: [hBotR, [hBotR[0], yl.ret]] });
         }
         exps.forEach(function (e) {      // бак отопления врезается в обратку, бак ГВС заканчивается отводом к линии ХВС
+          if (e.role === 'mix') return;   // клапан ГВС: своих труб на виде нет
           if (e.role === 'ret' && e.floor) {          // напольный бак: на плоском виде труба идёт вбок от патрубка и вниз мимо бака, в 3D - вверх, назад к стене и вниз за баком
             var x3 = e.port[0] / PXM, y3 = -e.port[1] / PXM, yr3 = -yl.ret / PXM;
             lines.push({ role: 'ret', sz: 'tank', d0: e.depth, pts: [e.port, [e.port[0] - e.side, e.port[1]], [e.port[0] - e.side, yl.ret]], p3: [[x3, y3, e.depth], [x3, y3 + 0.10, e.depth], [x3, y3 + 0.10, 0.07], [x3, yr3, 0.07]] });
@@ -1173,7 +1188,7 @@
     if (DATA || loading) return;
     loading = true;
     var j = function (u) { return fetch(u).then(function (r) { return r.ok ? r.json() : null; }); };
-    Promise.all([j('img/room_ports.json?v=12'), j('img/boiler_node_front/boiler.json?v=7'), j('img/hydro_node_front/hydro.json?v=5'), j('img/dhw_node_front/dhw.json?v=5'), j('img/ufhmix_node_front/ufhmix.json?v=4').catch(function () { return null; })])
+    Promise.all([j('img/room_ports.json?v=12'), j('img/boiler_node_front/boiler.json?v=7'), j('img/hydro_node_front/hydro.json?v=5'), j('img/dhw_node_front/dhw.json?v=6'), j('img/ufhmix_node_front/ufhmix.json?v=4').catch(function () { return null; })])
       .then(function (r) { if (r[0] && r[1] && r[2] && r[3]) { DATA = { PB: r[0].PB, PH: r[0].PH, BI: r[1], HI: r[2], DI: r[3], UI: r[4] || {} }; app.render(); } loading = false; })
       .catch(function () { loading = false; });
   }
@@ -1600,7 +1615,7 @@
     var eq = (app.currentEquipmentList || []).filter(function (it) { return !it.isOpt && /^2\./.test(String(it.group || '')); }), out = [], seen = {};
     var cb = boilerIds(), dk = null;
     try { dk = dhwKeys(); } catch (e) { dk = null; }
-    // дымоход (SCR) и стабилизатор ST 250 нарисованы в кадре газового котла (Haier, Navien), стабилизатор ST 600 — в кадре STATUS
+    // дымоход (SCR STOUT, RCA ROMMER) и стабилизатор ST 250 нарисованы в кадре газового котла (Haier, Navien), стабилизатор ST 600 — в кадре STATUS
     // (tools/render_boiler_node.py: chimney, stab250, stab600); у POLIS стабилизатора в кадре нет
     var fk = [];
     (app.currentEquipmentList || []).forEach(function (it) {
@@ -1614,11 +1629,12 @@
     eq.forEach(function (it) {
       var s = String(it.displaySku || it.id || '');
       if (NOT_DEVICE.test(s) || PUBLIC_CHECKED.test(s) || cb[s]) return;
-      if ((/^SCR-/i.test(s) && flueF) || (/^SST-/i.test(s) && stabF)) return;
+      if ((/^(SCR|RCA)-/i.test(s) && flueF) || (/^SST-/i.test(s) && stabF)) return;
       // трёхходовой клапан BAXI — в кадре STATUS (three_way): он есть в смете, значит кадр без «_n»; теплоизоляция K-FLEX — не прибор
       if (/^BX4991100069$/i.test(s) && fk.some(function (k) { return /^status/.test(k); })) return;
       if (/^R\d{8,}$/.test(s) && /K-FLEX/i.test(String(it.name || '') + ' ' + String(it.brand || ''))) return;
       if (/^STW-0015-/i.test(s) && dk && dk.exp) return;            // бак ГВС с кадром
+      if (/^(SVM-0125|RVM-0122)-/i.test(s) && dk && DATA && DATA.DI && DATA.DI[/^RVM/i.test(s) ? 'mix_r' : 'mix']) return;   // клапан ГВС над бойлером
       var k = s + '|' + it.name; if (seen[k]) return; seen[k] = 1;
       out.push({ kind: 'прочее', name: ((it.brand ? it.brand + ' ' : '') + String(it.name || s)).replace(/\s+/g, ' ').trim() + ' (' + s + ')' });
     });
@@ -1867,7 +1883,7 @@
     switch (id) {
       case 'gas': return anyB(/^(haier|navien|baxi|vaillant)/i);
       case 'el': return anyB(/^(status|polis)/i);
-      case 'indirect': return L.some(function (l) { return l.kind === 'dhw' && !/^ex/.test(l.fid || ''); });
+      case 'indirect': return L.some(function (l) { return l.fid === 'w0'; });
       case 'exp_heat': return L.some(function (l) { return l.fid === 'exh'; });
       case 'exp_dhw': return L.some(function (l) { return l.fid === 'exw'; });
       case 'hydro': return has('hydro');
@@ -2006,12 +2022,12 @@
   }
   // вид собирается по составу сметы один раз на сигнатуру (стиль + кадры + бойлер + материал труб + мощности групп)
   function entry(app, kk) {
-    app.boilerIndex(); app.nodeIndex('hydro', app.HYDRO_DIR, 'hydro.json?v=8'); app.nodeIndex('dhw', app.DHW_DIR, 'dhw.json?v=3');
+    app.boilerIndex(); app.nodeIndex('hydro', app.HYDRO_DIR, 'hydro.json?v=8'); app.nodeIndex('dhw', app.DHW_DIR, 'dhw.json?v=4');
     var caps = capture(app);
     var bc = caps.filter(function (c) { return c.kind === 'boiler'; })[0];
     if (!bc) return false;                 // false — вид для этой сметы не собирается (нет котла с обвязкой); null — ещё собирается
     var hk = app.hydroFrameKey(), dk = dhwKeys();
-    var sig = JSON.stringify([kk, bc.frames.map(function (f) { return [f.key, f.it && (f.it.q || f.it.qty || 1)]; }), hk && hk.key.replace(/_p[a-z0-9]+$/, ''), dk && dk.tank, app.boilerPipeSystem && app.boilerPipeSystem(), groupKw(), plainCons().map(function (q) { return q.kind + q.kw; }), app._bpSz && [app._bpSz.main, app._bpSz.tank, app._bpSz.per], app._dhwLoad && app._dhwLoad.size, app.state.roomViewPos || null, mixPumpFam(), tankSide(), wallKind(app), isDark()]);
+    var sig = JSON.stringify([kk, bc.frames.map(function (f) { return [f.key, f.it && (f.it.q || f.it.qty || 1)]; }), hk && hk.key.replace(/_p[a-z0-9]+$/, ''), dk && dk.tank, app.boilerPipeSystem && app.boilerPipeSystem(), groupKw(), plainCons().map(function (q) { return q.kind + q.kw; }), app._bpSz && [app._bpSz.main, app._bpSz.tank, app._bpSz.per], app._dhwLoad && app._dhwLoad.size, app.state.roomViewPos || null, mixPumpFam(), tankSide(), wallKind(app), isDark(), mixValve()]);
     var c = cache[sig];
     if (c === 'wait') return null;
     if (!c) {
@@ -2224,7 +2240,7 @@
     });
     return out;
   }
-  function layerName(l) { return l.kind === 'boiler' ? 'котёл' : l.kind === 'head' ? 'общая труба с сепаратором шлама' : l.kind === 'hydro' ? 'коллектор с группами' : l.kind === 'ufhmix' ? 'коллектор тёплого пола' : /^ex/.test(l.fid || '') ? 'расширительный бак' : 'бойлер'; }
+  function layerName(l) { return l.kind === 'boiler' ? 'котёл' : l.kind === 'head' ? 'общая труба с сепаратором шлама' : l.kind === 'hydro' ? 'коллектор с группами' : l.kind === 'ufhmix' ? 'коллектор тёплого пола' : l.fid === 'exm' ? 'клапан ГВС' : /^ex/.test(l.fid || '') ? 'расширительный бак' : 'бойлер'; }
   // габарит слоя в метрах мира: по кадру (начало координат кадра o, масштаб ax) и смещению слоя
   function layerBox(l, off) {
     var f = l.fr, ax = Math.abs(f.ax.x[0]), az = Math.abs(f.ax.z[1]);
