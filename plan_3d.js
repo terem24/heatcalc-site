@@ -23,7 +23,7 @@
   var LAYERS = [['walls', 'Стены'], ['floor', 'Полы'], ['furn', 'Мебель'], ['tp', 'Тёплый пол'], ['rad', 'Радиаторы'], ['water', 'Вода'], ['sewer', 'Канализация'], ['fix', 'Приборы']];
   var FIX_H = { toilet: 0.4, basin: 0.85, bath: 0.55, shower: 0.1, wash: 0.85, dish: 0.85, pump: 0.4 };   // высоты приборов, м
   var mcache = {};
-  var doorList = [], furnList = [], radList = [];   // двери и окна с поворотными створками, предметы мебели: для режима «Прогулка» (plan_walk.js)
+  var doorList = [], furnList = [], radList = [], wxEnvs = [], wxRain = null, wxHemi = null, wxAmb = null, wxSun = null, wxKey = '', wxT = 0;   // двери и окна с поворотными створками, предметы мебели: для режима «Прогулка» (plan_walk.js)
   var PIPE_K = 2;          // трубы на экране в 2 раза толще натуры, иначе их не видно
 
   var COLORS = {           // цвет пола по типу зоны (светлые, как на иллюстрации)
@@ -1187,6 +1187,10 @@
             sp.position.set(shw / 2 + q[0], gcy - y0 + q[1], 0); sash.add(sp);
           });
         }
+        if (G.WeatherEnv) {   // гирлянда на окне с двух сторон (weather_env.js)
+          var wxe = G.WeatherEnv.windowEnv({ T: T, w: s1 - s0, h: top - o.sill, t: w.t, sky: false, frost: false, precip: false, garland: ['in', 'out'], bulb: 0.024 });
+          wxe.group.position.set(gcx, gcy, gcz); wxe.group.rotation.y = rotY; grp.add(wxe.group); wxEnvs.push(wxe);
+        }
         // рама окна: четыре бруска и, у широких окон, средняя перемычка; подоконник выступает наружу
         frameOf(T, grp, mats, w, ux, uy, rotY, (s0 + s1) / 2, y0, s1 - s0, o.sill, top, 0.05, mats.frame);
         var sl = new T.Mesh(new T.BoxGeometry(s1 - s0 + 0.1, 0.03, w.t + 0.1), mats.frame);
@@ -1380,7 +1384,7 @@
 
   function build(m, data) {
     var T = m.T;
-    G.__p3dIssues = []; doorList = []; furnList = []; radList = [];
+    G.__p3dIssues = []; doorList = []; furnList = []; radList = []; wxEnvs = []; wxRain = null; wxKey = '';
     box.innerHTML = '';
     var W = box.clientWidth || 800, Hh = box.clientHeight || 520;
     var r = new T.WebGLRenderer({ antialias: true });
@@ -1393,8 +1397,8 @@
     scene.background = null;                   // фон - градиент самой рамки (CSS), холст прозрачный
     r.setClearColor(0xffffff, 0);
     var cam = new T.OrthographicCamera(-10, 10, 10, -10, -200, 600);
-    scene.add(new T.HemisphereLight(0xffffff, 0xeef3fb, 1.3)); scene.add(new T.AmbientLight(0xffffff, 0.45));
-    var sun = new T.DirectionalLight(0xffffff, 0.6); sun.castShadow = true;
+    wxHemi = new T.HemisphereLight(0xffffff, 0xeef3fb, 1.3); scene.add(wxHemi); wxAmb = new T.AmbientLight(0xffffff, 0.45); scene.add(wxAmb);
+    var sun = new T.DirectionalLight(0xffffff, 0.6); sun.castShadow = true; wxSun = sun;
     sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.04;
     scene.add(sun); scene.add(sun.target);
     var group = new T.Group(); scene.add(group);
@@ -1629,7 +1633,8 @@
 
     var ctl = new m.OC(cam, r.domElement);
     ctl.enableDamping = true; ctl.target.set(cx, totalH / 3, cz); ctl.zoomSpeed = 1.2;
-    S = { r: r, scene: scene, cam: cam, ctl: ctl, group: group, raf: 0, ro: null, floors: floors, lg: lg, cx: cx, cz: cz, span: span, totalH: totalH,
+    if (G.WeatherEnv) { wxRain = G.WeatherEnv.houseRain(T, { minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ, top: totalH }); scene.add(wxRain.group); }
+    S = { darkBg: darkBg, mats: mats, r: r, scene: scene, cam: cam, ctl: ctl, group: group, raf: 0, ro: null, floors: floors, lg: lg, cx: cx, cz: cz, span: span, totalH: totalH,
       plane: new T.Plane(new T.Vector3(0, -1, 0), totalH + 1), T: T, fh: 10, caps: caps, rebuildWalls: rebuildWalls, roofNow: roofNow, extArea: extArea, extT: extT, winArea: winArea };
     view('iso');
     uiPanel();
@@ -1645,6 +1650,7 @@
       S.raf = requestAnimationFrame(loop);
       // сменили этаж в плане, пока 3D открыто: разрез переезжает на него (если разрез включён и не идёт «Сборка дома»)
       if (S.cutFl !== (G.cur | 0)) { S.cutFl = G.cur | 0; if (S.r.clippingPlanes.length && !S.asm) cutToggle(true); }
+      wxTick();
       if (S.walk) { S.walk.tick(); S.r.render(S.scene, S.walk.cam); return; }
       S.ctl.update();
       S.r.render(S.scene, S.cam);
@@ -1652,6 +1658,28 @@
   }
 
   /** Рамка ортографической камеры: половина высоты кадра S.fh, ширина - по пропорциям поля. */
+  /** Погода и время суток (weather_env.js): свет, небо подложки, тон стёкол, осадки вокруг дома, гирлянда. */
+  function wxTick() {
+    var WE = G.WeatherEnv; if (!WE || !S) return;
+    var now = performance.now(), dt = Math.min(0.1, (now - (wxT || now)) / 1000); wxT = now;
+    var st = WE.get(), on = st.enabled, L = on ? WE.lightFor(st) : { color: 0xffffff, k: 1, amb: 1 };
+    if (wxSun) { wxSun.color.set(L.color); wxSun.intensity = 0.6 * L.k; }
+    if (wxHemi) wxHemi.intensity = 1.3 * L.amb; if (wxAmb) wxAmb.intensity = 0.45 * L.amb;
+    var key = st.key + '|' + on + '|' + st.phase;
+    if (key !== wxKey) {
+      wxKey = key;
+      if (box) box.style.background = on && S.darkBg === false ? WE.cssSky(st) : '';
+      Object.keys(S.mats || {}).forEach(function (k) {   // стёкла: ночью темнее, в окнах тёплый свет
+        if (k !== 'glass' && k.indexOf('glz_') !== 0) return;
+        var m = S.mats[k]; if (!m.userData.c0) m.userData.c0 = m.color.getHex();
+        var night = on ? 1 - st.dayK : 0; m.color.setHex(m.userData.c0).lerp(new S.T.Color(0x1b2a44), night * 0.8);
+        m.emissive.setHex(0xffc470); m.emissiveIntensity = 0.45 * night;
+      });
+    }
+    wxEnvs.forEach(function (e) { e.update(dt, S.walk ? S.walk.cam : S.cam, now / 1000); });
+    if (wxRain) wxRain.update(dt, S.walk ? S.walk.cam : S.cam, now / 1000);
+  }
+
   function fitCam() {
     if (!S) return;
     var w = box.clientWidth || 800, h = box.clientHeight || 520, a = w / h, fh = S.fh;
@@ -1983,6 +2011,12 @@
     h += '<div style="margin-top:4px;font-weight:700;font-size:11px;letter-spacing:.06em;opacity:.7">СЛОИ <span style="font-weight:400;opacity:.7">трубы ×2</span></div>';
     LAYERS.forEach(function (l) { h += '<label><input type="checkbox" data-l="' + l[0] + '" checked> ' + l[1] + '</label>'; });
     h += '<label title="Крыша по габариту дома: тип, поворот, уклон и цвет - в блоке «Стены, окна и крыша». Видна, когда разрез выключен"><input type="checkbox" data-l="roof"' + (roofChosen() ? ' checked' : '') + '> Крыша</label>';
+    if (G.WeatherEnv) {
+      var wst = G.WeatherEnv.get();
+      h += '<label title="Свет, небо и осадки по времени суток и погоде города объекта"><input type="checkbox" data-wx="on"' + (wst.enabled ? ' checked' : '') + '> Погода и время суток</label>';
+      if (wst.enabled && wst.garlandSeason) h += '<label><input type="checkbox" data-wx="garland"' + (wst.holiday ? ' checked' : '') + '> Гирлянда на окнах</label>';
+      if (wst.enabled) h += '<div class="pw-note">' + G.WeatherEnv.describe(wst).replace(/</g, '&lt;') + '</div>';
+    }
     panel.innerHTML = h + '</div><button type="button" data-walls="1" class="p3d-link" title="Необязательно: материал и слои наружных стен и тип окон, отделка фасада, крыша и влияние на теплопотери">Стены, окна и крыша \u25b8</button><div class="p3d-walls" style="display:none"></div>';
     panel.onclick = function (e) {
       var x = e.target.closest && e.target.closest('[data-kpx]');
@@ -2026,6 +2060,9 @@
         roofSet.a = Math.max(10, Math.min(45, parseInt(t.value, 10) || 30)); roofSave();
         if (t.nextElementSibling) t.nextElementSibling.textContent = roofSet.a + '\u00b0';
         roofRebuild();
+      }
+      else if (t.getAttribute && t.getAttribute('data-wx') != null) {
+        if (t.getAttribute('data-wx') === 'on') G.WeatherEnv.setEnabled(t.checked); else G.WeatherEnv.setGarland(t.checked);
       }
       else if (t.getAttribute && t.getAttribute('data-l') != null) {
         (S.lg[t.getAttribute('data-l')] || []).forEach(function (grp) { grp.visible = t.checked; });
