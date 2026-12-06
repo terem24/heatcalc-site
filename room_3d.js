@@ -1214,6 +1214,12 @@
           bxw(W, white, hh.a, hh.a + fw, hh.ya, hh.yb, f0, f1, objs); bxw(W, white, hh.b - fw, hh.b, hh.ya, hh.yb, f0, f1, objs);
           bxw(W, white, mid - 0.03, mid + 0.03, hh.ya, hh.yb, f0, f1, objs);
           bxw(W, glass, hh.a + fw, hh.b - fw, hh.ya + fw, hh.yb - fw, t / 2 - 0.004, t / 2 + 0.004, objs);
+          if (window.WeatherEnv) {          // за окном: небо по времени суток и погоде, осадки, мороз на стекле, гирлянда (weather_env.js)
+            var wq = W.map(hh.a, hh.b, 0, t), wcy = (hh.ya + hh.yb) / 2;
+            var wenv = window.WeatherEnv.windowEnv({ T: T, w: hh.b - hh.a, h: hh.yb - hh.ya, t: t, sky: true, frost: true, garland: ['in'], eyeY: fy + 1.45 - wcy, bulb: 0.02 });
+            wenv.group.position.set((wq[0] + wq[1]) / 2, wcy, (wq[2] + wq[3]) / 2); wenv.group.rotation.y = Math.atan2(W.N[0], W.N[2]);
+            room.add(wenv.group); (R.wx = R.wx || []).push(wenv);
+          }
           bxw(W, white, hh.a - 0.06, hh.b + 0.06, hh.ya - 0.03, hh.ya, -0.16, f0, objs);
         }
       });
@@ -1232,6 +1238,14 @@
     roomUi();
   }
   // ── панель «Помещение»: размеры комнаты, дверь и окно, сдвиг оборудования, итог проверки. Значение сохраняется в смете (state.boilerRoom)
+  function wxRow() {
+    var WE = window.WeatherEnv; if (!WE) return '';
+    var st = WE.get();
+    return '<div class="sub">Вид из окна</div><label class="wxl" title="Небо, осадки и свет по времени суток и погоде города объекта"><input type="checkbox" data-wx="on"' + (st.enabled ? ' checked' : '') + '> Погода и время суток за окном</label>' +
+      (st.enabled ? '<div class="note">' + esc(WE.describe(st)) + '</div>' : '') +
+      (st.enabled && st.garlandSeason ? '<label class="wxl"><input type="checkbox" data-wx="garland"' + (st.holiday ? ' checked' : '') + '> Гирлянда на окне</label>' : '');
+  }
+  if (window.WeatherEnv) window.WeatherEnv.onChange(function () { var a = document.activeElement; if (S && S.wrap && S.wrap.isConnected && !(a && /^(INPUT|SELECT)$/.test(a.tagName) && a.type !== 'checkbox')) roomUi(); });
   function roomUi() {
     var R = S.room; if (!R) return;
     var btn = S.wrap.querySelector('.r3-roomb'), pan = S.wrap.querySelector('.r3-room'); if (!btn) return;
@@ -1269,7 +1283,7 @@
       (dr ? '<div class="sub">Дверь</div><div class="gr"><label>Стена' + sel('door.wall', dr.wall) + '</label><label>От угла, м' + inp('door.at', dr.at) + '</label><label>Ширина, м' + inp('door.w', dr.w) + '</label></div>' : '') +
       '<div class="sub">Окно</div><div class="gr"><label>Стена' + sel('win.wall', wn && wn.wall, true) + '</label>' + (wn ? '<label>От угла, м' + inp('win.at', wn.at) + '</label><label>Ширина, м' + inp('win.w', wn.w) + '</label>' : '') + '</div>' +
       mv +
-      '<button type="button" data-r="reset" class="rs">' + (cd ? 'Сбросить расстановку: дверь, окно, оборудование' : 'Подобрать помещение под оборудование') + '</button>';
+      '<button type="button" data-r="reset" class="rs">' + (cd ? 'Сбросить расстановку: дверь, окно, оборудование' : 'Подобрать помещение под оборудование') + '</button>' + wxRow();
   }
   // правка из панели: текущие настройки + изменение → в смету, комната строится заново (оборудование и трубы не трогаются)
   function roomSet(fn) {
@@ -1296,6 +1310,9 @@
       if (r === 'left' || r === 'right') roomSet(function (c) { c.auto = false; c.off = r2(c.off + (r === 'left' ? -0.05 : 0.05)); });
     });
     pan.addEventListener('change', function (e) {
+      var wx = e.target.getAttribute && e.target.getAttribute('data-wx');
+      if (wx === 'on') { window.WeatherEnv.setEnabled(e.target.checked); return; }
+      if (wx === 'garland') { window.WeatherEnv.setGarland(e.target.checked); return; }
       var f = e.target.getAttribute && e.target.getAttribute('data-f'); if (!f) return;
       var raw = String(e.target.value).replace(',', '.'), v = +raw;
       roomSet(function (c) {
@@ -1940,6 +1957,14 @@
     if (!p) { hit.visible = false; return; }
     (S.shells || []).forEach(function (o) { var x = cx(o); if (x >= p.a && x <= p.z) o.visible = false; });
   }
+  // погода и время суток: свет по высоте солнца, небо и осадки за окнами (weather_env.js)
+  function wxTick() {
+    var WE = window.WeatherEnv; if (!WE || !S.sun) return;
+    var now = performance.now(), dt = Math.min(0.1, (now - (S.wxT || now)) / 1000); S.wxT = now;
+    var st = WE.get(), L = st.enabled ? WE.lightFor(st) : { color: 0xffffff, k: 1 };
+    S.sun.color.set(L.color); S.sun.intensity = 1.5 * L.k;
+    if (S.room && S.room.wx) S.room.wx.forEach(function (e) { e.update(dt, S.cam, now / 1000); });
+  }
   function loop() {
     if (!S) return;
     S.raf = requestAnimationFrame(loop);
@@ -1951,6 +1976,7 @@
     syncServos();
     depthRange();
     roomCull();
+    wxTick();
     if (S.picker) pickerTick();
     if (S.tg) tankGizmoTick();
     if (S.chk) { var kp = 1 + 0.18 * Math.sin(Date.now() / 220); S.chk.children.forEach(function (m, i) { if (i % 2 === 0) m.scale.setScalar(kp); }); }
