@@ -1947,7 +1947,7 @@
   function depthRange() {
     var T = S.T, cam = S.cam;
     if (!S.bc) { S.bc = S.box.getCenter(new T.Vector3()); S.br = S.box.getSize(new T.Vector3()).length() / 2 + 0.6; }
-    var dc = cam.position.distanceTo(S.bc), near = Math.max(0.03, dc - S.br * 1.1), far = dc + S.br * 1.3 + 1;
+    var dc = cam.position.distanceTo(S.bc), near = Math.max(0.03, dc - S.br * 1.1), far = dc + S.br * 1.3 + 1 + (S.room && S.room.wx && S.room.wx.length ? 10 : 0);   // дальняя плоскость захватывает небо за окном (7 м за стеной)
     if (Math.abs(near - cam.near) > cam.near * 0.04 || Math.abs(far - cam.far) > cam.far * 0.04) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); }
   }
   // щелчок по задней половине снимает её у этой группы целиком (все детали задней части в полосе плиты), соседние группы не трогаем
