@@ -1216,7 +1216,7 @@
           bxw(W, glass, hh.a + fw, hh.b - fw, hh.ya + fw, hh.yb - fw, t / 2 - 0.004, t / 2 + 0.004, objs);
           if (window.WeatherEnv) {          // за окном: небо по времени суток и погоде, осадки, мороз на стекле, гирлянда (weather_env.js)
             var wq = W.map(hh.a, hh.b, 0, t), wcy = (hh.ya + hh.yb) / 2;
-            var wenv = window.WeatherEnv.windowEnv({ T: T, w: hh.b - hh.a, h: hh.yb - hh.ya, t: t, sky: true, frost: true, garland: ['in'], eyeY: fy + 1.45 - wcy, bulb: 0.02 });
+            var wenv = window.WeatherEnv.windowEnv({ T: T, w: hh.b - hh.a, h: hh.yb - hh.ya, t: t, sky: true, frost: true, eyeY: fy + 1.45 - wcy, bulb: 0.02 });
             wenv.group.position.set((wq[0] + wq[1]) / 2, wcy, (wq[2] + wq[3]) / 2); wenv.group.rotation.y = Math.atan2(W.N[0], W.N[2]);
             room.add(wenv.group); (R.wx = R.wx || []).push(wenv);
           }
@@ -1243,7 +1243,7 @@
     var st = WE.get();
     return '<div class="sub">Вид из окна</div><label class="wxl" title="Небо, осадки и свет по времени суток и погоде города объекта"><input type="checkbox" data-wx="on"' + (st.enabled ? ' checked' : '') + '> Погода и время суток за окном</label>' +
       (st.enabled ? '<div class="note">' + esc(WE.describe(st)) + '</div>' : '') +
-      (st.enabled && st.garlandSeason ? '<label class="wxl"><input type="checkbox" data-wx="garland"' + (st.holiday ? ' checked' : '') + '> Гирлянда на окне</label>' : '');
+      '';
   }
   if (window.WeatherEnv) window.WeatherEnv.onChange(function () { var a = document.activeElement; if (S && S.wrap && S.wrap.isConnected && !(a && /^(INPUT|SELECT)$/.test(a.tagName) && a.type !== 'checkbox')) roomUi(); });
   function roomUi() {
@@ -1312,7 +1312,6 @@
     pan.addEventListener('change', function (e) {
       var wx = e.target.getAttribute && e.target.getAttribute('data-wx');
       if (wx === 'on') { window.WeatherEnv.setEnabled(e.target.checked); return; }
-      if (wx === 'garland') { window.WeatherEnv.setGarland(e.target.checked); return; }
       var f = e.target.getAttribute && e.target.getAttribute('data-f'); if (!f) return;
       var raw = String(e.target.value).replace(',', '.'), v = +raw;
       roomSet(function (c) {
