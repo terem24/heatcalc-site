@@ -422,13 +422,19 @@
   var GRPS = { sup: 'h', ld: 'h', ret: 'c', lr: 'c' };
   function planPipes(spec, T, mouths) {
     var PS = psys(spec.mat), steel = PS.k === 'ss' && !!window.RoomFit, built = [], places = [], seen = {}, RF = window.RoomFit, MMV = 0.001;
+    // подача на 190 мм и обратка на 160 мм разнесены на 30 мм — это под трубу 22 (зазор 6 мм между стенками, пара 45° на сдвиг 28 мм).
+    // Магистрали 28 мм и толще (дом от ~250 м²) в 30 мм не расходятся: стояк подачи упирался в обратку, а переход 190 -> 160 у коллектора
+    // некуда было поставить. Тогда подача уходит глубже: обратка + наружный диаметр + 12 мм (28 -> 200 мм, 35 -> 207 мм)
+    var odMain = 0;
+    spec.routes.forEach(function (rt) { if ((rt.role === 'sup' || rt.role === 'ret') && !rt.p3 && rt.z3 == null) odMain = Math.max(odMain, rt.od || PS.od || 0); });
+    var supZ = odMain > 22 ? Math.max(ROLE_Z.sup, ROLE_Z.ret + (odMain + 12) / 1000) : ROLE_Z.sup;
     var dirv = function (a, b) { return b.clone().sub(a).normalize(); };
     var perp = function (u) { var v = new T.Vector3().crossVectors(u, Math.abs(u.x) < 0.9 ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0)); return v.normalize(); };
     // точки трассы: первый и последний участки лежат на глубине патрубка (d0, d1), остальное — на глубине своей роли;
     // переход по глубине — в ближайшем к патрубку углу, так что труба входит в патрубок строго по его оси
     var buildPts = function (rt) {
       if (rt.p3) return rt.p3.map(function (q) { return new T.Vector3(q[0], q[1], q[2]); });
-      var zp = rt.z3 != null ? rt.z3 : rt.role === 'cw' ? (rt.plane || 100) / 1000 : (ROLE_Z[rt.role] || 0.1), pp = rt.pp, n = pp.length, pts = [], V = function (i, z) { return new T.Vector3(pp[i][0] / PXM, -pp[i][1] / PXM, z); };
+      var zp = rt.z3 != null ? rt.z3 : rt.role === 'cw' ? (rt.plane || 100) / 1000 : rt.role === 'sup' ? supZ : (ROLE_Z[rt.role] || 0.1), pp = rt.pp, n = pp.length, pts = [], V = function (i, z) { return new T.Vector3(pp[i][0] / PXM, -pp[i][1] / PXM, z); };
       var d0 = rt.d0 == null ? null : rt.d0, d1 = rt.d1 == null ? null : rt.d1;
       pts.push(V(0, d0 == null ? zp : d0));
       if (n === 2) {
@@ -482,11 +488,12 @@
       });
     };
     var cutAt = function (r, i) { return r.cut[i] || 0; };
-    if (steel) {
-      // 1) смещение по глубине: пара угольников 45° вместо ножки под 90°
+    {
+      // 1) смещение по глубине: пара угольников 45° вместо ножки под 90°. У ППР, металлопластика и стабильной трубы фитингов нет
+      // (угол — изгиб трубы), но место перехода выбирается так же: иначе стояк на глубине порта проходит сквозь магистраль
       built.forEach(function (r) {
-        if (!r.ok || r.rt.p3) return;                      // трассы повёрнутого бойлера уже с готовыми углами: заход на патрубок по его оси, а не косой отвод
-        var e45 = RF.e45(r.s), c45 = e45.cut * MMV, c90 = RF.elbow(r.s, r.s).armA.cut * MMV, pts = r.pts, i = 1, guard = 0;
+        if (!(r.ok || (!steel && r.s > 0)) || r.rt.p3) return;     // трассы повёрнутого бойлера уже с готовыми углами: заход на патрубок по его оси, а не косой отвод
+        var e45 = r.ok ? RF.e45(r.s) : null, c45 = e45 ? e45.cut * MMV : r.s * 0.6 * MMV, c90 = e45 ? RF.elbow(r.s, r.s).armA.cut * MMV : r.s * MMV, pts = r.pts, i = 1, guard = 0;
         while (i < pts.length - 1 && guard++ < 20) {
           var P = pts[i], Q = pts[i + 1], dl = Q.clone().sub(P), D = Math.abs(dl.z), hasB = i + 2 < pts.length;
           if (D < (2 * c45 + 0.01) / Math.SQRT2 || Math.abs(dl.x) + Math.abs(dl.y) > 0.002) { i++; continue; }
@@ -545,6 +552,7 @@
             J1.jg = 1; J2.jg = 2; i += 3;
           } else i++;
         }
+        if (!e45) return;
         pts.forEach(function (p, k) { if (p.jg) r.cut[k] = c45; });
         pts.forEach(function (p, k) {
           if (p.jg !== 1) return;
