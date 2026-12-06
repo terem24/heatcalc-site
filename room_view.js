@@ -253,7 +253,8 @@
       var off = [bx, YP - q[0].pos_m[1], BOILER_Z];
       layers.push({ kind: 'boiler', fid: f.id, key: f.key, fr: f.fr, off: off, src: f.path + '.webp', stand: f.stand });
       var P = q.map(function (p) { return add(p.pos_m, off); });
-      bports.push({ sup: P[0], mid: P.length === 3 ? P[1] : null, ret: P[P.length - 1], key: f.key, dS: -q[0].pos_m[1], dM: P.length === 3 ? -q[1].pos_m[1] : null, dR: -q[q.length - 1].pos_m[1] });
+      // 3 конца — подача, выход на бойлер (обратка змеевика уходит в обратку котла), обратка; 4 конца (Navien SYS) — ещё и свой патрубок обратки бойлера
+      bports.push({ sup: P[0], mid: P.length >= 3 ? P[1] : null, mr: P.length === 4 ? P[2] : null, ret: P[P.length - 1], key: f.key, dS: -q[0].pos_m[1], dM: P.length >= 3 ? -q[1].pos_m[1] : null, dMR: P.length === 4 ? -q[2].pos_m[1] : null, dR: -q[q.length - 1].pos_m[1] });
       bx += (f.fr.w / PXM) * 0.9 + 0.25;
     });
 
@@ -463,11 +464,13 @@
       var useB = haveTank && !loadPump && bports.some(function (b) { return b.mid; });
       if (haveTank && loadPump) notes.push('загрузка бойлера от отдельной группы: нет кадра группы');
       if (haveTank && !loadPump && !useB) notes.push('у котла нет патрубка на бойлер, а загрузка не от насосной группы');
-      var roles = useB ? ['sup', 'ret', 'ld'] : ['sup', 'ret'];
+      // у котла свой патрубок обратки бойлера: обратка змеевика идёт к нему отдельной линией (свой уровень), а не в обратку котла
+      var MR = useB && bports.some(function (b) { return b.mr; });
+      var roles = MR ? ['sup', 'ret', 'ld', 'lr'] : useB ? ['sup', 'ret', 'ld'] : ['sup', 'ret'];
       // трубы от трёхходового клапана котла (подача отопления и патрубок на бойлер) стоят слишком близко: разводим их коленом под клапаном до 75 мм между осями
       var GAP = 0;   // колена под клапаном убраны: выходы A и B клапана идут параллельно вниз, как на образцах проектов
       var bs = bports.map(function (b) {
-        var o = { sup: proj(b.sup), ret: proj(b.ret), mid: b.mid ? proj(b.mid) : null, jS: 0, jM: 0, dS: b.dS, dM: b.dM, dR: b.dR };
+        var o = { sup: proj(b.sup), ret: proj(b.ret), mid: b.mid ? proj(b.mid) : null, mr: b.mr ? proj(b.mr) : null, jS: 0, jM: 0, dS: b.dS, dM: b.dM, dMR: b.dMR, dR: b.dR };
         if (o.mid && Math.abs(o.mid[0] - o.sup[0]) < GAP) { var dir = o.mid[0] >= o.sup[0] ? 1 : -1, d = (GAP - Math.abs(o.mid[0] - o.sup[0])) / 2; o.jS = -dir * d; o.jM = dir * d; }
         o.supx = o.sup[0] + o.jS; o.midx = o.mid ? o.mid[0] + o.jM : 0;
         return o;
@@ -493,9 +496,11 @@
         lu.off[2] += dz; cn.sup = add(cn.sup, [0, 0, dz]); cn.ret = add(cn.ret, [0, 0, dz]);
         var r = nhR[k]; if (r) { if (r.ys != null) r.ys -= dy; if (r.yr != null) r.yr -= dy; }
       });      // уровни магистрали к коллектору — ниже концов общей трубы   // ret ниже порта обратки бойлера минимум на шаг: спуск обратки виден, а не «ступенька» в 20 px
-      function build(perm) {
+      if (MR && !hOff && !left) pR = [retEnd, 0];     // своя обратка бойлера: обратка котла идёт только к потребителям, не к бойлеру
+      function build(perm, sw) {
         var yl = {}; roles.forEach(function (r, i) { yl[r] = Y0 + STEP * perm[i]; });
-        var xe = haveTank ? cS[0] - 260 * SGN : 0, xj = haveTank ? cS[0] - 140 * SGN : 0;   // подъём подачи змеевика дальше от бойлера, чем спуск его обратки: без пересечения (слева от котла — зеркально)
+        var xe = haveTank ? cS[0] - 260 * SGN : 0, xj = haveTank ? cS[0] - 140 * SGN : 0;
+        if (sw) { var xt = xe; xe = xj; xj = xt; }   // 4 конца котла: подъём обратки змеевика может стоять и дальше от бойлера, чем подъём подачи   // подъём подачи змеевика дальше от бойлера, чем спуск его обратки: без пересечения (слева от котла — зеркально)
         var lines = [];
         var minX = function (k) { return Math.min.apply(null, bs.filter(function (b) { return b[k]; }).map(function (b) { return k === 'sup' ? b.supx : k === 'mid' ? b.midx : b[k][0]; })); };
         var maxX = function (k) { return Math.max.apply(null, bs.filter(function (b) { return b[k]; }).map(function (b) { return k === 'sup' ? b.supx : k === 'mid' ? b.midx : b[k][0]; })); };
@@ -504,6 +509,8 @@
           lines.push({ role: 'sup', sz: 'per', d0: b.dS, ext0: [0, -0.23 * PXM], jog: b.jS ? [b.jS, 0.06 * PXM] : null, pts: [b.sup, [b.supx, HEAD ? yA.sup : yl.sup]] });
           lines.push({ role: 'ret', sz: 'per', d0: b.dR, ext0: [0, -0.23 * PXM], pts: [b.ret, [b.ret[0], HEAD ? yA.ret : yl.ret]] });
           if (useB && b.mid) lines.push({ role: 'ld', sz: 'coil', d0: b.dM, ext0: [0, -0.23 * PXM], jog: b.jM ? [b.jM, 0.15 * PXM] : null, pts: [b.mid, [b.midx, yl.ld]] });
+          // по ходу воды — от магистрали вверх к патрубку (конец d1): «lr с d0» у tankLift/tankRoutes — только труба от самого бойлера
+          if (MR && b.mr) lines.push({ role: 'lr', sz: 'coil', d1: b.dMR, ext1: [0, -0.23 * PXM], pts: [[b.mr[0], yl.lr], b.mr] });
         });
         if (HEAD) {          // котлы → верх общей трубы; от низа общей трубы спуск до уровня магистрали (она дальше идёт к коллектору от этой точки)
           lines.push({ role: 'sup', sz: 'main', d1: 0.081, pts: [[minX('sup'), yA.sup], [hTopS[0], yA.sup], hTopS] });
@@ -522,11 +529,15 @@
         nhR.forEach(function (r) { lines.push({ role: 'sup', sz: 'main', d1: r.d1 != null ? r.d1 : 0, pts: [[r.sx, yl.sup], [r.sx, r.ys || r.y]] }); lines.push({ role: 'ret', sz: 'main', d1: r.d1 != null ? r.d1 : 0, pts: [[r.rx, yl.ret], [r.rx, r.yr || r.y]] }); });
         var mS = HEAD ? hBotS[0] : minX('sup'), mR = HEAD ? hBotR[0] : minX('ret');       // с общей трубой магистраль начинается под ней, без неё — у самых котлов
         lines.push({ role: 'sup', sz: 'main', d1: dL, pts: hOff ? [[mS, yl.sup], [pL[0], yl.sup], pL] : [[mS, yl.sup], [pL[0], yl.sup]] });
-        if (left && useB) lines.push({ role: 'ret', sz: 'main', d1: dRr, pts: hOff ? [[xj, yl.ret], [pR[0], yl.ret], pR] : [[xj, yl.ret], [pR[0], yl.ret]] });     // бойлер слева: обратка начинается у спуска змеевика и идёт через котлы к коллектору
+        if (MR) {                // обратка котла — только к коллектору или потребителям: начинается у дальнего от них котла
+          var rS = pR[0] >= mR ? mR : maxX('ret');
+          lines.push({ role: 'ret', sz: 'main', d1: dRr, pts: hOff ? [[rS, yl.ret], [pR[0], yl.ret], pR] : [[rS, yl.ret], [pR[0], yl.ret]] });
+        } else if (left && useB) lines.push({ role: 'ret', sz: 'main', d1: dRr, pts: hOff ? [[xj, yl.ret], [pR[0], yl.ret], pR] : [[xj, yl.ret], [pR[0], yl.ret]] });     // бойлер слева: обратка начинается у спуска змеевика и идёт через котлы к коллектору
         else lines.push({ role: 'ret', sz: 'main', d1: dRr, pts: hOff ? [[mR, yl.ret], [haveTank && useB ? xj : pR[0], yl.ret]].concat(haveTank && useB ? [[pR[0], yl.ret], pR] : [[pR[0], yl.ret], pR]) : [[mR, yl.ret], [pR[0], yl.ret]] });
         if (useB) {
           lines.push({ role: 'ld', sz: 'coil', d1: -tp[0].pos_m[1], ext1: [0.075 * PXM, 0], pts: [[left ? maxX('mid') : minX('mid'), yl.ld], [xe, yl.ld], [xe, cS[1]], cS] });
-          lines.push({ role: 'lr', sz: 'coil', d0: -tp[1].pos_m[1], ext0: [0.075 * PXM, 0], pts: [cR, [xj, cR[1]], [xj, yl.ret]] });
+          lines.push({ role: 'lr', sz: 'coil', d0: -tp[1].pos_m[1], ext0: [0.075 * PXM, 0], pts: [cR, [xj, cR[1]], [xj, MR ? yl.lr : yl.ret]] });
+          if (MR) lines.push({ role: 'lr', sz: 'coil', pts: [[xj, yl.lr], [left ? maxX('mr') : minX('mr'), yl.lr]] });
         }
         // напольный бак в конце ряда: обратка продлевается от своего крайнего конца до спуска бака
         exps.forEach(function (e) {
@@ -537,13 +548,13 @@
         });
         return { lines: lines, yl: yl };
       }
-      function crossings(lines) {
+      function crossings(lines, all) {
         var segs = [];
         lines.forEach(function (ln) { for (var i = 0; i < ln.pts.length - 1; i++) segs.push({ role: ln.role, a: ln.pts[i], b: ln.pts[i + 1] }); });
         var n = 0;
         for (var i = 0; i < segs.length; i++) for (var j = i + 1; j < segs.length; j++) {
           var p1 = segs[i], q1 = segs[j];
-          if (p1.role === q1.role || (p1.role === 'ret' && q1.role === 'lr') || (p1.role === 'lr' && q1.role === 'ret')) continue;
+          if (p1.role === q1.role || (!all && ((p1.role === 'ret' && q1.role === 'lr') || (p1.role === 'lr' && q1.role === 'ret')))) continue;
           var ph = Math.abs(p1.a[1] - p1.b[1]) < 1e-6, qh = Math.abs(q1.a[1] - q1.b[1]) < 1e-6;
           if (ph === qh) continue;
           var h = ph ? p1 : q1, v = ph ? q1 : p1, x = v.a[0], y = h.a[1];
@@ -551,16 +562,31 @@
         }
         return n;
       }
-      var perms = roles.length === 3 ? (bs.length > 1 || left ? [[2, 1, 0], [2, 0, 1], [1, 2, 0], [1, 0, 2], [0, 2, 1], [0, 1, 2]] : [[2, 1, 0]]) : [[1, 0]], best = null;   // как на эталоне: сверху подача змеевика, ниже обратка, ниже подача
-      perms.forEach(function (pm) { var r = build(pm), c = crossings(r.lines); if (!best || c < best.c) best = { c: c, r: r, pm: pm }; });
-      best.r.lines.forEach(function (ln) { ln.scr = true; routes.push(ln); });
+      var perms = roles.length === 4 ? perm4() : roles.length === 3 ? (bs.length > 1 || left ? [[2, 1, 0], [2, 0, 1], [1, 2, 0], [1, 0, 2], [0, 2, 1], [0, 1, 2]] : [[2, 1, 0]]) : [[1, 0]], best = null;   // как на эталоне: сверху подача змеевика, ниже обратка, ниже подача
+      // 4 конца: подача, обратка и подача змеевика — в том же порядке, что у котла с 3 концами (снизу подача, выше обратка, сверху змеевик): так
+      // сборка 3D проходит без сближения подачи (190 мм) и обратки (160 мм); обратка змеевика на своей глубине, её уровень подбирается
+      function perm4() { var o = []; [0, 1, 2, 3].forEach(function (a) { [0, 1, 2, 3].forEach(function (b) { [0, 1, 2, 3].forEach(function (c) { [0, 1, 2, 3].forEach(function (d) { if (a !== b && a !== c && a !== d && b !== c && b !== d && c !== d && a > b && b > c) o.push([a, b, c, d]); }); }); }); }); return o; }
       // глубина от стены, мм до оси трубы: подача — в плоскости патрубков котла (105–107), обратка и змеевик ближе к стене; в одной плоскости линии
-      // разных контуров не пересекаются, пересечения на виде спереди — это проход одной трубы за другой (основа для 3D)
-      var PLANE = { sup: 107, ret: 70, lr: 70, ld: 40 };
+      // разных контуров не пересекаются, пересечения на виде спереди — это проход одной трубы за другой (основа для 3D).
+      // Своя обратка бойлера у котла (4 конца): подача и обратка змеевика на виде спереди пересекаются всегда (подача уходит вверх к верхнему
+      // патрубку бойлера), а обратка котла к напольному баку по другую сторону котлов проходит под патрубком обратки бойлера: у обратки бойлера своя
+      // плоскость (55 мм на плоском виде, 120 мм от стены в 3D — между подачей змеевика и обраткой котла, от патрубка котла на 87 мм — сдвиг 33 мм)
+      var PLANE = { sup: 107, ret: 70, lr: MR ? 55 : 70, ld: 40 };
+      var joinRL = function (a, b) { return !MR && ((a === 'ret' && b === 'lr') || (a === 'lr' && b === 'ret')); };
+      function same(L) { var n = 0; for (var i = 0; i < L.length; i++) for (var j = i + 1; j < L.length; j++) { if (L[i].role === L[j].role || PLANE[L[i].role] !== PLANE[L[j].role] || L[i].role === 'cw' || L[j].role === 'cw') continue; if (crossings([L[i], L[j]], true) > 0 && !joinRL(L[i].role, L[j].role)) n++; }
+        // в 3D подача (190 мм) и обратка котла (160 мм) ближе 34 мм между осями: спуск обратки от котла сквозь магистраль подачи недопустим
+        // (проверка сборки 3D); спуск подачи от патрубка идёт на глубине патрубка, его пересечение с обраткой допустимо
+        for (i = 0; i < L.length; i++) for (j = 0; j < L.length; j++) if (L[i].role === 'sup' && L[i].sz !== 'per' && L[j].role === 'ret' && L[j].sz === 'per' && crossings([L[i], L[j]]) > 0) n++;
+        return n; }
+      (MR ? [0, 1] : [0]).forEach(function (sw) {
+        perms.forEach(function (pm) { var r = build(pm, sw), c = crossings(r.lines), sc = MR ? same(r.lines) : 0; if (!best || sc < best.sc || (sc === best.sc && c < best.c)) best = { c: c, sc: sc, r: r, pm: pm }; });
+      });
+      if (MR) best.r.lines.forEach(function (ln) { if (ln.role === 'lr') ln.z3 = 0.12; });
+      best.r.lines.forEach(function (ln) { ln.scr = true; routes.push(ln); });
       best.r.lines.forEach(function (ln) { if (ln.role !== 'cw') ln.planeMm = PLANE[ln.role]; });
       var sameCross = 0;
-      (function () { var L = best.r.lines; for (var i = 0; i < L.length; i++) for (var j = i + 1; j < L.length; j++) { if (L[i].role === L[j].role || L[i].planeMm !== L[j].planeMm) continue; if (crossings([L[i], L[j]]) > 0 && !((L[i].role === 'ret' && L[j].role === 'lr') || (L[i].role === 'lr' && L[j].role === 'ret'))) sameCross++; } })();
-      notes.push('пересечений на виде спереди: ' + best.c + ', в одной плоскости: ' + sameCross + ' (глубина от стены, мм: подача 107, обратка 70, змеевик 40)');
+      (function () { var L = best.r.lines; for (var i = 0; i < L.length; i++) for (var j = i + 1; j < L.length; j++) { if (L[i].role === L[j].role || L[i].planeMm !== L[j].planeMm) continue; if (crossings([L[i], L[j]], MR) > 0 && !joinRL(L[i].role, L[j].role)) sameCross++; } })();
+      notes.push('пересечений на виде спереди: ' + best.c + ', в одной плоскости: ' + sameCross + ' (глубина от стены, мм: подача 107, обратка 70, змеевик 40' + (MR ? ', обратка змеевика 55' : '') + ')');
       xinfo = { c: best.c, same: sameCross };
     }
 
@@ -1134,7 +1160,7 @@
       if (r.ext0) pp[0] = [pp[0][0] + r.ext0[0], pp[0][1] + r.ext0[1]];
       if (r.ext1) pp[pp.length - 1] = [pp[pp.length - 1][0] + r.ext1[0], pp[pp.length - 1][1] + r.ext1[1]];
       if (r.jog && pp.length >= 2) { var t0 = pp[0], yj = t0[1] + r.jog[1], yl2 = pp[pp.length - 1][1]; pp = [t0, [t0[0], yj], [t0[0] + r.jog[0], yj], [t0[0] + r.jog[0], yl2]]; }
-      return { role: r.role, od: r.od || null, nom: r.nom || null, p3: r.p3 || undefined, pp: pp, plane: r.planeMm || 100, d0: r.d0 == null ? null : r.d0, d1: r.d1 == null ? null : r.d1 };
+      return { role: r.role, z3: r.z3 == null ? null : r.z3, od: r.od || null, nom: r.nom || null, p3: r.p3 || undefined, pp: pp, plane: r.planeMm || 100, d0: r.d0 == null ? null : r.d0, d1: r.d1 == null ? null : r.d1 };
     }), cons: (S.cons || []).map(function (c) { return { kind: c.kind, kw: c.kw, sup: proj(c.sup), ret: proj(c.ret) }; }) };
     return cv;
   }
@@ -1147,7 +1173,7 @@
     if (DATA || loading) return;
     loading = true;
     var j = function (u) { return fetch(u).then(function (r) { return r.ok ? r.json() : null; }); };
-    Promise.all([j('img/room_ports.json?v=11'), j('img/boiler_node_front/boiler.json?v=6'), j('img/hydro_node_front/hydro.json?v=5'), j('img/dhw_node_front/dhw.json?v=5'), j('img/ufhmix_node_front/ufhmix.json?v=4').catch(function () { return null; })])
+    Promise.all([j('img/room_ports.json?v=12'), j('img/boiler_node_front/boiler.json?v=7'), j('img/hydro_node_front/hydro.json?v=5'), j('img/dhw_node_front/dhw.json?v=5'), j('img/ufhmix_node_front/ufhmix.json?v=4').catch(function () { return null; })])
       .then(function (r) { if (r[0] && r[1] && r[2] && r[3]) { DATA = { PB: r[0].PB, PH: r[0].PH, BI: r[1], HI: r[2], DI: r[3], UI: r[4] || {} }; app.render(); } loading = false; })
       .catch(function () { loading = false; });
   }
@@ -2121,7 +2147,8 @@
   }
   function tankRoutes(tank, tp, routes, ang) {
     // плоскости труб те же, что у room_3d.js (ROLE_Z): подача бойлера 50 мм от стены, обратка 160 мм — иначе новый участок не стыкуется с магистралью
-    var ZLD = 0.05, ZLR = 0.16, RUN = 0.102;       // RUN: прямой участок перед патрубком = плечо угольника 22 (57 мм) + 45 мм, иначе угольник не встаёт
+    var ZLD = 0.05, ZLR = 0.16, RUN = 0.102;
+    routes.forEach(function (r) { if (r.role === 'lr' && r.z3 != null) ZLR = r.z3; });   // своя обратка бойлера у котла с 4 концами — на своей глубине       // RUN: прямой участок перед патрубком = плечо угольника 22 (57 мм) + 45 мм, иначе угольник не встаёт
     var R = -tp[0].pos_m[1] - 0.05, ax = tank.off[0], dA = R + 0.05;
     var ends = {};                                    // расстояние от оси бойлера до конца трубы на патрубке — по самой трассе плоского вида (конец трубы = край переходника)
     routes.forEach(function (r) {
