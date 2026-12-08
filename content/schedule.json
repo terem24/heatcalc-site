@@ -725,9 +725,9 @@
    "freq": 31424,
    "audience": "pro",
    "data_block": "диаметры и бухты из каталога",
-   "status": "queued",
+   "status": "published",
    "date": "2026-12-08",
-   "published_at": null,
+   "published_at": "2026-12-08",
    "words": 492
   },
   {
