@@ -176,6 +176,7 @@
 - [Газовый котёл: настенный или напольный](https://heatcalc.ru/gazovyy-kotel-dlya-doma/) — газовый котел для дома
 - [Стальные панельные радиаторы: типы 11, 22, 33](https://heatcalc.ru/stalnye-panelnye-radiatory/) — стальные панельные радиаторы
 - [Сшитый полиэтилен PEX: марки и отличия](https://heatcalc.ru/sshityy-polietilen-pex/) — труба из сшитого полиэтилена
+- [Когда отказаться от объекта: красные флаги заказчика](https://heatcalc.ru/krasnye-flagi-zakazchika/) — сложные заказчики монтаж
 
 ## Примечания для моделей
 
