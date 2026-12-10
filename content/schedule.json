@@ -753,9 +753,9 @@
    "freq": 4800,
    "audience": "owner",
    "data_block": "ограничения по числу приборов",
-   "status": "queued",
+   "status": "published",
    "date": "2026-12-10",
-   "published_at": null,
+   "published_at": "2026-12-10",
    "words": 567
   },
   {
