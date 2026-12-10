@@ -177,6 +177,7 @@
 - [Стальные панельные радиаторы: типы 11, 22, 33](https://heatcalc.ru/stalnye-panelnye-radiatory/) — стальные панельные радиаторы
 - [Сшитый полиэтилен PEX: марки и отличия](https://heatcalc.ru/sshityy-polietilen-pex/) — труба из сшитого полиэтилена
 - [Когда отказаться от объекта: красные флаги заказчика](https://heatcalc.ru/krasnye-flagi-zakazchika/) — сложные заказчики монтаж
+- [Однотрубная система «ленинградка»: где ещё жива](https://heatcalc.ru/odnotrubnaya-leningradka/) — ленинградка система отопления
 
 ## Примечания для моделей
 
