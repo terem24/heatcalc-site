@@ -767,9 +767,9 @@
    "freq": 9400,
    "audience": "owner",
    "data_block": "расчёт объёма",
-   "status": "queued",
+   "status": "published",
    "date": "2026-12-12",
-   "published_at": null,
+   "published_at": "2026-12-12",
    "words": 495
   },
   {
