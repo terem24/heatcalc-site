@@ -795,9 +795,9 @@
    "freq": 0,
    "audience": "pro",
    "data_block": "показатели из кабинета",
-   "status": "queued",
+   "status": "published",
    "date": "2026-12-16",
-   "published_at": null,
+   "published_at": "2026-12-16",
    "words": 696
   },
   {
