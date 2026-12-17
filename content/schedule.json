@@ -809,9 +809,9 @@
    "freq": 4200,
    "audience": "pro",
    "data_block": "состав узлов",
-   "status": "queued",
+   "status": "published",
    "date": "2026-12-17",
-   "published_at": null,
+   "published_at": "2026-12-17",
    "words": 512
   },
   {
