@@ -823,9 +823,9 @@
    "freq": 0,
    "audience": "owner",
    "data_block": "режим +5 и мощность резерва",
-   "status": "queued",
+   "status": "published",
    "date": "2026-12-18",
-   "published_at": null,
+   "published_at": "2026-12-18",
    "words": 631
   },
   {
