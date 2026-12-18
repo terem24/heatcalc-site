@@ -226,7 +226,7 @@
   /**
    * data = {
    *   pump:   { name, curve, qMax },
-   *   depth, dist, inlet (м трубы от трассы до узла, по умолчанию 5), floorsH (м),
+   *   depth (глубина подвеса), lift (уровень воды, если задан), dist, inlet (м трубы от трассы до узла, по умолчанию 5), floorsH (м),
    *   wellPipe: { od, wall, dIn },        // труба в скважине и траншее
    *   flows:  { design, peak },            // м³/ч: расчётный (как в подборе насоса) и сумма приборов
    *   control: 'flow' | 'pressure',        // автоматика по протоку или по давлению
@@ -244,6 +244,7 @@
     var d = data;
     var pump = d.pump || {};
     var depth = +d.depth || 0, dist = +d.dist || 0, inletLen = d.inlet == null ? 5 : +d.inlet;
+    var lift = d.lift == null ? depth : +d.lift;
     var floorsH = +d.floorsH || 0;
     var wp = d.wellPipe || { dIn: 0.026, od: 32, wall: 3 };
     var node = d.node || { dIn: 0.02, len: 3, devices: {} };
@@ -280,7 +281,8 @@
       st.push({ id: 'pump', group: 'pump', title: mains ? 'Давление в сети ' + fmt(mains.H / HEAD_BAR, 1) + ' бар' : 'Насос ' + (pump.name || '') + ' на ' + fmt(Q, 2) + ' м³/ч', dH: 0, H: H, before: H, gain: H });
       var pl = { v: 0 };
       if (!mains) {
-      push('lift', 'well', 'Подъём воды с глубины установки ' + depth + ' м', depth);
+      push('lift', 'well', 'Подъём воды ' + fmt(lift, 1) + ' м' +
+        (d.lift == null ? ' (по глубине подвеса)' : d.provisional ? ' (предварительная оценка)' : ' (от уровня при откачке)'), lift);
       pl = pipeLoss(Q, wp.dIn, depth, NU_COLD);
       push('well_pipe', 'well', 'Труба ' + wp.od + '×' + wp.wall + ' в скважине, ' + depth + ' м', pl.hf, { v: pl.v, len: depth, vLimit: V_LIMIT.well });
       push('well_valve', 'well', 'Обратный клапан и фитинги скважины', kvLoss(Q, KV.check32) + localLoss(Q, wp.dIn, LOCAL.well));
@@ -382,7 +384,7 @@
     var peak = (d.flows.peak > d.flows.design * 1.02) ? scenario(d.flows.peak, 'все приборы сразу') : null;
 
     /* ---- давление при закрытых кранах ---- */
-    var H0 = mains ? mains.H : headAt(pump.curve, 0) - depth;
+    var H0 = mains ? mains.H : headAt(pump.curve, 0) - lift;
     var capNote = '';
     if (!mains && pressureCtl && H0 > setH) { H0 = setH; capNote = 'автоматика по давлению'; }
     if (!node.absent && dev.reducer && H0 > setH) { H0 = setH; capNote = 'редуктор'; }

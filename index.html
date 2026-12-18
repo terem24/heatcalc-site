@@ -263,10 +263,10 @@
     <script src="hydro_check.js?v=1.2" defer></script>
     <!-- «Гидролаборатория»: таблица контуров и выноски на схеме, график насоса в проверке подбора. ?lab=0 выключает. -->
     <script src="hydro_lab.js?v=1.4" defer></script>
-    <script src="water_hydro.js?v=1.7" defer></script>
+    <script src="water_hydro.js?v=1.8" defer></script>
     <script src="assembly_check.js?v=1.12" defer></script>
     <script src="probe.js?v=1.0" defer></script>
-    <script src="app.min.js?v=19.64" defer></script>
+    <script src="app.min.js?v=19.65" defer></script>
     <!-- Общий вид котельной по смете (кадры спереди, трубы по смете, подписи): видит только владелец, см. app.renderRoomView -->
     <script src="boiler_room_list.js?v=1.0" defer></script>
     <script src="room_fit.js?v=1.0" defer></script>
@@ -2062,6 +2062,18 @@
                         </div>
                         <input type="range" id="inp_wellDepth" min="10" max="150" step="1" value="40"
                             oninput="app.setWellDepth(this.value)">
+                    </div>
+                    <div class="control-item" id="blk_well_water_level" style="display:none; margin-bottom:5px;">
+                        <div class="label-row">
+                            <label class="lbl" for="inp_wellWaterLevel" style="font-size:11px;">Уровень воды при откачке</label>
+                            <span class="val">
+                                <input type="text" inputmode="decimal" autocomplete="off" class="zone-input" id="inp_wellWaterLevel"
+                                    placeholder="Неизвестен" style="width:92px;"
+                                    aria-describedby="hint_wellWaterLevel" onchange="app.setWellWaterLevel(this.value)"
+                                    onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"> м
+                            </span>
+                        </div>
+                        <small id="hint_wellWaterLevel" aria-live="polite"></small>
                     </div>
                     <div class="control-item" style="margin-bottom: 0;">
                         <div class="label-row"><span class="lbl" style="font-size:11px;">Длина трассы до дома</span>
