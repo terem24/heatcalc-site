@@ -2908,6 +2908,20 @@ const catalog = {
         { id: "RDG-1003-012501", name: "Насосная группа с 3-ходовым приводным смесителем 1\", без насоса, левая", price: 14605, brand: "ROMMER", availability: "in_stock", price_date: "2026-12-10" },
         { id: "RDG-1004-002501", name: "Насосная группа с 3-ходовым приводным смесителем 1\", без насоса, универсальная в теплоизоляции", price: 14605, brand: "ROMMER", availability: "in_stock", price_date: "2026-12-10" }
     ],
+    ufh_branch_balance: { id: "ZW20105", name: "Клапан балансировочный РБК-С STAD.BY-1-25, DN25 ВР 1″, с измерительными ниппелями и дренажом (BY-52851625)", kvs: 8.4, price: 5596.06, brand: "Эффективный Инжиниринг", unit: "шт", availability: "in_stock", price_date: "2026-12-18" },
+    pumps_ufh_dn32: [
+        { id: "SPC-0011-3260180", name: "Насос циркуляционный 32/60-180, G2″", price: 12378, brand: "STOUT", unit: "шт" },
+        { id: "SPC-0011-3280180", name: "Насос циркуляционный 32/80-180, G2″", price: 19388, brand: "STOUT", unit: "шт" }
+    ],
+    ufh_dn32_wall_parts: [
+        { id: "SSN4040", name: "Ниппель G1½″ × R1½″ с плоским торцом", price: 2700, brand: "Sanline", unit: "шт" },
+        { id: "SPC-1011-000032", name: "Присоединительный комплект с прокладкой G2″ × Rp1¼″", price: 1628, brand: "STOUT", unit: "шт" },
+        { id: "SFT-0005-112114", name: "Муфта переходная ВР 1½″ × ВР 1¼″", price: 1259, brand: "STOUT", unit: "шт" },
+        { id: "SFT-0003-114114", name: "Ниппель НР/НР 1¼″", price: 596, brand: "STOUT", unit: "шт" },
+        { id: "SFT-0003-000011", name: "Ниппель НР/НР 1″", price: 411, brand: "STOUT", unit: "шт" },
+        { id: "SDG-0019-000004", name: "Скоба настенного крепления насосной группы", price: 2053, brand: "STOUT", unit: "шт" },
+        { id: "ufh_dn32_consumables", name: "Прокладки, уплотнение и мелкий крепёж обвязки DN32", price: 1500, brand: "—", unit: "компл" }
+    ],
     groups_dn32: [
         { id: "SDG-0001-003201", name: "Группа насосная DN32 (Прямая), 1 1/4\" (с насосом на 2-й скорости — насос в комплект не входит, подбирается отдельно)", price: 30729, brand: "STOUT", availability: "in_stock", price_date: "2026-12-10" },
         { id: "SDG-0007-003201", name: "Группа насосная DN32 (3-х ход. приводной смеситель), 1 1/4\" (с насосом на 2-й скорости — насос в комплект не входит, подбирается отдельно)", price: 47105, brand: "STOUT", availability: "in_stock", price_date: "2026-12-10" }
