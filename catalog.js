@@ -3085,8 +3085,9 @@ const catalog = {
     pumps_dn20: [
         { id: "RCP-0002-1560130", brand: "ROMMER", name: "Насос 15/60-130", price: 3885, availability: "in_stock", price_date: "2026-12-10" }
     ],
-    // Терем, розничная карточка 00157991. Наличие уточняет AutoPrice.
+    // Дополнительные насосы для контура загрузки бойлера. Цены Терем-онлайн.
     pumps_dhw: [
+        { id: "SPC-0011-2540180", brand: "STOUT", name: "Насос циркуляционный 25/40-180", price: 11240, availability: "in_stock", price_date: "2026-12-18" },
         { id: "RCP-0004-2540180", brand: "ROMMER", name: "Насос циркуляционный PROFI 25/40-180", price: 5135 }
     ],
     pumps_dn25: [
