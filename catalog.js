@@ -3085,6 +3085,10 @@ const catalog = {
     pumps_dn20: [
         { id: "RCP-0002-1560130", brand: "ROMMER", name: "Насос 15/60-130", price: 3885, availability: "in_stock", price_date: "2026-12-10" }
     ],
+    // Терем, розничная карточка 00157991. Наличие уточняет AutoPrice.
+    pumps_dhw: [
+        { id: "RCP-0004-2540180", brand: "ROMMER", name: "Насос циркуляционный PROFI 25/40-180", price: 5135 }
+    ],
     pumps_dn25: [
         { id: "SPC-0011-2560180", name: "Насос циркуляционный 25/60-180", price: 11668, type: "default", desc: "Базовый насос STOUT 25/60-180.", rommer: { id: "RCP-0004-2560180", name: "Насос циркуляционный PROFI 25/60-180", price: 5354, brand: "ROMMER", availability: "in_stock", price_date: "2026-12-10" }, availability: "in_stock", price_date: "2026-12-10" },
         { id: "SPC-0010-2560180", name: "Насос циркуляционный 25/60-180 (Std)", price: 11668, type: "std", desc: "Классический 3-х скоростной насос.", rommer: { id: "RCP-0004-2560180", name: "Насос циркуляционный PROFI 25/60-180", price: 5354, brand: "ROMMER", availability: "in_stock", price_date: "2026-12-10" }, availability: "in_stock", price_date: "2026-12-10" },
