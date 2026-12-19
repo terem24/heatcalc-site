@@ -3180,6 +3180,8 @@ const catalog = {
         { id: "12 00100 05", name: "Гидравлический разделитель GIDRUSS GRSS-100-32 (нерж., до 100 кВт, G 1 1/4″)", price: 26400, brand: "GIDRUSS", kw: 100, flow: 4.3, port: "11/4", availability: "in_stock", price_date: "2026-11-20" },
         { id: "12 00150 04", name: "Гидравлический разделитель GIDRUSS GRSS-150-40 (нерж., до 150 кВт, G 1 1/2″)", price: 35600, brand: "GIDRUSS", kw: 150, flow: 6.4, port: "11/2", availability: "in_stock", price_date: "2026-11-20" }
     ],
+    hydro_high_flow: { id: "BM 10030 21", name: "Коллектор-гидрострелка GIDRUSS BM-100-4D.21 (4 контура)", price: 34900, flow: 4.3, brand: "GIDRUSS", unit: "шт" },
+    hydro_high_flow_accessories: { id: "hydro_high_flow_accessories", name: "Заглушки, уплотнения и присоединительные детали GIDRUSS BM-100-4D", price: 4500, brand: "—", unit: "компл" },
     hydro_arrow: { id: "SDG-0015-004001", name: "Гидравлическая стрелка 3 м³/ч", price: 23408, rommer: { id: "RDG-0015-004003", name: "Гидравлическая стрелка с накидными гайками 1 1/2″", price: 7827, brand: "ROMMER", availability: "in_stock", price_date: "2026-12-10" }, availability: "in_stock", price_date: "2026-12-10" },
     servo_rotary_sensor: { id: "SVM-0025-230017", name: "Сервопривод с датчиком", price: 43356, rommer: { id: "RVM-0015-230017", name: "Сервопривод с датчиком", price: 15459, brand: "ROMMER",
   availability: 'on_order',
