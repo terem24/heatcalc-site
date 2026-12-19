@@ -174,6 +174,7 @@ const PayReadiness = {
      */
     pathOf: function (events, people) {
         if (!events) return null;
+        events = events.filter(e => !e.src?.startsWith('КП · заявка · '));
         const byId = {};
         people.forEach(p => { byId[p.id] = p; });
         const STEPS = [['seen', 'Увидели закрытое (замок, проба)'], ['tariff_open', 'Открыли окно тарифа'], ['pay_open', 'Открыли окно оплаты']];
@@ -233,7 +234,7 @@ const PayReadiness = {
             if (!matches(u) || u.is_blocked || ['admin','viewer','manager','super_admin'].includes(u.account_type)) continue;
             if (inRange(u.registered_at)) registered.set(u.id, u);
         }
-        const tried = new Set(), saved = new Set(), clicks = new Set(), paid = new Set(), pending = new Set();
+        const tried = new Set(), saved = new Set(), previews = new Set(), clicks = new Set(), paid = new Set(), pending = new Set();
         for (const u of registered.values()) if (+u.calc_used > 0) tried.add(u.id);
         for (const e of raw.estimates) {
             if (registered.has(e.user_id) && +e.total_sum > 0) {
@@ -242,7 +243,9 @@ const PayReadiness = {
             }
         }
         for (const e of raw.events || []) {
-            if (e.kind === 'pay_open' && registered.has(e.user_id)) clicks.add(e.user_id);
+            if (e.kind === 'tariff_open' && ['Предпросмотр КП', 'КП · предпросмотр'].includes(e.src)
+                && registered.has(e.user_id) && inRange(e.created_at)) previews.add(e.user_id);
+            if (e.kind === 'pay_open' && !e.src?.startsWith('КП · заявка · ') && registered.has(e.user_id)) clicks.add(e.user_id);
         }
         let rub = 0, payments = 0, unlinked = 0;
         const buyers = new Set();
@@ -260,10 +263,107 @@ const PayReadiness = {
         }
         return {
             registered: registered.size, tried: tried.size, saved: saved.size,
+            previews: raw.events ? previews.size : null,
             clicks: raw.events ? clicks.size : null, paid: raw.payments ? paid.size : null,
             pending: raw.payments ? pending.size : null,
             revenue: raw.payments ? { buyers: buyers.size, payments, rub, unlinked } : null
         };
+    },
+
+    // Считаем людей, а не сеансы. Источник старых pay_open неизвестен,
+    // поэтому общий журнал хранит их, а кнопки КП считаем с новой разметки.
+    quoteOf: function (raw, days, segment, now) {
+        if (!raw.events) return null;
+        const msk = 3 * 3600000;
+        const start = days ? (Math.floor((now + msk) / this.DAY) - days + 1) * this.DAY - msk : -Infinity;
+        const users = new Map(), auth = new Map();
+        for (const u of raw.users) {
+            if (!u.id || u.is_blocked || ['admin','viewer','manager','super_admin'].includes(u.account_type)) continue;
+            if (segment !== 'all' && !!u.distributor_id !== (segment === 'shop')) continue;
+            users.set(u.id, u);
+            if (u.auth_user_id) auth.set(u.auth_user_id, u.id);
+        }
+        // При ручном подтверждении время paid_at выставлено в 12:00
+        // выбранной даты, для порядка шагов используем время создания заявки.
+        const day = t => Math.floor((t + msk) / this.DAY);
+        const byUser = id => users.has(id) ? id : auth.get(id);
+        const first = (map, key, time) => map.set(key, Math.min(time, map.get(key) ?? Infinity));
+        const views = new Map(), legacy = new Set(), links = new Map(), buttons = [];
+        for (const e of raw.events) {
+            const id = byUser(e.user_id), t = Date.parse(e.created_at);
+            if (!id || !Number.isFinite(t) || t < start || t > now) continue;
+            if (e.kind === 'tariff_open') {
+                if (e.src === 'КП · предпросмотр') first(views, id, t);
+                else if (e.src === 'Предпросмотр КП') legacy.add(id);
+            } else if (e.kind === 'pay_open') {
+                const match = /^КП · (смета|подписка|заявка) · (.+)$/.exec(e.src || '');
+                if (!match) continue;
+                if (match[1] === 'заявка') links.set(id + '|' + match[2], t);
+                else buttons.push({ id, t, plan: match[2], group: match[1] === 'смета' ? 'object' : 'sub' });
+            }
+        }
+        const bucket = () => ({ clicks: new Set(), paid: new Set(), waiting: new Set() });
+        const all = bucket(), split = { object: bucket(), sub: bucket() };
+        const intent = new Map();
+        for (const b of buttons) {
+            if (!views.has(b.id) || b.t < views.get(b.id)) continue;
+            const key = b.id + '|' + b.plan;
+            if (!intent.has(key) || intent.get(key).t > b.t) intent.set(key, b);
+            all.clicks.add(b.id);
+            split[b.group].clicks.add(b.id);
+        }
+        // Даже более поздняя оплата того же тарифа из кабинета не относится
+        // к КП без связи с конкретной заявкой этого же аккаунта.
+        for (const x of raw.payments || []) {
+            const id = byUser(x.user_id);
+            const click = intent.get(id + '|' + x.plan);
+            const linked = links.get(id + '|' + x.id);
+            const created = Date.parse(x.created_at), paid = Date.parse(x.paid_at);
+            if (!id || !x.id || !click || linked == null || !(created >= click.t && created <= linked)) continue;
+            for (const target of [all, split[click.group]]) {
+                if (x.status === 'requested') target.waiting.add(id);
+                if (x.status === 'paid' && Number(x.paid_rub) > 0 && day(paid) >= day(click.t) && day(paid) <= day(now)) target.paid.add(id);
+            }
+        }
+        const totals = b => ({
+            clicks: b.clicks.size,
+            paid: raw.payments ? b.paid.size : null,
+            waiting: raw.payments ? [...b.waiting].filter(id => !b.paid.has(id)).length : null
+        });
+        return { views: views.size, legacy: legacy.size, ...totals(all), object: totals(split.object), sub: totals(split.sub) };
+    },
+
+    quoteHtml: function (q) {
+        const heading = '<strong>От предпросмотра КП до оплаты</strong>';
+        if (!q) return heading + '<div class="ad-warn">Не удалось загрузить журнал КП. Обновите отчёт.</div>';
+        const num = n => n == null ? '—' : n.toLocaleString('ru-RU');
+        const pct = (n, d) => n == null || !d ? '—' : (n && 100*n/d < 0.1 ? '&lt;0,1' :
+            (100*n/d).toLocaleString('ru-RU', { maximumFractionDigits: 1 })) + ' %';
+        const stage = (label, n, caption) => `<div><span>${label}</span><b>${num(n)}</b><small>${caption}</small></div>`;
+        const line = (title, b) => `<tr><th scope="row">${title}</th>
+            <td>${num(b.clicks)}</td><td>${num(b.paid)}</td><td>${pct(b.paid,b.clicks)}</td></tr>`;
+        return `<section class="pr-quote">
+            ${heading}
+            <div class="pr-legend">Уникальные клиенты, открывшие готовое КП за период, включая зарегистрированных раньше</div>
+            <div class="pr-quote-stages">
+                ${stage('Открыли КП', q.views, 'уникальные клиенты')}
+                ${stage('Нажали купить', q.clicks, q.views ? pct(q.clicks,q.views) + ' от просмотров' : '—')}
+                ${stage('Оплатили', q.paid, q.clicks && q.paid != null ? pct(q.paid,q.clicks) + ' от нажавших' : '—')}
+            </div>
+            ${q.views ? `<div class="pr-quote-gaps">
+                <span>Не нажали купить <b>${num(q.views-q.clicks)}</b></span>
+                ${q.paid != null ? `<span>Без подтверждённой оплаты <b>${num(q.clicks-q.paid)}</b> · на проверке <b>${num(q.waiting)}</b></span>` : ''}
+            </div>` : '<div class="ad-sub">За период пока нет просмотров с раздельным учётом кнопок.</div>'}
+            <table aria-label="Покупки из КП по типу доступа"><thead><tr><th>Тариф</th><th>Нажали</th><th>Оплатили</th><th>Конверсия</th></tr></thead>
+            <tbody>${line('Одна смета', q.object)}${line('Подписка', q.sub)}</tbody></table>
+            <div class="pr-extra">Из просмотра в оплату <b>${pct(q.paid,q.views)}</b></div>
+            ${q.legacy ? `<div class="ad-sub">До разделения кнопок предпросмотр открыли ${num(q.legacy)} чел. за выбранный период. Эти события не входят в новую воронку.</div>` : ''}
+            ${q.paid == null ? '<div class="ad-warn">Статусы оплат недоступны. Обновите отчёт.</div>' : ''}
+            <details class="pr-info"><summary>Как считаем покупки из КП</summary>
+            <p>Период и магазин задаются выше. Считаем уникальных пользователей на каждом шаге. Можно нажать обе кнопки и попасть в обе строки, но в общем итоге человек учитывается один раз. В последнем столбце — доля оплативших среди нажавших кнопку тарифа.</p>
+            <p>Учитываем две кнопки готового КП. Пустая смета, ранее оплаченный расчёт и переход в «Все тарифы» покупкой не считаются. Число заявок на проверке входит в число клиентов без подтверждённой оплаты.</p>
+            <p>Оплата засчитывается только по связанной с этим КП заявке с подтверждённой суммой больше нуля. Платежи без такой связи учитываются в общем отчёте.</p></details>
+        </section>`;
     },
 
     salesHtml: function () {
@@ -292,6 +392,7 @@ const PayReadiness = {
             <div class="pr-legend">Новые клиенты за период · человек и % от регистраций</div>
             ${row('Зарегистрировались',f.registered,'var(--primary)')}
             ${row('Попробовали калькулятор',f.tried,'#6495ee')}
+            ${row('Открыли предпросмотр КП',f.previews,'#6485ca')}
             ${row('Нажали «Оплатить»',f.clicks,'#9172df')}
             ${row('Оплатили',f.paid,'#16ae83')}
             ${!f.registered ? '<div class="ad-sub">За этот период новых регистраций нет.</div>' : ''}
@@ -305,7 +406,8 @@ const PayReadiness = {
             <details class="pr-info"><summary>Как считаем</summary>
             <p>Период включает сегодня по Москве. Вверху — клиенты, завершившие регистрацию за период, без служебных и заблокированных аккаунтов. Каждый учитывается один раз на каждом этапе. Магазин определяем по текущей привязке.</p>
             <p>Проба — изменение параметров, расчёт в новом интерфейсе или сохранённая смета. Нажатие «Оплатить» открывает окно с QR-кодом и ссылкой. Раньше в журнал попадали и прямые открытия по ссылке. Шаги можно пропускать.</p>
-            <p>Оплата — подтверждённый платёж с положительной суммой. Подписку и разовый расчёт учитываем вместе. Нажатие «Я оплатил» само по себе в оплату не входит. Внизу — все поступления по дате оплаты, включая повторные платежи и аккаунты без даты регистрации.</p></details>`;
+            <p>Оплата — подтверждённый платёж с положительной суммой. Подписку и разовый расчёт учитываем вместе. Нажатие «Я оплатил» само по себе в оплату не входит. Внизу — все поступления по дате оплаты, включая повторные платежи и аккаунты без даты регистрации.</p></details>
+            ${this.quoteHtml(this.quoteOf(a.sales, this._days, this._segment, a.now))}`;
     },
 
     setSalesFilter: function (key, value) {
@@ -339,7 +441,7 @@ const PayReadiness = {
                     q('users', 'id, auth_user_id, account_type, is_blocked, created_at, registered_at, calc_used:sess_screens->>calc_used, last_visited, activity_types, region, city, distributor_id, sess_days, first_name, last_name, username, email'),
                     q('estimates', 'user_id, total_sum, works_sum, created_at'),
                     q('shared_invoices', 'user_id, created_at'),
-                    q('subscription_payments', 'user_id, status, paid_rub, paid_at, created_at'),
+                    q('subscription_payments', 'id, user_id, plan, status, paid_rub, paid_at, created_at'),
                     q('distributors', 'id, company_name'),
                     q('paywall_events', 'user_id, kind, src, created_at')
                 ]);

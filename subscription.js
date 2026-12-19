@@ -1373,8 +1373,12 @@ const Subscription = {
                 status: 'requested',
                 source: 'site'
             };
+            // Резервный INSERT не возвращает строку по правилам доступа.
+            // Для КП заранее задаём тот же тип UUID, что генерирует база.
+            if (info.onRecorded && globalThis.crypto?.randomUUID) row.id = crypto.randomUUID();
             const { error } = await supabaseClient.from(this.TABLE).insert(row);
             if (error) throw error;
+            if (row.id) info.onRecorded?.(row.id);
             return { ok: true, granted: false };
         } catch (e) {
             console.warn('[подписка] заявка не записана:', e.message || e);
@@ -1400,6 +1404,7 @@ const Subscription = {
             if (error) throw error;
             if (!data || !data.ok) return this.logRequest(info);
             recorded = data;
+            if (data.id) info.onRecorded?.(data.id);
             // Владельцу в бот — заявка с кнопками «Оплачено / Отклонить» (pay-notify → tg-webhook).
             // Не ушло — notifyPayment пошлёт обычное уведомление, как раньше.
             if (data.id) {

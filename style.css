@@ -23237,9 +23237,22 @@ body:has(#quote_preview[open]) { overflow: hidden; }
 .qp-cover::before { content: ''; position: absolute; inset: 0; z-index: -2; background: radial-gradient(#73a1d963 .8px, transparent .9px) 0 0 / 12px 12px; mask-image: linear-gradient(90deg, transparent 15%, black); }
 .qp-cover::after {
     content: ''; position: absolute; z-index: -1; width: 44%; right: 2%; height: 92%; top: 4%;
-    background: url('img/quote-home-2.webp') center / contain no-repeat;
+    background: var(--qp-house, none) center / contain no-repeat;
 }
-.qp-single .qp-cover::after { background-image: url('img/quote-home-1.webp'); }
+#quote_preview[data-season="spring"] .qp-cover { background: linear-gradient(115deg,#fffaff, #f8e9f4 52%, #d2eaff); }
+#quote_preview[data-season="summer"] .qp-cover { background: linear-gradient(115deg,#f6fcf7, #ddf5e7 52%, #cbebff); }
+#quote_preview[data-season="autumn"] .qp-cover { background: linear-gradient(115deg,#fff9f2, #ffecd2 60%, #f7d0ac); }
+#quote_preview[data-season="holiday"] .qp-cover { background: radial-gradient(ellipse at 87% 2%,#c6f2ec,transparent 58%),linear-gradient(115deg,#f6fbff,#cbdcff); }
+#quote_preview.qp-night .qp-cover { background: radial-gradient(ellipse at 84% 73%,#406291,transparent 65%),linear-gradient(130deg,#132944,#152040); }
+#quote_preview.qp-night[data-season="holiday"] .qp-cover { background: radial-gradient(ellipse at 82% 65%,#266868,transparent 70%),#102944; }
+#quote_preview.qp-night .qp-cover::before { background: radial-gradient(#fff9 .9px, transparent 1px) 2px 6px / 41px 41px,radial-gradient(#fff5 .8px, transparent 1px) 8px 0 / 27px 27px; }
+#quote_preview[data-season="winter"]:not(.qp-single) .qp-cover::after,
+#quote_preview[data-season="holiday"]:not(.qp-single) .qp-cover::after {
+    mask-image: linear-gradient(transparent, black 5%, black 93%, transparent);
+}
+#quote_preview.qp-night #quote_name, #quote_preview.qp-night #quote_meta { color: #fff; }
+#quote_preview.qp-night .qp-id, #quote_preview.qp-night #quote_city { color: #bddeff; }
+#quote_preview.qp-night #quote_city::before { border-color: #9dcaff; }
 .qp-flat .qp-cover::after { content: none; }
 .qp-flat .qp-cover { padding-right: 22px; min-height: 124px; }
 .qp-id, #quote_count { color: #3565a4; font-weight: 700; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
@@ -23331,4 +23344,33 @@ body:has(#quote_preview[open]) { overflow: hidden; }
 @media print {
     body.free-quote > * { display: none !important; }
     body.free-quote::before { content: 'Откройте смету в калькуляторе, чтобы скачать КП.'; }
+}
+
+/* Воронка двух кнопок предпросмотра КП */
+#pr_sales .pr-quote {
+    display: grid; gap: 12px; min-width: 0; border-top: 1px solid var(--ad-line);
+    padding-top: 18px; margin-top: 4px;
+}
+.pr-quote-stages { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.pr-quote-stages > div {
+    --step: var(--primary);
+    background: color-mix(in srgb, var(--step) 7%, transparent);
+    border-radius: 12px; padding: 14px; display: grid; gap: 4px; align-content: start;
+}
+.pr-quote-stages > div:nth-child(2) { --step: #9873ef; }
+.pr-quote-stages > div:last-child { --step: #12a67c; }
+.pr-quote-stages span { font-weight: 600; }
+.pr-quote-stages b { font-size: 26px; letter-spacing: -.025em; }
+.pr-quote-stages small { font-size: 12px; color: var(--text-sec); }
+.pr-quote-gaps { display: flex; flex-wrap: wrap; gap: 6px 22px; color: var(--text-sec); line-height: 1.5; }
+.pr-quote-gaps b { color: var(--text-main); }
+#pr_sales .pr-quote table { width: 100%; color: var(--text-main); border-collapse: collapse; }
+#pr_sales .pr-quote :is(th,td) { text-align: right; padding: 10px 6px; border-bottom: 1px solid var(--ad-line); font-size: 13px; white-space: normal; }
+#pr_sales .pr-quote th:first-child { text-align: left; padding-left: 0; }
+#pr_sales .pr-quote thead th { color: var(--text-sec); font-weight: 500; }
+@container (max-width: 470px) {
+    .pr-quote-stages { grid-template-columns: 1fr; gap: 5px; }
+    .pr-quote-stages > div { grid-template-columns: 1fr auto; padding: 8px 12px; gap: 2px; }
+    .pr-quote-stages b { grid-row: 1 / 3; grid-column: 2; align-self: center; font-size: 21px; }
+    #pr_sales .pr-quote :is(th,td) { padding: 9px 3px; font-size: 12px; }
 }
