@@ -363,17 +363,18 @@
     },
     explication: function (image) {
       if (!explicationP) {
-        explicationP = loadScript(base + 'plan_explication_ocr.js?v=1.2');
+        explicationP = loadScript(base + 'plan_explication_ocr.js?v=1.4');
         explicationP.catch(function () { explicationP = null; });
       }
       var c = document.createElement('canvas'), k = Math.min(1, 2600 / Math.max(image.width, image.height));
       c.width = Math.round(image.width * k); c.height = Math.round(image.height * k);
       c.getContext('2d').drawImage(image, 0, 0, c.width, c.height);
       return Promise.all([explicationP, getWorker('rus')]).then(function (parts) {
-        return window.PlanExplicationOcr.read(c, function (sample, mode, digits) {
-          return parts[1].recognize(sample, {
+        return window.PlanExplicationOcr.read(c, async function (sample, mode, digits, blocks, grid) {
+          var worker = grid && digits ? await getWorker('eng', null, 'gridDigits') : parts[1];
+          return worker.recognize(sample, {
             tessedit_pageseg_mode: String(mode), tessedit_char_whitelist: digits ? '0123456789.,' : ''
-          }).then(function (r) { return r.data; });
+          }, { blocks: !!blocks }).then(function (r) { return r.data; });
         });
       });
     },

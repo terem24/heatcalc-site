@@ -3236,6 +3236,12 @@ function floorSumNote() {
     .reduce(function (s, r) { return s + r.area; }, 0);
   var f1 = function (x) { return x.toFixed(exterior ? 2 : 1).replace('.', ','); };
   var outdoors = exterior ? ' Открытые площадки: ' + exterior.toFixed(2).replace('.', ',') + ' м².' : '';
+  var table = PDF_AREAS[cur] && PDF_AREAS[cur].table;
+  if (table && table.numberedGrid) {
+    var linked = new Set(zs.filter(function (z) { return z.explNum; }).map(function (z) { return z.explNum; }));
+    return ' Итог экспликации ' + table.total.toFixed(2).replace('.', ',') + ' м². С номерами связаны контуры ' +
+      linked.size + ' из ' + table.rows.length + ' помещений.';
+  }
   if (!expl) return ' Сумма зон этажа: ' + f1(matched + extra) + ' м².' + outdoors;
   var dev = (matched - expl) / expl * 100;
   return ' По экспликации: ' + f1(matched) + ' из ' + f1(expl) + ' м² — ' +
@@ -3779,7 +3785,8 @@ function autoRooms() {
     else { if (mode0) fl0.roomMask = mode0; else delete fl0.roomMask; resetScaleCaches(); }
   }
   var labs = PDF_AREAS[cur] || [], scaleNote = '';
-  if (!rooms.length && !(labs.photo && labs.length)) {
+  var dotted = labs.table && labs.table.numberedGrid;
+  if (!rooms.length && !(labs.photo && labs.length) && !dotted) {
     lastRoomsWhy = !getMask() ? 'подложка ещё не прочитана — подождите секунду и нажмите «Найти комнаты» снова'
       : 'контуры комнат не замкнулись (проёмы, рамка листа, пёстрая подложка) — обведите зоны вручную';
     hint('Комнаты распознать не удалось: ' + lastRoomsWhy + '.');
@@ -3790,7 +3797,7 @@ function autoRooms() {
   lastRoomsNote = '';
   // Модель могла положить в подписи и числа таблицы-экспликации: подпись вне здания, чьё число есть
   // в таблице, — это ячейка таблицы, а не комната
-  if (labs.table) {
+  if (labs.table && !labs.table.numberedGrid) {
     var envT = null;
     try { envT = buildingEnvelope(getMask()); } catch (e) { envT = null; }
     if (envT) {
@@ -3818,7 +3825,15 @@ function autoRooms() {
     });
     return;
   }
-  if (labs.length && !numbered) {
+  if (dotted) {
+    printedPairs(rooms, labs).forEach(function (p) {
+      p.room.numberLabel = p.label;
+      p.room.pname = p.label.name;
+    });
+    var traced = dottedGridRooms(labs);
+    if (traced.length > new Set(rooms.filter(function (r) { return r.numberLabel; })
+      .map(function (r) { return r.numberLabel.no; })).size) rooms = traced;
+  } else if (labs.length && !numbered) {
     var fixPpm = frameOk || labs.photo ? 0 : scaleFromPrinted(rooms, labs);
     if (fixPpm) {
       var oldPpm = F().pxPerM;
@@ -3848,7 +3863,7 @@ function autoRooms() {
     }
   }
   var free = rooms.filter(function (r) {
-    var c = centroid(r.pts);
+    var c = dotted && r.numberLabel ? [r.numberLabel.x, r.numberLabel.y] : centroid(r.pts);
     return !F().zones.some(function (z) { return pip(c, z.pts); });
   });
   var exterior = free.filter(function (r) { return r.exterior; });
@@ -3876,7 +3891,9 @@ function autoRooms() {
   }
   pushUndo('zones');
   exterior.forEach(function (r) {
-    F().zones.push({ type: 'cold', name: r.pname, nameSrc: 'plan', pts: r.pts, photoExterior: true });
+    var zone = { type: 'cold', name: r.pname, nameSrc: 'plan', pts: r.pts, photoExterior: true };
+    if (dotted && r.numberLabel) zone.explNum = r.numberLabel.no;
+    F().zones.push(zone);
   });
   var made = 0, missed = [], cnt = {}, boiler = hasBoilerZone() || cur !== 0;   // на 2 этаже котельную не заводим
   if (targets.length) {
@@ -3934,7 +3951,7 @@ function autoRooms() {
   var skippedExtra = 0;
   if (UFH) {
     free.forEach(function (c) {
-      var cc = centroid(c.pts);
+      var cc = dotted && c.numberLabel ? [c.numberLabel.x, c.numberLabel.y] : centroid(c.pts);
       if (F().zones.some(function (z) { return pip(cc, z.pts); })) return;
       if (targets.length && !c.pname) { skippedExtra++; return; }
       var zone = { type: 'room', name: c.pname || '', nameSrc: c.pname ? 'plan' : undefined, pts: c.numberLabel || c.fitted ? c.pts : fitZonePts(c.pts, F().pxPerM || 100, c.printed), mergedM2: c.mergedM2, mergedNote: c.mergedNote };
@@ -3974,7 +3991,8 @@ function autoRooms() {
       return r.landing && r.label === inside[0] && z.pts === r.pts;
     });
     if (landing) z.photoLanding = true;
-    if ((numbered && inside[0].fromTable) || landing || Math.abs(A - inside[0].m2) / inside[0].m2 <= (inside[0].scan ? 0.10 : 0.15)) {
+    if ((numbered && inside[0].fromTable) || (dotted && z.explNum === inside[0].no) ||
+        landing || Math.abs(A - inside[0].m2) / inside[0].m2 <= (inside[0].scan ? 0.10 : 0.15)) {
       z.printedM2 = inside[0].m2; z.printedSig = JSON.stringify(z.pts);
     }
   });
@@ -4315,7 +4333,7 @@ function loadOcrModule() {
   if (window.PlanOcr) return Promise.resolve();
   if (!ocrScriptP) ocrScriptP = new Promise(function (ok, err) {
     var s = document.createElement('script');
-    s.src = 'plan_ocr.js?v=1.7'; s.onload = ok;
+    s.src = 'plan_ocr.js?v=1.9'; s.onload = ok;
     s.onerror = function () { ocrScriptP = null; err(new Error('plan_ocr.js не загрузился')); };
     document.head.appendChild(s);
   });
@@ -4413,6 +4431,18 @@ function readRoomLabelsWithOcr(c, fi, tok, scaleRead) {
       }
       return window.PlanOcr.explication(ORIG_IMG[fi] || c).then(function (r) {
         if (!r || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
+        if (r.numberedGrid) {
+          var byNumber = new Map(r.rows.map(function (row) { return [row.no, row]; }));
+          var anchors = r.anchors.map(function (a) {
+            var row = byNumber.get(a.no);
+            return { no: row.no, name: row.name, m2: row.m2,
+              physicalM2: row.physicalM2, r: a.r * c.width / r.width,
+              x: a.x * c.width / r.width, y: a.y * c.height / r.height, scan: true, fromTable: true };
+          });
+          anchors.complete = true;
+          anchors.table = { rows: r.rows, total: r.total, sum: r.total, marks: anchors.length, numberedGrid: true };
+          return anchors;
+        }
         return numberedScanRooms(r, c) || inline;
       }, function (e) {
         console.warn('[plan_editor] OCR экспликации:', e && e.message);
@@ -4422,6 +4452,24 @@ function readRoomLabelsWithOcr(c, fi, tok, scaleRead) {
   }).catch(function (e) {
     console.warn('[plan_editor] OCR подписей:', e && e.message);
     return [];
+  });
+}
+
+/** Обводит области номерных марок, отделяя сплошные стены от размерных линий. */
+function dottedGridRooms(labs) {
+  var reader = window.PlanExplicationOcr, canvas = imgCache[cur];
+  if (!canvas || !reader || !reader.numberedContours) return [];
+  var raster = reader.numberedContours(canvas, labs, F().pxPerM);
+  if (!raster) return [];
+  return raster.contours.flatMap(function (contour) {
+    var l = labs.find(function (label) { return label.no === contour.no; });
+    var outline = traceLabel({ w: raster.w, h: raster.h, k: 1, labels: contour.pixels, labMin: [-1, contour.first] },
+      1, Math.max(2, F().pxPerM * 0.053));
+    if (!outline) return [];
+    var pts = outline.map(function (p) { return [p[0] + raster.x, p[1] + raster.y]; });
+    var inside = labs.filter(function (a) { return pip([a.x, a.y], pts); });
+    if (inside.length !== 1 || inside[0] !== l) return [];
+    return [{ pts: pts, m2: area(pts), printed: l.m2, pname: l.name, numberLabel: l, exterior: !!l.physicalM2 }];
   });
 }
 
@@ -5578,7 +5626,10 @@ function loadOne(file) {
           }
           var m = [];
           if (turned) m.push('план был повёрнут — развернули на ' + turned + '°');
-          if (labs.length) m.push('прочитано подписей площадей: ' + labs.length);
+          if (labs.table && labs.table.numberedGrid) {
+            m.push('экспликация прочитана: ' + labs.table.rows.length + ' помещений, ' +
+              labs.table.total.toFixed(2).replace('.', ',') + ' м²; меток на плане: ' + labs.table.marks);
+          } else if (labs.length) m.push('прочитано подписей площадей: ' + labs.length);
           if (m.length) hint('<span class=ok>' + m.join('; ').replace(/^./, function (s) { return s.toUpperCase(); }) + '.</span> ' +
             (F().pxPerM ? '' : 'Дальше — масштаб.'));
           updateGuide();     // шаг «Масштаб» перестаёт писать «ищу»
@@ -7413,8 +7464,9 @@ function printedNote(labs) {
     });
     if (!best) return;
     n++;
-    if (Math.abs(ba - l.m2) / l.m2 <= 0.10) ok++;
-    else bad.push(ba.toFixed(1).replace('.', ',') + ' вместо ' + String(l.m2).replace('.', ','));
+    var measured = l.physicalM2 || l.m2;
+    if (Math.abs(ba - measured) / measured <= 0.10) ok++;
+    else bad.push(ba.toFixed(1).replace('.', ',') + ' вместо ' + String(measured).replace('.', ','));
   });
   if (!n) return '';
   var scan = labs.some(function (l) { return l.scan; });
