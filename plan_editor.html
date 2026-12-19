@@ -4315,7 +4315,7 @@ function loadOcrModule() {
   if (window.PlanOcr) return Promise.resolve();
   if (!ocrScriptP) ocrScriptP = new Promise(function (ok, err) {
     var s = document.createElement('script');
-    s.src = 'plan_ocr.js?v=1.6'; s.onload = ok;
+    s.src = 'plan_ocr.js?v=1.7'; s.onload = ok;
     s.onerror = function () { ocrScriptP = null; err(new Error('plan_ocr.js не загрузился')); };
     document.head.appendChild(s);
   });
@@ -4394,6 +4394,15 @@ function readRoomLabelsWithOcr(c, fi, tok, scaleRead) {
     });
   }).then(function (inline) {
     if (inline.complete || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
+    return PlanOcr.coloredSchedule(c, scaleRead).then(function (r) {
+      if (!r || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
+      return numberedScanRooms(r, c) || inline;
+    }, function (e) {
+      console.warn('[plan_editor] OCR экспликации без сетки:', e && e.message);
+      return inline;
+    });
+  }).then(function (inline) {
+    if (inline.complete || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
     return window.PlanOcr.circledRooms(c).catch(function () { return null; }).then(function (geometry) {
       if (LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
       if (geometry) {
@@ -4418,7 +4427,7 @@ function readRoomLabelsWithOcr(c, fi, tok, scaleRead) {
 
 /** Переносит проверенные по таблице марки и контуры с полного скана на подложку. */
 function numberedScanRooms(result, canvas) {
-  var geo = result.geometry, kx = canvas.width / result.width, ky = canvas.height / result.height;
+  var geo = result.geometry, k = geo.k || 1, kx = canvas.width / (result.width * k), ky = canvas.height / (result.height * k);
   var labels = [], rooms = [], scales = [];
   for (var mark of geo.marks) {
     var row = result.rows.find(function (q) { return q.no === mark.no; });

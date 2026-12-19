@@ -16,8 +16,9 @@
 (function () {
   var base = (document.currentScript && document.currentScript.src || '').replace(/[^\/]*$/, '');
   var LIB = base + 'ocr/';
-  var libraryP = null, explicationP = null, circledP = null, photoP = null, workers = {};
+  var libraryP = null, explicationP = null, circledP = null, photoP = null, coloredScheduleP = null, workers = {};
   var photos = new WeakMap();
+  var scheduleText = new WeakMap();
 
   function loadScript(src) {
     return new Promise(function (ok, err) {
@@ -93,10 +94,9 @@
     return getWorker('rus').then(function (worker) {
       return worker.recognize(rotated(c, 0, zoom), {}, { blocks: true });
     }).then(function (r) {
-      var lines = [], out = [];
-      ((r.data && r.data.blocks) || []).forEach(function (b) {
-        b.paragraphs.forEach(function (p) { lines = lines.concat(p.lines); });
-      });
+      var lines = readLines(r), out = [];
+      if (lines.some(function (l) { return /^пло[щш][ао]д[ьъ]/i.test(l.text.trim()); }) &&
+          lines.some(function (l) { return /^периметр/i.test(l.text.trim()); })) scheduleText.set(c, { lines: lines, zoom: zoom });
       lines.forEach(function (line) {
         var tokens = [], text = '', nameStart = 0;
         line.words.forEach(function (word) {
@@ -319,6 +319,24 @@
   window.PlanOcr = {
     roomLabels: roomLabels,
     photoRaster: photoRaster,
+    coloredSchedule: function (canvas, scaleRead) {
+      var page = scheduleText.get(canvas);
+      if (!page) return Promise.resolve(null);
+      if (!coloredScheduleP) {
+        coloredScheduleP = loadScript(base + 'plan_colored_schedule.js?v=1.0');
+        coloredScheduleP.catch(function () { coloredScheduleP = null; });
+      }
+      return coloredScheduleP.then(function () {
+        return window.PlanColoredSchedule.read(canvas, page.lines, page.zoom, async function (sample, mode, kind) {
+          var digits = kind === 'number';
+          var worker = await (digits ? getWorker('eng', null, 'scheduleDigits') : getWorker('rus'));
+          var result = await worker.recognize(sample, {
+            tessedit_pageseg_mode: String(mode), tessedit_char_whitelist: digits ? '0123456789.,' : ''
+          });
+          return result.data;
+        }, scaleRead);
+      });
+    },
     photoRooms: function (canvas, labels, ppm) {
       var flat = photoRaster(canvas);
       if (!flat || labels.length < 3 || !(ppm > 0)) return Promise.resolve(null);
