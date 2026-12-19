@@ -3433,6 +3433,7 @@ const catalog = {
     nipple_34_12: { id: "SFT-0004-003412", name: "Ниппель переходной 3/4\" x 1/2\" НР", price: 201, brand: "STOUT", availability: "in_stock", price_date: "2026-12-10" },
     // Переходные муфты (проставки) между патрубками котла 1" и группой быстрого монтажа —
     // паспорт STOUT POLIS, п. 6.2, Рис.5.
+    pump_union_1_sealed: { id: "SPC-1011-000025", name: "Присоединительный комплект с прокладкой G1½ × Rp1", price: 1008.70, brand: "STOUT", unit: "шт", availability: "in_stock", price_date: "2026-12-18" },
     pump_union_1: { id: "SPC-0010-000025", name: "Присоединительный комплект G 1 1/2\" x Rp 1\"", price: 555, brand: "STOUT", availability: "in_stock", price_date: "2026-12-10" },
     coolants: [
         { id: "WARME-HYDRO-20", brand: "WARME", name: "Hydro, 20л", vol: 20, price: 1017, type: "water", availability: "in_stock", price_date: "2026-07-12" },

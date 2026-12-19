@@ -71,6 +71,7 @@
       // r.reserve — свой запас контура: у тёплого пола 15 % уже заложены в «нужно» (ufhBalance),
       // и второй раз их требовать нельзя — работающий контур показался бы «впритык».
       var verdict = verdictOf(r.need, r.have, r.reserve || reserve);
+      if (verdict === 'ok' && r.confirmed === false) verdict = 'unknown';
       var flags = [];
       if (r.confirmed === false && r.have != null) flags.push('кривая насоса не подтверждена паспортом');
       if (r.noisy) flags.push('скорость выше предела по шуму');
@@ -78,7 +79,8 @@
       Object.keys(r).forEach(function (k) { out[k] = r[k]; });
       out.k = (r.need > 0 && r.have != null) ? r.have / r.need : null;
       out.verdict = verdict;
-      out.verdictRu = VERDICT_RU[verdict];
+      out.verdictRu = verdict === 'unknown' && r.confirmed === false && r.have != null
+        ? 'предварительно' : VERDICT_RU[verdict];
       out.advice = adviceFor(r, verdict);
       out.flags = flags;
       return out;

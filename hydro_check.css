@@ -36,6 +36,7 @@
 .hc-pill { flex: none; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
 .hc-pill.hc-ok { background: rgba(34, 197, 94, .14); color: var(--c-ok, #059669); }
 .hc-pill.hc-tight { background: rgba(245, 158, 11, .16); color: var(--c-warn, #B45309); }
+.hc-pill.hc-unknown { background: rgba(107, 114, 128, .15); color: var(--text-sec, #6B7280); }
 .hc-pill.hc-fail { background: rgba(239, 68, 68, .14); color: var(--c-bad, #DC2626); }
 
 .hc-body { padding: 0; }
