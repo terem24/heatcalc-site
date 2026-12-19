@@ -837,9 +837,9 @@
    "freq": 6400,
    "audience": "owner",
    "data_block": "расчёт времени работы",
-   "status": "queued",
+   "status": "published",
    "date": "2026-12-19",
-   "published_at": null,
+   "published_at": "2026-12-19",
    "words": 506
   },
   {

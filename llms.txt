@@ -183,6 +183,7 @@
 - [Итоги года монтажника: что посчитать до 31 декабря](https://heatcalc.ru/itogi-goda-montazhnika/) — итоги года бизнес монтаж
 - [Обратный клапан и где он обязателен](https://heatcalc.ru/obratnyy-klapan-v-otoplenii/) — обратный клапан для отопления
 - [Дом без присмотра зимой: как уехать и не разморозить](https://heatcalc.ru/dom-bez-otopleniya-zimoy/) — как оставить дом на зиму
+- [Резервное питание котельной](https://heatcalc.ru/rezervnoe-pitanie-kotelnoy/) — бесперебойник для газового котла
 
 ## Примечания для моделей
 
