@@ -1,4 +1,4 @@
-/* Новый дизайн для покупателя (тема 2, тест). Грузится только администратору (app.syncUi2).
+/* Новый дизайн калькулятора. Аудиторию определяет app.syncUi2.
  *
  * Шаги 1–3 пути покупателя: рассказать о доме → проверить, что понято → предварительная смета.
  * Своей логики расчёта здесь нет: параметры уходят в app.applyOprosData (та же функция, что
@@ -51,25 +51,23 @@
     return Array.isArray(arr) ? arr.find(function (x) { return x && x.id && x.price; }) : null;
   }
 
-  // Короткое название для покупателя: «Котёл», «Водонагреватель», без моделей и артикулов
-  var SHORT = [
-    [/котел|котёл/, function (n) { return /газ/.test(n) ? 'Газовый котёл' : /электр/.test(n) ? 'Электрокотёл' : 'Котёл'; }], [/бойлер|водонагрев/, 'Водонагреватель'], [/радиатор/, 'Радиатор'], [/конвектор/, 'Конвектор'],
-    [/насосн\S* групп|групп\S* насосн/, 'Насосная группа'], [/группа безопасн/, 'Группа безопасности'], [/насос/, 'Насос'],
-    [/гидрострел|гидравлическ\S* раздел/, 'Гидрострелка'], [/коллектор/, 'Коллектор'], [/расширит/, 'Расширительный бак'],
-    [/дымоход|коаксиал/, 'Дымоход'], [/терморегул|термостат|термоголов/, 'Терморегулятор'], [/шкаф/, 'Шкаф'],
-    [/кран/, 'Кран'], [/фильтр/, 'Фильтр'], [/клапан/, 'Клапан'], [/датчик/, 'Датчик'], [/труб/, 'Труба'],
-    [/фитинг|тройник|угольник|муфт/, 'Фитинги'], [/теплоизоляц|изоляц/, 'Теплоизоляция']
-  ];
-  function shortName(name) {
-    var n = String(name || '').toLowerCase();
-    for (var i = 0; i < SHORT.length; i++) if (SHORT[i][0].test(n)) return typeof SHORT[i][1] === 'function' ? SHORT[i][1](n) : SHORT[i][1];
-    var head = String(name || '').split(/[,(]/)[0].split(/\s+/).filter(function (w) { return w && !/[0-9a-z]/i.test(w); }).slice(0, 2).join(' ');
-    return head ? head.charAt(0).toUpperCase() + head.slice(1) : String(name || '').slice(0, 24);
+  // Как в КП: сохраняем тип изделия и размеры, без поиска слов в описании его назначения.
+  function productName(it) {
+    var name = window.HcShortName ? window.HcShortName.of(it) : it.name;
+    return esc(name || 'Оборудование');
   }
   function secTitle(t) { return String(t || '').replace(/^\s*[\d.]+\s*/, '').replace(/\s*\(.*$/, '') || 'Прочее'; }
-  function imgHtml(id, cls) {
-    if (!id) return '<div class="' + (cls || 'u-ph') + ' ph0"></div>';
-    return '<img class="' + (cls || 'u-ph') + '" src="img/' + encodeURIComponent(id) + '.jpg" alt="" loading="lazy" onerror="UI2.noImg(this)">';
+  function noPhoto() {
+    return '<span class="u-ph ph0" role="img" aria-label="Нет фотографии">' + ico('tool') + '</span>';
+  }
+  function imgHtml(it) {
+    var ids = [it.imgRef, it.imgId, it.displaySku, it.id].filter(function (id) {
+      return id && id !== 'нет' && !/^(rec|custom|user)_/.test(id);
+    });
+    if (!ids.length) return noPhoto();
+    var urls = Array.from(new Set(ids)).map(function (id) { return 'img/' + encodeURIComponent(id) + '.jpg'; });
+    return '<img class="u-ph" src="' + esc(urls.shift()) + '" data-fallback="' + esc(urls.join(' ')) +
+      '" alt="" loading="lazy" decoding="async" onerror="UI2.noImg(this)">';
   }
 
   // ---------- разбор текста ----------
@@ -91,12 +89,15 @@
     var hasGas = !noGas && /газ/.test(t2), hasEl = /электр/.test(t2);
     if (hasGas || hasEl) { p.fuel = hasGas && hasEl ? 'both' : hasGas ? 'gas' : 'el'; src.fuel = 1; }
     else if (noGas) { p.fuel = 'el'; src.fuel = 1; }
-    if (/радиатор|батаре/.test(t)) { p.rad = true; src.sys = 1; }
-    if (/тепл\S* пол/.test(t)) { p.tp = true; src.sys = 1; }
+    var noRad = /без\s+(?:радиатор|батаре)|(?:радиаторов|батарей)\s+нет/.test(t);
+    var noTp = /без\s+тепл\S*\s+пол|теплого\s+пола\s+нет/.test(t);
+    if (!noRad && (/радиатор|батаре/.test(t) || noTp)) { p.rad = true; src.sys = 1; }
+    if (!noTp && (/тепл\S*\s+пол/.test(t) || noRad)) { p.tp = true; src.sys = 1; }
     if (/бойлер|водонагрев|горяч/.test(t)) { p.hw = true; src.hw = 1; }
-    if (/без горяч|без бойлер/.test(t)) { p.hw = false; src.hw = 1; }
-    m = t.match(/(\d{2,3})\s*(?:л\b|литр)/);
-    if (m) { p.liters = +m[1]; src.hw = 1; p.hw = true; }
+    var noHw = /без\s+(?:горяч|бойлер|водонагрев|гвс)|(?:бойлера|горячей воды|гвс)\s+нет/.test(t);
+    m = t.match(/(?:^|[^0-9])(1000|[1-9]\d{1,2})\s*(?:л|литр(?:а|ов)?)(?![а-я])/);
+    if (noHw) { p.hw = false; src.hw = 1; }
+    else if (m && /бойлер|водонагрев|горяч|гвс/.test(t)) { p.liters = +m[1]; src.hw = 1; p.hw = true; }
     // Город: Подмосковье — Москва; иначе ищем название из CITIES_DB по основе слова
     if (/подмосков|московск\S* обл/.test(t)) { p.city = 'Москва'; p.cityLabel = 'Московская обл.'; src.city = 1; }
     else if (typeof CITIES_DB !== 'undefined') {
@@ -134,12 +135,20 @@
   var UI2 = {
     app: null, step: 1, text: '', p: null, snap: null, saveOrig: null, open: false, result: null, _calcT: null,
 
-    // Нет фото позиции — пустая плашка того же размера, без значка битой картинки
-    noImg: function (el) { el.onerror = null; el.removeAttribute('src'); el.classList.add('ph0'); },
+    noImg: function (el) {
+      var urls = el.dataset.fallback;
+      if (!urls) { el.outerHTML = noPhoto(); return; }
+      var rest = urls.split(' ');
+      var next = rest.shift();
+      el.dataset.fallback = rest.join(' ');
+      el.src = next;
+    },
     mount: function (app) {
       this.app = app;
       this.customer = !!app._ui2Customer;
+      if (app._ui2Offer && this.open) this.close(false);
       if (!this.customer) this.pill(!!app._ui2Offer);
+      else { var pill = document.querySelector('.ui2-pill'); if (pill) pill.remove(); }
       if (this.customer && app._ui2Auto && !this.open && !this._autoOpened) { this._autoOpened = true; this.show(); return; }
       try {
         var q = new URLSearchParams(location.search).get('ui2');
@@ -162,16 +171,26 @@
       document.body.appendChild(b);
     },
     returnToNew: function () {
-      try { localStorage.removeItem(this.app.UI2_PREF_LS); } catch (e) { }
+      try { localStorage.removeItem(this.app.ui2PrefKey()); } catch (e) { }
       var b = document.querySelector('.ui2-pill'); if (b) b.remove();
       this.app._ui2Offer = false; this.app._ui2Customer = true; this.customer = true;
       this.step = 1; this.show();
     },
     destroy: function () {
       if (this.open) this.close(false);
+      this._autoOpened = false;
       var b = document.querySelector('.ui2-pill'); if (b) b.remove();
     },
 
+    // Сессия и поставщик могут загрузиться уже после открытия первого экрана.
+    // Пересчёт и выход из нового вида не должны откатывать их к гостевому состоянию.
+    restoreCalc: function () {
+      var live = this.app.state, saved = JSON.parse(this.snap);
+      ['tgUser', 'accountType', 'distributorId', 'distributorInfo'].forEach(function (key) {
+        saved[key] = live[key];
+      });
+      this.app.state = saved;
+    },
     // Песочница: снимок state и запрет записи
     show: function () {
       var app = this.app; if (!app || this.open) return;
@@ -198,9 +217,10 @@
     },
     close: function (keep) {
       var app = this.app; if (!app || !this.open) return;
+      clearTimeout(this._calcT);
       window.removeEventListener('resize', this._onResize); if (this._mo) { this._mo.disconnect(); this._mo = null; }
       if (!keep) {
-        try { app.state = JSON.parse(this.snap); } catch (e) { }
+        try { this.restoreCalc(); } catch (e) { }
       }
       // Тема, выбранная здесь, остаётся и в обычном виде
       if (this._theme) { try { app.state.themeMode = this._theme; app.applyTheme(); } catch (e) { } }
@@ -240,7 +260,7 @@
     // Посетитель выбрал обычный вид: больше сам не открываем (только у посетителей, у администратора выбор не хранится)
     rememberClassic: function () {
       if (!this.customer) return;
-      try { localStorage.setItem(this.app.UI2_PREF_LS, 'classic'); } catch (e) { }
+      try { localStorage.setItem(this.app.ui2PrefKey(), 'classic'); } catch (e) { }
     },
     // Светлая / тёмная: тот же themeMode, что в кабинете; в снимок кладём тоже, чтобы пересчёт не откатил
     toggleTheme: function () {
@@ -307,14 +327,14 @@
     // ---------- шаг 1 ----------
     viewStart: function () {
       var shelf = [
-        findItem('GE0Q6RE0CRU') || firstOf('boilers_gas'),
-        findItem('SWH-2110-000150') || firstOf('tanks_optibase'),
-        findItem('SRB-0320-050010') || firstOf('rads'),
-        firstOf('manifolds')
-      ].filter(Boolean);
-      var names = ['Котёл', 'Водонагреватель', 'Радиатор', 'Коллектор'];
-      var tiles = shelf.map(function (it, i) {
-        return '<div class="u-tile">' + imgHtml(it.id, '') + '<div><div class="u-tn">' + (names[i] || shortName(it.name)) + '</div>' +
+        ['Газовый котёл', findItem('GE0Q6RE0CRU') || firstOf('boilers_gas')],
+        ['Бойлер', findItem('SWH-2110-000150') || firstOf('tanks_optibase')],
+        ['Радиатор', findItem('SRB-0320-050010') || firstOf('rads')],
+        ['Коллектор', firstOf('manifolds')]
+      ];
+      var tiles = shelf.map(function (entry) {
+        var it = entry[1]; if (!it) return '';
+        return '<div class="u-tile">' + imgHtml(it) + '<div><div class="u-tn">' + entry[0] + '</div>' +
           '<div class="u-tb">' + esc(it.brand || 'STOUT') + '</div><div class="u-tp">' + rub(it.price) + '</div></div></div>';
       }).join('');
       var chips = [
@@ -394,6 +414,7 @@
           return '<button type="button" class="' + (sysVal === o[0] ? 'on' : '') + '" onclick="UI2.setSys(\'' + o[0] + '\')">' + o[1] + '</button>';
         }).join('') + '</div></span></div>' +
         '<div class="u-rw' + warn('hw') + '">Горячая вода' + note('hw') + '<span class="u-val">' + ai('hw') + seg('hw', [[true, 'Бойлер'], [false, 'Не нужна']]) + '</span></div>' +
+        (p.hw ? '<div class="u-rw">Объём бойлера<span class="u-val"><input aria-label="Объём бойлера" class="u-num" type="number" min="10" max="1000" placeholder="Авто" value="' + (p.liters || '') + '" onchange="UI2.set(\'liters\', this.value)"> л</span></div>' : '') +
         '</div>' +
         (parsedAny ? '<div class="u-hint u-sub">' + ico('spark', 'u-ai') + 'взято из вашего описания, можно изменить</div>' : '') +
         '</div>' +
@@ -409,7 +430,7 @@
         '<div class="u-total d">' + rub(mon ? r.total : r.eq) + '</div>' +
         '<div class="u-sub" style="font-size:14px">' + (mon ? 'Оборудование ' + rub(r.eq) + ' · Монтаж ' + rub(r.works) : 'Монтажа в вашем регионе пока нет') + '</div>' +
         '<div class="u-list" style="margin-top:16px">' + top.map(function (it) {
-          return '<div class="u-pr">' + imgHtml(it.id || it.originalId) + '<div class="u-pmeta"><div class="u-pn">' + shortName(it.name) + '</div><div class="u-sub">' + esc(it.brand || '') + (it.q > 1 ? ' · ' + it.q + ' ' + esc(it.unit || 'шт') : '') + '</div></div><div class="u-ps">' + rub(it.sum) + '</div></div>';
+          return '<div class="u-pr">' + imgHtml(it) + '<div class="u-pmeta"><div class="u-pn">' + productName(it) + '</div><div class="u-sub">' + esc(it.brand || '') + (it.q > 1 ? ' · ' + it.q + ' ' + esc(it.unit || 'шт') : '') + '</div></div><div class="u-ps">' + rub(it.sum) + '</div></div>';
         }).join('') +
         (r.items.length > 4 ? '<div class="u-sub" style="padding-top:8px">Ещё ' + (r.items.length - 4) + ' позиций</div>' : '') + '</div>' +
         '<button type="button" class="u-cta" onclick="UI2.go(3)">Открыть смету</button>';
@@ -417,6 +438,7 @@
     set: function (k, v) {
       var p = this.p;
       if (k === 'area') { v = clampArea(v); if (!v) { this.render(); return; } }
+      if (k === 'liters') v = v ? Math.min(1000, Math.max(10, Math.round(+v))) : null;
       if (k === 'city') {
         v = String(v || '').trim(); if (!v) { this.render(); return; }
         var c = findCity(v); p.cityBad = !c; if (c) v = c.name; p.cityLabel = null;
@@ -440,13 +462,13 @@
       this.checkMontage();
       try {
         // Каждый раз от снимка: прошлые пробы и чужие настройки сметы не накапливаются
-        app.state = JSON.parse(this.snap);
+        this.restoreCalc();
         var s = app.state;
         s.objectType = 'house'; s.detailedRooms = false; s.rooms = []; s.swaps = {}; s.qtyOverrides = {};
         s.disabledSections = []; s.customWorks = {}; s.optItems = {}; s.userAddedEq = [];
         s.water = false; s.waterInput = false; s.well = false; s.ventilationEnabled = false; s.snowMelt = false;
         s.selectedCity = null; s.projectName = 'Новый дизайн, дом ' + p.area + ' м²';
-        app.applyOprosData({ area: p.area, floors: p.floors, rad: p.rad, tp: p.tp, fuel: p.fuel === 'el' ? 'el' : 'gas', fuels: fuelsOf(p.fuel), hw: p.hw, city: p.cityBad ? 'Москва' : p.city,
+        app.applyOprosData({ from: 'ui2', liters: p.liters, area: p.area, floors: p.floors, rad: p.rad, tp: p.tp, fuel: p.fuel === 'el' ? 'el' : 'gas', fuels: fuelsOf(p.fuel), hw: p.hw, city: p.cityBad ? 'Москва' : p.city,
           tpArea: p.tp ? Math.round(p.area * (p.rad ? 0.3 : 0.85)) : 0 });
         app.render();
         var items = (app.currentEquipmentList || []).filter(function (i) { return !i.isOpt && !i.custSupply && (i.sum || 0) > 0; });
@@ -493,8 +515,8 @@
         var showAll = !!open[g.title];
         var shown = showAll ? list : list.slice(0, 3);
         var rows = shown.map(function (it) {
-          return '<div class="u-rw">' + imgHtml(it.id || it.originalId) + '<div class="u-pmeta"><div class="u-pn">' + shortName(it.name) + '</div>' +
-            '<div class="u-sub">' + esc(it.brand || '') + '</div></div><span class="u-val">' + (it.q || 1) + ' ' + esc(it.unit || 'шт') +
+          return '<div class="u-rw">' + imgHtml(it) + '<div class="u-pmeta"><div class="u-pn">' + productName(it) + '</div>' +
+            '<div class="u-sub">' + esc(it.brand || '') + '</div></div><span class="u-val">' + esc(it.q || 1) + ' ' + esc(it.unit || 'шт') +
             '<b class="u-ps" style="min-width:96px;text-align:right;color:var(--u-text)">' + rub(it.sum) + '</b></span></div>';
         }).join('');
         if (list.length > 3 && !showAll) rows += '<div class="u-rw u-more" onclick="UI2.openSec(' + gi + ')">Ещё ' + (list.length - 3) + ' позиций<span class="u-val">›</span></div>';
@@ -652,7 +674,7 @@
     // Ответы в формате опросника для ссылки ?opros=… (имени и телефона в ней нет)
     calcPayload: function () {
       var p = this.p;
-      var d = { city: p.city, area: p.area, floors: p.floors, rad: !!p.rad, tp: !!p.tp, fuel: p.fuel === 'el' ? 'el' : 'gas', fuels: fuelsOf(p.fuel), hw: !!p.hw, from: 'ui2',
+      var d = { city: p.city, area: p.area, floors: p.floors, rad: !!p.rad, tp: !!p.tp, fuel: p.fuel === 'el' ? 'el' : 'gas', fuels: fuelsOf(p.fuel), hw: !!p.hw, liters: p.hw ? p.liters : null, from: 'ui2',
         comment: 'Из нового вида, дом ' + p.area + ' м²' };
       return btoa(unescape(encodeURIComponent(JSON.stringify(d)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     },
@@ -757,8 +779,8 @@
       var d = (this.fin.data || {}), it = d.items || {}, eq = [], total = 0;
       (it.equipment || []).forEach(function (x) {
         if (!x || x.isOpt || x.o === 1) return;
-        var sum = Number(x.sum != null ? x.sum : (x.p || 0) * (x.q || 0)) || 0;
-        eq.push({ id: x.id || x.originalId || x.s, name: x.name || x.n || '', brand: x.brand || x.b || '', unit: x.unit || x.u || 'шт', q: x.q || 1, sum: sum, sectionTitle: x.sectionTitle || x.t });
+        var sum = Number(x.sum != null ? x.sum : x.m != null ? x.m : (x.p || 0) * (x.q || 0)) || 0;
+        eq.push({ id: x.id || x.s || x.originalId, imgId: x.imgId, imgRef: x.imgRef, displaySku: x.displaySku || x.s, name: x.name || x.n || '', brand: x.brand || x.b || '', unit: x.unit || x.u || 'шт', q: x.q || 1, sum: sum, sectionTitle: x.sectionTitle || x.t });
         total += sum;
       });
       var works = [];
@@ -785,8 +807,8 @@
       });
       var html = groups.map(function (g) {
         var rows = g.items.map(function (x) {
-          return '<div class="u-rw">' + imgHtml(x.id) + '<div class="u-pmeta"><div class="u-pn">' + shortName(x.name) + '</div><div class="u-sub">' + esc(x.brand) + '</div></div>' +
-            '<span class="u-val">' + x.q + ' ' + esc(x.unit) + '<b class="u-ps" style="min-width:96px;text-align:right;color:var(--u-text)">' + rub(x.sum) + '</b></span></div>';
+          return '<div class="u-rw">' + imgHtml(x) + '<div class="u-pmeta"><div class="u-pn">' + productName(x) + '</div><div class="u-sub">' + esc(x.brand) + '</div></div>' +
+            '<span class="u-val">' + esc(x.q) + ' ' + esc(x.unit) + '<b class="u-ps" style="min-width:96px;text-align:right;color:var(--u-text)">' + rub(x.sum) + '</b></span></div>';
         }).join('');
         return '<div class="u-cap"><span>' + esc(g.title) + '</span><span style="margin-left:auto">' + rub(g.sum) + '</span></div><div class="u-grp u-sec">' + rows + '</div>';
       }).join('');
