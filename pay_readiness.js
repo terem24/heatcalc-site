@@ -1,13 +1,12 @@
 /**
- * pay_readiness.js — вкладка «Готовность платить» в панели управления (только владелец).
+ * pay_readiness.js — вкладка «Воронка оплат» и отчёт о готовности платить в панели управления (только владелец).
  *
- * Зачем. Цены на подписку нельзя выбрать из головы: платящих пока нет, и единственное,
- * что можно измерить заранее, — кто уже делает то, за что платят. Вкладка собирает из базы
+ * Вверху отчёт по дате регистрации и итоги по дате оплаты. Ниже собираем из базы
  * воронку «пришёл → работает → отправляет КП → просит оплату → оплатил», режет её по роли
  * (продавец / монтажник), региону и дистрибьютору, ставит каждому человеку балл «жара» и
  * считает потенциальную выручку при ценах, которые владелец вводит тут же.
  *
- * Ничего не пишет в базу: только чтение users, estimates, shared_invoices,
+ * Для отчёта читаем users, estimates, shared_invoices, paywall_events,
  * subscription_payments, distributors. Загружается лениво (HC_LAZY.pay_readiness).
  *
  * Связи таблиц (проверено по базе): estimates.user_id = users.id, а
@@ -118,7 +117,7 @@ const PayReadiness = {
         (raw.payments || []).forEach(x => {
             const p = byId[x.user_id] || byAuth[x.user_id];
             if (!p) return;
-            if (x.status === 'paid') p.paid++; else if (x.status === 'requested') p.payReq++;
+            if (x.status === 'paid' && +x.paid_rub > 0) p.paid++; else if (x.status === 'requested') p.payReq++;
         });
 
         people.forEach(p => {
@@ -131,7 +130,7 @@ const PayReadiness = {
 
         const cnt = f => people.filter(f).length;
         const funnel = [
-            { id: 'reg', label: 'Зарегистрировались', n: people.length },
+            { id: 'reg', label: 'Всего профилей', n: people.length },
             { id: 'act', label: 'Заходили за 30 дней', n: cnt(p => p.active30) },
             { id: 'est', label: 'Сохранили смету', n: cnt(p => p.est > 0) },
             { id: 'est30', label: 'Смета за последние 30 дней', n: cnt(p => p.est30 > 0) },
@@ -154,6 +153,7 @@ const PayReadiness = {
         (raw.distributors || []).forEach(d => { distName[d.id] = d.company_name || 'Без названия'; });
 
         return {
+            sales: { users: raw.users || [], estimates: raw.estimates || [], payments: raw.payments, events: raw.events },
             now, people, funnel,
             byRole: group(p => p.role, k => this.ROLE_LABEL[k]),
             byRegion: group(p => p.region, k => k),
@@ -180,7 +180,7 @@ const PayReadiness = {
         const who = {}, bySrc = {};
         STEPS.forEach(s => { who[s[0]] = new Set(); });
         events.forEach(e => {
-            if (!who[e.kind]) return;
+            if (!Object.hasOwn(who, e.kind)) return;
             who[e.kind].add(e.user_id);
             const key = e.kind + '|' + (e.src || '—');
             (bySrc[key] || (bySrc[key] = { kind: e.kind, src: e.src || '—', users: new Set() })).users.add(e.user_id);
@@ -213,6 +213,111 @@ const PayReadiness = {
         return { proPool, shopPool, proN, shopN, pro, shop, total: pro + shop };
     },
 
+    // Считаем людей по дате регистрации. У оплаты есть ещё свой календарь:
+    // продление старого клиента входит в поступления периода, но не в конверсию новичков.
+    _days: 30,
+    _segment: 'all',
+    salesOf: function (raw, days, segment, now) {
+        const msk = 3 * 3600000;
+        const start = days ? (Math.floor((now + msk) / this.DAY) - days + 1) * this.DAY - msk : -Infinity;
+        const inRange = value => {
+            const t = Date.parse(value);
+            return Number.isFinite(t) && t >= start && t <= now;
+        };
+        const ids = new Map(), auth = new Map(), registered = new Map();
+        const matches = u => segment === 'all' || (segment === 'shop' ? !!u.distributor_id : !u.distributor_id);
+        for (const u of raw.users) {
+            if (!u.id) continue;
+            ids.set(u.id, u);
+            if (u.auth_user_id) auth.set(u.auth_user_id, u);
+            if (!matches(u) || u.is_blocked || ['admin','viewer','manager','super_admin'].includes(u.account_type)) continue;
+            if (inRange(u.registered_at)) registered.set(u.id, u);
+        }
+        const tried = new Set(), saved = new Set(), clicks = new Set(), paid = new Set(), pending = new Set();
+        for (const u of registered.values()) if (+u.calc_used > 0) tried.add(u.id);
+        for (const e of raw.estimates) {
+            if (registered.has(e.user_id) && +e.total_sum > 0) {
+                saved.add(e.user_id);
+                tried.add(e.user_id);
+            }
+        }
+        for (const e of raw.events || []) {
+            if (e.kind === 'pay_open' && registered.has(e.user_id)) clicks.add(e.user_id);
+        }
+        let rub = 0, payments = 0, unlinked = 0;
+        const buyers = new Set();
+        for (const x of raw.payments || []) {
+            const u = ids.get(x.user_id) || auth.get(x.user_id);
+            if (segment !== 'all' && (!u || !matches(u))) continue;
+            const member = u && registered.has(u.id);
+            if (member && x.status === 'requested') pending.add(u.id);
+            if (x.status !== 'paid' || !(+x.paid_rub > 0)) continue;
+            if (member) paid.add(u.id);
+            if (!inRange(x.paid_at)) continue;
+            payments++;
+            rub += +x.paid_rub;
+            if (u) buyers.add(u.id); else unlinked++;
+        }
+        return {
+            registered: registered.size, tried: tried.size, saved: saved.size,
+            clicks: raw.events ? clicks.size : null, paid: raw.payments ? paid.size : null,
+            pending: raw.payments ? pending.size : null,
+            revenue: raw.payments ? { buyers: buyers.size, payments, rub, unlinked } : null
+        };
+    },
+
+    salesHtml: function () {
+        const a = this._data;
+        const f = this.salesOf(a.sales, this._days, this._segment, a.now);
+        const num = n => n == null ? '—' : n.toLocaleString('ru-RU');
+        const percent = n => {
+            if (!f.registered || n == null) return '—';
+            const v = 100 * n / f.registered;
+            return (v > 0 && v < 0.1 ? '&lt;0,1' : v.toLocaleString('ru-RU', { maximumFractionDigits: 1 })) + ' %';
+        };
+        const row = (label, n, color) => `<div class="pr-step">
+            <span>${label}</span><b>${num(n)}</b><span class="pr-rate">${percent(n)}</span>
+            <div class="pr-track"><div style="background:${color};width:${f.registered && n ? 100*n/f.registered : 0}%"></div></div></div>`;
+        const select = (label, key, values) => `<label>${label}<select onchange="PayReadiness.setSalesFilter('${key}',this.value)">
+            ${values.map(([k,v]) => `<option value="${k}" ${k === this[key] ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
+        const r = f.revenue;
+        const stamp = new Date(a.now).toLocaleTimeString('ru-RU', { timeZone:'Europe/Moscow', hour:'2-digit', minute:'2-digit' });
+        return `<div class="pr-heading"><strong>От регистрации до оплаты</strong>
+            <button type="button" class="admin-btn" onclick="PayReadiness.reload()">Обновить</button></div>
+            <div class="pr-filter">
+                ${select('Период', '_days', [[1,'Сегодня'],[7,'7 дней'],[30,'30 дней'],[90,'90 дней'],[0,'Всё время']])}
+                ${select('Клиенты', '_segment', [['all','Все'],['direct','Без магазина'],['shop','С магазином']])}
+                <span>На ${stamp} МСК</span>
+            </div>
+            <div class="pr-legend">Новые клиенты за период · человек и % от регистраций</div>
+            ${row('Зарегистрировались',f.registered,'var(--primary)')}
+            ${row('Попробовали калькулятор',f.tried,'#6495ee')}
+            ${row('Нажали «Оплатить»',f.clicks,'#9172df')}
+            ${row('Оплатили',f.paid,'#16ae83')}
+            ${!f.registered ? '<div class="ad-sub">За этот период новых регистраций нет.</div>' : ''}
+            <div class="pr-extra">Сохранили смету <b>${num(f.saved)}</b> · Ждут проверки оплаты <b>${num(f.pending)}</b></div>
+            <div class="ad-sub">До 19 декабря 2026 г. пробы видны только по сохранённым сметам.</div>
+            ${f.clicks === null ? '<div class="ad-warn">Журнал нажатий недоступен. Обновите отчёт.</div>' : ''}
+            ${r ? `<div class="pr-revenue"><div><b>Оплаты за период</b><div class="ad-sub">Включая тех, кто зарегистрировался раньше</div></div>
+                <div><strong>${this.rub(r.rub)}</strong><div class="ad-sub">Плательщиков ${num(r.buyers)} · платежей ${num(r.payments)}</div></div></div>
+                ${r.unlinked ? `<div class="ad-sub">Платежей без привязки к аккаунту — ${r.unlinked}. Сумма учтена.</div>` : ''}` :
+                '<div class="ad-warn">Не удалось загрузить подтверждённые оплаты. Обновите отчёт.</div>'}
+            <details class="pr-info"><summary>Как считаем</summary>
+            <p>Период включает сегодня по Москве. Вверху — клиенты, завершившие регистрацию за период, без служебных и заблокированных аккаунтов. Каждый учитывается один раз на каждом этапе. Магазин определяем по текущей привязке.</p>
+            <p>Проба — изменение параметров, расчёт в новом интерфейсе или сохранённая смета. Нажатие «Оплатить» открывает окно с QR-кодом и ссылкой. Раньше в журнал попадали и прямые открытия по ссылке. Шаги можно пропускать.</p>
+            <p>Оплата — подтверждённый платёж с положительной суммой. Подписку и разовый расчёт учитываем вместе. Нажатие «Я оплатил» само по себе в оплату не входит. Внизу — все поступления по дате оплаты, включая повторные платежи и аккаунты без даты регистрации.</p></details>`;
+    },
+
+    setSalesFilter: function (key, value) {
+        if (key === '_days') this._days = Number(value);
+        else if (key === '_segment') this._segment = value;
+        const el = document.getElementById('pr_sales');
+        if (el && this._data && app.isAnalyticsOwner()) {
+            el.innerHTML = this.salesHtml();
+            el.querySelectorAll('select')[key === '_days' ? 0 : 1].focus({ preventScroll: true });
+        }
+    },
+
     // ── загрузка ──────────────────────────────────────────────────────
     load: async function (force) {
         if (this._data && !force) return this._data;
@@ -221,22 +326,26 @@ const PayReadiness = {
         this._loading = (async () => {
             try {
                 if (typeof supabaseClient === 'undefined' || !supabaseClient) throw new Error('нет связи с базой');
-                const q = (table, cols, order) => {
-                    let r = supabaseClient.from(table).select(cols).limit(5000);
-                    if (order) r = r.order(order, { ascending: false });
-                    return r;
+                // PostgREST ограничивает одну страницу. Читаем журнал до конца
+                // в стабильном порядке, не показываем частичные итоги как полные.
+                const q = async (table, cols) => {
+                    try {
+                        const { rows, capped } = await app.fetchAllRows(table, cols, { order: 'id' });
+                        if (capped) throw new Error('Слишком много строк для полного отчёта');
+                        return { data: rows };
+                    } catch (error) { return { error }; }
                 };
                 const [u, e, i, p, d, ev] = await Promise.all([
-                    q('users', 'id, auth_user_id, account_type, is_blocked, created_at, registered_at, last_visited, activity_types, region, city, distributor_id, sess_days, first_name, last_name, username, email'),
+                    q('users', 'id, auth_user_id, account_type, is_blocked, created_at, registered_at, calc_used:sess_screens->>calc_used, last_visited, activity_types, region, city, distributor_id, sess_days, first_name, last_name, username, email'),
                     q('estimates', 'user_id, total_sum, works_sum, created_at'),
                     q('shared_invoices', 'user_id, created_at'),
-                    q('subscription_payments', 'user_id, status, paid_rub, created_at'),
+                    q('subscription_payments', 'user_id, status, paid_rub, paid_at, created_at'),
                     q('distributors', 'id, company_name'),
                     q('paywall_events', 'user_id, kind, src, created_at')
                 ]);
                 // Экономия «Бюджетнее» по последней смете (таблица offer_savings, пишет bench/cheaper_offer.js).
                 // Нет таблицы или цифр — предложение уходит без строки про экономию.
-                const sv = await q('offer_savings', 'user_id, base_sum, cheap_sum, save_rub, save_pct');
+                const sv = await supabaseClient.from('offer_savings').select('user_id, base_sum, cheap_sum, save_rub, save_pct').limit(5000);
                 this._savings = {};
                 if (!sv.error) (sv.data || []).forEach(x => { this._savings[x.user_id] = x; });
                 if (u.error) throw u.error;
@@ -297,7 +406,7 @@ const PayReadiness = {
         const box = document.getElementById('admin_payready_box');
         if (!box) return;
         box.innerHTML = '<div class="ad-card-note">Считаю по базе…</div>';
-        this.load().then(() => this.renderAll());
+        this.load(true).then(() => this.renderAll());
     },
     reload: function () {
         this._data = null;
@@ -324,24 +433,26 @@ const PayReadiness = {
         const a = this._data;
         const tile = (label, value, sub) => `<div class="control-card"><span class="lbl">${label}</span><span>${value}</span><span>${sub}</span></div>`;
         const hot = a.people.filter(p => p.level === 'hot').length, warm = a.people.filter(p => p.level === 'warm').length;
-        const paid = a.funnel[a.funnel.length - 1].n;
+        const owner = app.isAnalyticsOwner();
         const noPay = a.payments === null
-            ? '<div class="ad-card-note ad-warn" style="margin-bottom:12px;">Таблицы оплат (subscription_payments) в базе нет — шаги «Я оплатил» и «Оплатили» считать нечем.</div>' : '';
+            ? '<div class="ad-card-note ad-warn" style="margin-bottom:12px;">История платежей недоступна. Данные об оплатах в остальных разделах неполные.</div>' : '';
 
         box.innerHTML = `
+            ${owner ? '<section id="pr_sales" class="ad-card" aria-label="Воронка оплат">' + this.salesHtml() + '</section>' : ''}
             <div class="ad-page-h">
-                <div class="ad-sub" style="max-width:640px; line-height:1.5;">Кто уже делает то, за что платят: смету, КП, счёт. Помогает выбрать цены на подписку по фактам. Данные читаются из базы, ничего не меняется.</div>
-                <button type="button" class="admin-btn" onclick="PayReadiness.reload()" title="Перечитать базу">Обновить</button>
+                <div><h3>Готовность платить</h3><div class="ad-sub">Дальше — все профили за всё время. Фильтры воронки действуют только на верхний отчёт.</div></div>
+                ${owner ? '' : '<button type="button" class="admin-btn" onclick="PayReadiness.reload()">Обновить</button>'}
             </div>
             ${noPay}
             <div class="admin-stat-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
                 ${tile('Человек в расчёте', a.people.length, 'без админов и наблюдателей')}
                 ${tile('Горячих', hot, 'тёплых: ' + warm)}
                 ${tile('Медианная смета', this.rub(a.medianEst), 'работ в ней: ' + this.rub(a.medianWorks) + ' · смет: ' + a.estCount)}
-                ${tile('Оплатили', paid, 'подписок оплачено')}
+                ${tile('Сохранили смету', a.people.filter(p => p.est > 0).length, 'человек за всё время')}
             </div>
-            ${this.card('Воронка', 'Где люди отваливаются на пути к оплате. Процент — от зарегистрировавшихся.', this.funnelHtml(a))}
-            ${this.pathCard(a)}
+            <details><summary style="cursor:pointer;margin-bottom:12px;">Активность всех профилей и источники переходов</summary>
+            ${this.card('Активность профилей', 'Доля от всех профилей в расчёте, включая незавершённые регистрации.', this.funnelHtml(a))}
+            ${this.pathCard(a)}</details>
             ${this.card('Выручка при ваших ценах', 'Ориентир, а не прогноз: сколько вышло бы, если бы часть горячих и тёплых оплатила. Цены и процент хранятся только в этом браузере.', '<div id="pr_forecast"></div>')}
             ${this.card('Кто готов платить', 'Срезы по роли в анкете, региону и дистрибьютору. Строки отсортированы по числу горячих.', '<div id="pr_groups"></div>')}
             ${this.card('Люди', 'Балл: смета за 30 дней 2–3, отправленный КП или счёт 3, заходы в 3+ разных дня 2, визит за неделю 1, смета от 500 тыс. ₽ 1. Горячий — ' + this.HOT_FROM + '+, тёплый — ' + this.WARM_FROM + '–' + (this.HOT_FROM - 1) + '.', '<div id="pr_people"></div>')}`;

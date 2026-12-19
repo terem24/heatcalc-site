@@ -59,13 +59,16 @@ window.SessionTrack = {
 
         // Два самых частых экрана ловим здесь, а не правками по всему калькулятору.
         //
-        // «params» — человек тронул хоть одно поле в колонке параметров. Это и есть
-        // граница между «зашёл посмотреть» и «начал считать»: у тех, кто уходит, ни
-        // одного изменения за визит нет вовсе.
-        document.addEventListener('change', (e) => {
-            const t = e.target;
-            if (t && t.closest && t.closest('.input-panel')) this.screen('params');
-        }, true);
+        // «change» бывает программным даже при первой отрисовке (val_win).
+        // Для воронки учитываем только пользовательский ввод, старый params не читаем.
+        const edit = e => {
+            if (!e.isTrusted || !e.target?.closest?.('.input-panel')) return;
+            if (e.type === 'click' && !e.target.closest('.step-btn')) return;
+            if (e.type === 'input' && !e.target.isContentEditable && e.target.type !== 'range') return;
+            if (e.type !== 'input') this.screen('params');
+            this.calcUsed();
+        };
+        for (const event of ['change', 'input', 'click']) document.addEventListener(event, edit, true);
         // Разделы кабинета — по нажатию на пункт меню, неважно, колонкой оно сейчас
         // или лентой сверху: разметка у них общая (.lk-rail-item[data-rail]).
         document.addEventListener('click', (e) => {
@@ -114,6 +117,7 @@ window.SessionTrack = {
             this.flush(true);
             try { localStorage.removeItem(this.KEY); } catch (e) { }
         }
+        if (this.uid !== uid) { this._calcUid = null; this._flushCalc = false; }
         this.uid = uid;
         this.token = (session && session.access_token) || null;
         this.authKnown = true;
@@ -167,7 +171,17 @@ window.SessionTrack = {
         // Первая активность после входа. Не откладываем до закрытия WebView.
         // Повтор после сбоя не зависит от того, успел ли сохраниться record_visit.
         if (this.token && v.uid === this.uid) this.reportDevice(v.id, this.token);
-        if (v.sec - (v.sent || 0) >= this.FLUSH_SEC) this.flush(false);
+        if (this._flushCalc || v.sec - (v.sent || 0) >= this.FLUSH_SEC) {
+            this._flushCalc = false;
+            this.flush(false);
+        }
+    },
+
+    calcUsed: function () {
+        if (!this.uid || !this.token || this._calcUid === this.uid) return;
+        this._calcUid = this.uid;
+        this.screen('calc_used');
+        this._flushCalc = true;
     },
 
     /**
@@ -264,7 +278,7 @@ window.SessionTrack = {
     flush: function (final) {
         const now = Date.now();
         const v = this.load(now, false);
-        if (!v || v.sec <= 0 || v.sec === (v.sent || 0)) return;
+        if (!v || (!this._flushCalc && (v.sec <= 0 || v.sec === (v.sent || 0)))) return;
 
         const send = (token) => {
             if (!token) return;                                  // гость — считать некому
