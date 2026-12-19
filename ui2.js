@@ -51,9 +51,23 @@
     return Array.isArray(arr) ? arr.find(function (x) { return x && x.id && x.price; }) : null;
   }
 
-  // Как в КП: сохраняем тип изделия и размеры, без поиска слов в описании его назначения.
+  // В смете и в счёте сохраняем сокращения КП, но уточняем вид изделия.
   function productName(it) {
     var name = window.HcShortName ? window.HcShortName.of(it) : it.name;
+    var sku = it.displaySku || it.id || '';
+    if (!name && /^SMS-0917-0000(?:0[2-9]|1[0-3])$/.test(sku)) {
+      name = 'Коллектор с расходомерами, ' + Number(sku.slice(-2)) + ' вых.';
+    }
+    if (name === 'Насос' && /^(?:RCP|SPC)-/.test(sku)) name = 'Насос циркуляционный';
+    if (name === 'Переходник') {
+      if (/^[RS]FA-0001-/.test(sku)) name = 'Переходник с наружной резьбой';
+      var press = /^(?:RSS-102|SSS-202)([12])-/.exec(sku);
+      if (press) {
+        name = press[1] === '1' ? 'Пресс-переходник с наружной резьбой' : 'Пресс-переходник с внутренней резьбой';
+      }
+    }
+    if (/^RIC-000[12]-/.test(sku)) name = (name || '').replace(/^Трубка /, 'Теплоизоляционная трубка ');
+    if (/^RRS-2020-/.test(sku)) name = (name || '').replace(/^Стальной панельный /, 'Радиатор стальной панельный ');
     return esc(name || 'Оборудование');
   }
   function secTitle(t) { return String(t || '').replace(/^\s*[\d.]+\s*/, '').replace(/\s*\(.*$/, '') || 'Прочее'; }
@@ -61,7 +75,16 @@
     return '<span class="u-ph ph0" role="img" aria-label="Нет фотографии">' + ico('tool') + '</span>';
   }
   function imgHtml(it) {
-    var ids = [it.imgRef, it.imgId, it.displaySku, it.id].filter(function (id) {
+    // Старые сметы содержат ссылку на один общий шкаф даже у разных размеров.
+    var sku = it.displaySku || it.id || '';
+    var cabinet = '';
+    if (/^SCC-1003-0000(?:13|45)$/.test(sku)) cabinet = sku;
+    if (/^SSC-0004-(?:000045|000067|000810|001112|001316|001718|001920)$/.test(sku)) {
+      cabinet = sku.replace('SSC-0004-', 'SCC-0001-');
+    }
+    var ids = [cabinet, it.imgRef, it.imgId, it.displaySku, it.id].map(function (id) {
+      return id === 'МУ-25М' ? 'ASKON-MU-25M' : id;
+    }).filter(function (id) {
       return id && id !== 'нет' && !/^(rec|custom|user)_/.test(id);
     });
     if (!ids.length) return noPhoto();
