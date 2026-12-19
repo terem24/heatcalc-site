@@ -16,7 +16,8 @@
 (function () {
   var base = (document.currentScript && document.currentScript.src || '').replace(/[^\/]*$/, '');
   var LIB = base + 'ocr/';
-  var libraryP = null, explicationP = null, circledP = null, workers = {};
+  var libraryP = null, explicationP = null, circledP = null, photoP = null, workers = {};
+  var photos = new WeakMap();
 
   function loadScript(src) {
     return new Promise(function (ok, err) {
@@ -48,8 +49,46 @@
     return workers[key];
   }
 
+  /** Для снимков с тенью выравниваем освещение, сохраняя координаты подложки. */
+  function photoRaster(c) {
+    if (photos.has(c)) return photos.get(c);
+    var thumb = document.createElement('canvas');
+    thumb.width = thumb.height = 12;
+    var preview = thumb.getContext('2d', { willReadFrequently: true });
+    preview.drawImage(c, 0, 0, 12, 12);
+    var pixels = preview.getImageData(1, 1, 10, 10).data, levels = [], chroma = 0;
+    for (var j = 0; j < pixels.length; j += 4) {
+      var r = pixels[j], green = pixels[j + 1], b = pixels[j + 2];
+      levels.push((3 * r + 6 * green + b) / 10);
+      chroma += Math.max(r, green, b) - Math.min(r, green, b);
+    }
+    levels.sort(function (a, b) { return a - b; });
+    if (levels[50] >= 190 || levels[90] - levels[10] < 45 || chroma / levels.length > 22) {
+      photos.set(c, null);
+      return null;
+    }
+    var flat = document.createElement('canvas');
+    flat.width = c.width; flat.height = c.height;
+    var g = flat.getContext('2d', { willReadFrequently: true });
+    g.drawImage(c, 0, 0);
+    var ink = g.getImageData(0, 0, c.width, c.height), d = ink.data;
+    var step = Math.max(12, Math.round(Math.min(c.width, c.height) / 50));
+    g.filter = 'blur(' + step + 'px)';
+    g.drawImage(c, 0, 0);
+    g.filter = 'none';
+    var light = g.getImageData(0, 0, c.width, c.height).data;
+    for (var i = 0; i < d.length; i += 4) {
+      var value = 255 + 3 * ((d[i] - light[i]) * 0.3 + (d[i + 1] - light[i + 1]) * 0.6 + (d[i + 2] - light[i + 2]) * 0.1);
+      d[i] = d[i + 1] = d[i + 2] = value;
+    }
+    g.putImageData(ink, 0, 0);
+    photos.set(c, flat);
+    return flat;
+  }
+
   /** Строки с площадью и единицей измерения. Координаты — в пикселях исходного снимка. */
-  function roomLabels(c) {
+  function roomLabels(c, photo) {
+    if (photo) return photographedRoomLabels(c);
     var zoom = Math.min(2, 3200 / Math.max(c.width, c.height));
     return getWorker('rus').then(function (worker) {
       return worker.recognize(rotated(c, 0, zoom), {}, { blocks: true });
@@ -84,7 +123,8 @@
             var nearest = lines.filter(function (other) {
               var dy = box.y0 - other.bbox.y1;
               return other !== line && dy >= 0 && dy <= 2 * (box.y1 - box.y0) &&
-                box.x1 >= other.bbox.x0 && box.x0 <= other.bbox.x1 && /^[а-яё][а-яё\s-]+$/i.test(other.text.trim());
+                box.x1 >= other.bbox.x0 && box.x0 <= other.bbox.x1 &&
+                /^[а-яё][а-яё\s-]+$/i.test(other.text.trim());
             }).sort(function (a, b) { return b.bbox.y1 - a.bbox.y1; })[0];
             if (nearest) name = nearest.text.trim();
           }
@@ -93,6 +133,85 @@
       });
       return out;
     });
+  }
+
+  function readLines(result) {
+    return (result.data.blocks || []).flatMap(function (b) {
+      return b.paragraphs.flatMap(function (p) { return p.lines; });
+    });
+  }
+
+  function labelCrop(canvas, box, zoom, contrast) {
+    var padding = 12, scale = 4;
+    var x = (box.x0 - 4) / zoom, y = (box.y0 - 5) / zoom;
+    var w = (box.x1 - box.x0 + 8) / zoom, h = (box.y1 - box.y0 + 12) / zoom;
+    var sample = document.createElement('canvas');
+    sample.width = Math.ceil(w * scale) + 2 * padding;
+    sample.height = Math.ceil(h * scale) + 2 * padding;
+    var ctx = sample.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, sample.width, sample.height);
+    ctx.filter = 'grayscale(1) contrast(' + contrast + ')';
+    ctx.drawImage(canvas, x, y, w, h, padding, padding, w * scale, h * scale);
+    return sample;
+  }
+
+  async function photoArea(original, flat, box, zoom) {
+    var worker = await getWorker('eng', null, 'areaDigits');
+    var readings = new Map();
+    for (var pass of [[flat, 1], [original, 1.4], [original, 2.2], [flat, 0.8]]) {
+      var r = await worker.recognize(labelCrop(pass[0], box, zoom, pass[1]), {
+        tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789.,'
+      });
+      var match = r.data.text.trim().match(/^\d{1,3}[.,]\d{1,2}$/);
+      if (!match) continue;
+      var value = Number(match[0].replace(',', '.'));
+      var score = readings.get(value) || { count: 0, confidence: 0 };
+      score.count++;
+      score.confidence += r.data.confidence;
+      readings.set(value, score);
+    }
+    var best = Array.from(readings).sort(function (a, b) {
+      return b[1].count - a[1].count || b[1].confidence - a[1].confidence;
+    })[0];
+    return best && (best[1].count > 1 || best[1].confidence >= 75) ? best[0] : 0;
+  }
+
+  async function photographedRoomLabels(original) {
+    var flat = photoRaster(original);
+    if (!flat) return [];
+    var zoom = Math.min(2, 3200 / Math.max(flat.width, flat.height));
+    var worker = await getWorker('rus');
+    var lines = readLines(await worker.recognize(rotated(flat, 0, zoom), {}, { blocks: true }));
+    var labels = [];
+    for (var line of lines) {
+      var words = line.words;
+      if (words.length < 2 || !/^\d{1,4}(?:[.,]\d{1,2})?$/.test(words[0].text) ||
+          words[0].confidence < 45 || !/^[мm=]/i.test(words[1].text)) continue;
+      var box = words[0].bbox, height = box.y1 - box.y0;
+      var nearest = lines.filter(function (other) {
+        var dy = box.y0 - other.bbox.y1;
+        return other !== line && dy >= 0 && dy <= height * 1.5 && other.confidence >= 35 &&
+          other.bbox.x0 < box.x1 && other.bbox.x1 > box.x0 &&
+          /^(?:[а-яё][а-яё\s-]{2,}|с\s*\/\s*у)$/i.test(other.text.trim());
+      }).sort(function (a, b) { return b.bbox.y1 - a.bbox.y1; })[0];
+      if (!nearest) continue;
+      var value = /[.,]/.test(words[0].text) ? Number(words[0].text.replace(',', '.')) :
+        await photoArea(original, flat, box, zoom);
+      if (!(value >= 0.9 && value <= 300)) continue;
+      var name = nearest.text.trim().replace(/\s*-\s*/g, '-');
+      if (nearest.confidence < 55) {
+        var retry = await worker.recognize(labelCrop(original, nearest.bbox, zoom, 1.5), {
+          tessedit_pageseg_mode: '7'
+        });
+        var retryName = retry.data.text.trim();
+        if (/^[а-яё][а-яё\s-]{2,}$/i.test(retryName) && retry.data.confidence > nearest.confidence) name = retryName;
+      }
+      if (/^соуна$/i.test(name)) name = 'Сауна';
+      if (/^там[её]уу?р$/i.test(name)) name = 'Тамбур';
+      labels.push({ m2: value, x: (box.x0 + box.x1) / (2 * zoom), y: (box.y0 + box.y1) / (2 * zoom), name: name, scan: true });
+    }
+    return labels;
   }
 
   /** Лист, повёрнутый на rot° по часовой и увеличенный в k раз (мелкие цифры читаются хуже) */
@@ -199,6 +318,16 @@
 
   window.PlanOcr = {
     roomLabels: roomLabels,
+    photoRaster: photoRaster,
+    photoRooms: function (canvas, labels, ppm) {
+      var flat = photoRaster(canvas);
+      if (!flat || labels.length < 3 || !(ppm > 0)) return Promise.resolve(null);
+      if (!photoP) {
+        photoP = loadScript(base + 'plan_photo_rooms.js?v=1.0');
+        photoP.catch(function () { photoP = null; });
+      }
+      return photoP.then(function () { return window.PlanPhotoRooms.read(flat, labels, ppm); });
+    },
     circledRooms: function (canvas) {
       if (!circledP) {
         circledP = loadScript(base + 'plan_circled_areas.js?v=1.0');
@@ -216,7 +345,7 @@
     },
     explication: function (image) {
       if (!explicationP) {
-        explicationP = loadScript(base + 'plan_explication_ocr.js?v=1.1');
+        explicationP = loadScript(base + 'plan_explication_ocr.js?v=1.2');
         explicationP.catch(function () { explicationP = null; });
       }
       var c = document.createElement('canvas'), k = Math.min(1, 2600 / Math.max(image.width, image.height));

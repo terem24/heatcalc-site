@@ -1489,7 +1489,9 @@ function getMask(fi) {
   var w = Math.round(f.w * k), h = Math.round(f.h * k);
   var c = document.createElement('canvas'); c.width = w; c.height = h;
   var g = c.getContext('2d');
-  g.drawImage(imgCache[idx], 0, 0, w, h);
+  var source = imgCache[idx];
+  if (!VEC_WALL[idx] && !f.blank && window.PlanOcr) source = PlanOcr.photoRaster(source) || source;
+  g.drawImage(source, 0, 0, w, h);
   var d = g.getImageData(0, 0, w, h).data;
   var bar = new Uint8Array(w * h);
   if (VEC_WALL[idx]) {
@@ -3221,9 +3223,10 @@ function scaleTargets() {
 /** Итог этажа для сверки. Зоны, созданные по площади экспликации (calc), сверяем с
  *  её итогом; остальные — комнаты с подписями на плане вне экспликации (Хамам, Баня…). */
 function floorSumNote() {
-  var zs = F().zones || [], keyed = {}, extra = 0;
+  var zs = F().zones || [], keyed = {}, extra = 0, exterior = 0;
   zs.forEach(function (z) {
     var a = +zoneM2(z) || 0;
+    if (z.photoExterior) { exterior += a; return; }
     if (!z.calc) { extra += a; return; }
     var k = (z.roomId != null ? 'id' + z.roomId : 'n' + (z.name || ''));
     keyed[k] = Math.max(keyed[k] || 0, a);
@@ -3231,12 +3234,13 @@ function floorSumNote() {
   var matched = Object.keys(keyed).reduce(function (s, k) { return s + keyed[k]; }, 0);
   var expl = calcRooms.filter(function (r) { return (+r.floor || 1) === cur + 1 && r.area > 0; })
     .reduce(function (s, r) { return s + r.area; }, 0);
-  var f1 = function (x) { return x.toFixed(1).replace('.', ','); };
-  if (!expl) return ' Сумма зон этажа: ' + f1(matched + extra) + ' м².';
+  var f1 = function (x) { return x.toFixed(exterior ? 2 : 1).replace('.', ','); };
+  var outdoors = exterior ? ' Открытые площадки: ' + exterior.toFixed(2).replace('.', ',') + ' м².' : '';
+  if (!expl) return ' Сумма зон этажа: ' + f1(matched + extra) + ' м².' + outdoors;
   var dev = (matched - expl) / expl * 100;
   return ' По экспликации: ' + f1(matched) + ' из ' + f1(expl) + ' м² — ' +
     (Math.abs(dev) <= 5 ? 'сходится.' : 'расхождение ' + (dev > 0 ? '+' : '') + dev.toFixed(0) + ' %.') +
-    (extra > 0.05 ? ' Вне экспликации (подписи на плане): ' + f1(extra) + ' м².' : '');
+    (extra > 0.05 ? ' Вне экспликации (подписи на плане): ' + f1(extra) + ' м².' : '') + outdoors;
 }
 
 /** Выпуклая оболочка точек [[x,y],…] — алгоритм цепочки Эндрю. */
@@ -3755,7 +3759,7 @@ function autoRooms() {
   }
   var numbered = (PDF_AREAS[cur] || []).localGeometry;
   var rooms = numbered ? numbered.rooms.map(function (r) {
-    return { pts: r.pts, m2: area(r.pts), printed: r.label.m2, pname: r.label.name, numberLabel: r.label };
+    return { pts: r.pts, m2: area(r.pts), printed: r.label.m2, pname: r.label.name, numberLabel: r.label, exterior: r.exterior };
   }) : [];
   if (!numbered) try { rooms = enumerateRooms(); } catch (e) { console.error('[plan_editor] rooms:', e); }
   // Масштаб могли задать руками — тогда режим маски не выбирал никто.
@@ -3774,7 +3778,8 @@ function autoRooms() {
     if (ok1 > ok0) rooms = rooms1;
     else { if (mode0) fl0.roomMask = mode0; else delete fl0.roomMask; resetScaleCaches(); }
   }
-  if (!rooms.length) {
+  var labs = PDF_AREAS[cur] || [], scaleNote = '';
+  if (!rooms.length && !(labs.photo && labs.length)) {
     lastRoomsWhy = !getMask() ? 'подложка ещё не прочитана — подождите секунду и нажмите «Найти комнаты» снова'
       : 'контуры комнат не замкнулись (проёмы, рамка листа, пёстрая подложка) — обведите зоны вручную';
     hint('Комнаты распознать не удалось: ' + lastRoomsWhy + '.');
@@ -3782,7 +3787,6 @@ function autoRooms() {
   }
   // Подписи площадей на плане (PDF): сверяем масштаб и выбираем вариант контура,
   // ближе всего к напечатанному
-  var labs = PDF_AREAS[cur] || [], scaleNote = '';
   lastRoomsNote = '';
   // Модель могла положить в подписи и числа таблицы-экспликации: подпись вне здания, чьё число есть
   // в таблице, — это ячейка таблицы, а не комната
@@ -3815,7 +3819,7 @@ function autoRooms() {
     return;
   }
   if (labs.length && !numbered) {
-    var fixPpm = frameOk ? 0 : scaleFromPrinted(rooms, labs);
+    var fixPpm = frameOk || labs.photo ? 0 : scaleFromPrinted(rooms, labs);
     if (fixPpm) {
       var oldPpm = F().pxPerM;
       F().pxPerM = fixPpm; resetScaleCaches();
@@ -3829,11 +3833,26 @@ function autoRooms() {
     rooms = completePdfRooms(rooms, labs);
     rooms = mergeTableRooms(rooms, labs);
     printedPairs(rooms, labs).forEach(function (pp) { if (pp.room.rescued) { pp.room.printed = pp.label.m2; if (pp.label.name) pp.room.pname = pp.label.name; } });
+    if (labs.photo) {
+      rooms = rooms.filter(function (room) {
+        var inside = labs.filter(function (label) { return pip([label.x, label.y], room.pts); });
+        if (inside.length !== 1 || Math.abs(room.m2 / inside[0].m2 - 1) > 0.10) return false;
+        room.pname = inside[0].name;
+        room.printed = inside[0].m2;
+        return true;
+      });
+      if (!rooms.length) {
+        hint('OCR прочитал подписи, но контуры по фотографии не сошлись с площадями. Обведите комнаты вручную.');
+        return;
+      }
+    }
   }
   var free = rooms.filter(function (r) {
     var c = centroid(r.pts);
     return !F().zones.some(function (z) { return pip(c, z.pts); });
   });
+  var exterior = free.filter(function (r) { return r.exterior; });
+  free = free.filter(function (r) { return !r.exterior; });
   // В сопоставлении участвуют ВСЕ комнаты этажа из расчёта, а зоны создаются
   // только тем, у кого есть тип (котельная, санузел, тёплый пол). Раньше
   // соревновались одни «типовые»: кусок плана размером с прихожую доставался
@@ -3856,6 +3875,9 @@ function autoRooms() {
     });
   }
   pushUndo('zones');
+  exterior.forEach(function (r) {
+    F().zones.push({ type: 'cold', name: r.pname, nameSrc: 'plan', pts: r.pts, photoExterior: true });
+  });
   var made = 0, missed = [], cnt = {}, boiler = hasBoilerZone() || cur !== 0;   // на 2 этаже котельную не заводим
   if (targets.length) {
     // Сопоставление по всему этажу: одна зона или пара соседних (разбитая дверью
@@ -3937,18 +3959,24 @@ function autoRooms() {
   // лестницей или проёмом они расходятся на несколько процентов. Пока контур не двигали
   // руками (подпись контура — printedSig), берётся напечатанная
   F().zones.forEach(function (z) {
-    delete z.printedM2; delete z.printedSig; delete z.planM2;
+    delete z.printedM2; delete z.printedSig; delete z.planM2; delete z.photoLanding;
     if (z.mergedM2 && z.type !== 'cold') {      // объединённая зона: площадь — сумма строк таблицы, пока контур не двигали
       z.planM2 = z.mergedM2; z.printedM2 = z.mergedM2; z.printedSig = JSON.stringify(z.pts);
       return;
     }
-    if (!labs.length || z.type === 'cold') return;
+    if (!labs.length || (z.type === 'cold' && !z.photoExterior)) return;
     var inside = labs.filter(function (l) { return pip([l.x, l.y], z.pts); });
     if (inside.length !== 1) return;
     z.planM2 = inside[0].m2;                    // для подсветки спорных комнат (zoneDisputed)
     var A = area(z.pts);
     // цифры, прочитанные со снимка, доверия меньше: на размытом фото 8,56 читалось как 8,18
-    if ((numbered && inside[0].fromTable) || Math.abs(A - inside[0].m2) / inside[0].m2 <= (inside[0].scan ? 0.10 : 0.15)) { z.printedM2 = inside[0].m2; z.printedSig = JSON.stringify(z.pts); }
+    var landing = numbered && numbered.photo && numbered.rooms.some(function (r) {
+      return r.landing && r.label === inside[0] && z.pts === r.pts;
+    });
+    if (landing) z.photoLanding = true;
+    if ((numbered && inside[0].fromTable) || landing || Math.abs(A - inside[0].m2) / inside[0].m2 <= (inside[0].scan ? 0.10 : 0.15)) {
+      z.printedM2 = inside[0].m2; z.printedSig = JSON.stringify(z.pts);
+    }
   });
   var named = F().zones.filter(function (z) { return z.nameSrc === 'plan' && z.name; }).length;
   lastRoomsNote = printedNote(labs) + scaleNote +
@@ -3982,7 +4010,8 @@ function autoRooms() {
     if (!F().coll) ufhAutoColl(F());   // тёплый пол из расчёта — коллектор сразу
     // режим на плане ведёт мастер (wzGo): на шаге «Комнаты» клик не должен включать тёплый пол
     renderZones(); draw();
-    hint('<span class=ok>Найдено комнат: ' + (rooms.length - cellSkipped) + '.</span> ' +
+    var roomCount = rooms.filter(function (r) { return !r.exterior; }).length;
+    hint('<span class=ok>Найдено комнат: ' + (roomCount - cellSkipped) + '.</span> ' +
       (cnt.tp ? 'Тёплый пол из расчёта уже отмечен: ' + cnt.tp + '.' : '') + lastRoomsNote + floorSumNote() + lastRoomsExtra +
       (lastSkipped ? ' Лишних контуров без подписи пропущено: ' + lastSkipped + ' — проверьте вручную.' : ''));
     return;
@@ -4286,7 +4315,7 @@ function loadOcrModule() {
   if (window.PlanOcr) return Promise.resolve();
   if (!ocrScriptP) ocrScriptP = new Promise(function (ok, err) {
     var s = document.createElement('script');
-    s.src = 'plan_ocr.js?v=1.4'; s.onload = ok;
+    s.src = 'plan_ocr.js?v=1.6'; s.onload = ok;
     s.onerror = function () { ocrScriptP = null; err(new Error('plan_ocr.js не загрузился')); };
     document.head.appendChild(s);
   });
@@ -4297,7 +4326,13 @@ function loadOcrModule() {
 function startOcr(c, fi) {
   var t0 = Date.now(), tok = LOAD_TOK[fi];
   var note = function (msg) { (SCAN_DIAG[fi] = SCAN_DIAG[fi] || {}).ocr = 'OCR: ' + msg; };
-  return loadOcrModule().then(function () { return window.PlanOcr.scale(c); }).then(function (r) {
+  return loadOcrModule().then(function () {
+    var photo = PlanOcr.photoRaster(c);
+    if (photo) delete maskCache[fi];
+    return PlanOcr.scale(photo || c).then(function (r) {
+      return r || (photo ? PlanOcr.scale(c) : null);
+    });
+  }).then(function (r) {
     if (LOAD_TOK[fi] !== tok) return null;      // за это время на этаж легла другая картинка
     var sec = Math.round((Date.now() - t0) / 1000);
     if (r) {
@@ -4313,8 +4348,18 @@ function startOcr(c, fi) {
 }
 
 /** Подпись относится к комнате, если площадь напечатана внутри её контура. */
-function readRoomLabelsWithOcr(c, fi, tok) {
-  return loadOcrModule().then(function () { return window.PlanOcr.roomLabels(c); }).then(function (labels) {
+function readRoomLabelsWithOcr(c, fi, tok, scaleRead) {
+  return loadOcrModule().then(function () {
+    return PlanOcr.roomLabels(c).then(function (labels) {
+      return PlanOcr.roomLabels(c, true).then(function (photo) {
+        return labels.concat(photo.filter(function (label) {
+          return !labels.some(function (original) {
+            return Math.hypot(label.x - original.x, label.y - original.y) < 16;
+          });
+        }));
+      });
+    });
+  }).then(function (labels) {
     if (!labels.length || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return [];
     var was = cur, rooms; cur = fi;
     try { rooms = enumerateRooms(); } finally { cur = was; }
@@ -4326,10 +4371,27 @@ function readRoomLabelsWithOcr(c, fi, tok) {
       var inside = labels.filter(function (l) { return pip([l.x, l.y], room.pts); });
       return inside.length === 1 ? inside[0] : null;
     });
-    var out = matched.filter(Boolean);
-    out.complete = !!out.length && rooms.every(function (room, i) { return matched[i] || room.m2 <= 4; });
+    var photo = !!PlanOcr.photoRaster(c);
+    var out = photo ? labels : matched.filter(Boolean);
+    out.photo = photo;
+    out.complete = !photo && !!out.length && rooms.every(function (room, i) { return matched[i] || room.m2 <= 4; });
     uniqueLabelNames(out);
     return out;
+  }).then(function (inline) {
+    if (!inline.photo || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
+    return scaleRead.then(function (scale) {
+      if (!scale || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
+      return PlanOcr.photoRooms(c, inline, scale.ppm).then(function (geometry) {
+        if (geometry) {
+          inline.localGeometry = geometry;
+          inline.complete = true;
+        }
+        return inline;
+      }, function (e) {
+        console.warn('[plan_editor] контуры фотографии:', e && e.message);
+        return inline;
+      });
+    });
   }).then(function (inline) {
     if (inline.complete || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
     return window.PlanOcr.circledRooms(c).catch(function () { return null; }).then(function (geometry) {
@@ -4343,6 +4405,9 @@ function readRoomLabelsWithOcr(c, fi, tok) {
       return window.PlanOcr.explication(ORIG_IMG[fi] || c).then(function (r) {
         if (!r || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
         return numberedScanRooms(r, c) || inline;
+      }, function (e) {
+        console.warn('[plan_editor] OCR экспликации:', e && e.message);
+        return inline;
       });
     });
   }).catch(function (e) {
@@ -4662,6 +4727,7 @@ function readAreaLabelsFromCanvas(c, label, quiet) {
 /** Название комнаты из подписи: убрать мусор, отсеять не-названия, привести к «Спальня» */
 function cleanRoomName(s) {
   s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim().replace(/[.,:;]+$/, '');
+  if (/^с\s*\/\s*у$/i.test(s)) return 'С/у';
   if (s.length < 3 || s.length > 28) return '';
   if (!/[А-Яа-яЁё]{3}/.test(s)) return '';
   if (/^(площадь|итого|всего|этаж|план|лист|масштаб|экспликация|помещени[ея]|высота|отметка)\b/i.test(s)) return '';
@@ -5468,7 +5534,8 @@ function loadOne(file) {
         delete SCAN_OCR[fi0]; delete SCAN_DIAG[fi0];
         applyPlanCanvas(c, true);
         // Размеры и подписи читаем на устройстве, масштаб ставим, как только его нашли.
-        startOcr(c, fi0).then(function (r) {
+        var scaleRead = startOcr(c, fi0);
+        scaleRead.then(function (r) {
           if (!r || LOAD_TOK[fi0] !== tok || DATA.floors[fi0].pxPerM) return;
           scanExtra = 'Масштаб найден';
           var was = cur; cur = fi0;
@@ -5488,6 +5555,13 @@ function loadOne(file) {
           else if (!labs.off) (SCAN_DIAG[fi0] = SCAN_DIAG[fi0] || {}).read = (labs.why ? 'ИИ: ' + labs.why : 'ИИ ответил за ' + (labs.sec || 0) + ' с: размерных линий ' +
             (labs.rawDims || 0) + ', принято ' + (labs.dims || []).length + '; подписей площадей ' + (labs.rawLabels || 0) +
             (turned ? '; лист развёрнут на ' + turned + '°' : ''));
+          // После проверки контуров уточняем масштаб фотографии. Ручной масштаб сохраняем.
+          var floor = DATA.floors[fi0], geometry = labs.localGeometry;
+          if (geometry && geometry.photo && floor.scaleSrc !== 'manual' && !floor.zones.length) {
+            floor.pxPerM = geometry.ppm; floor.scaleSrc = 'printed';
+            var beforeScale = cur; cur = fi0;
+            try { resetScaleCaches(); } finally { cur = beforeScale; }
+          }
           // масштаб, заданный руками, пока читалась картинка, не перебиваем
           if (!DATA.floors[fi0].pxPerM) {
             var was = cur; cur = fi0;
@@ -5501,7 +5575,7 @@ function loadOne(file) {
           updateGuide();     // шаг «Масштаб» перестаёт писать «ищу»
           done();
         };
-        readRoomLabelsWithOcr(c, fi0, tok).then(function (local) {
+        readRoomLabelsWithOcr(c, fi0, tok, scaleRead).then(function (local) {
           if (LOAD_TOK[fi0] !== tok || imgCache[fi0] !== c) return;
           local.localOcr = true;
           if (local.complete) return local;
@@ -7694,7 +7768,8 @@ function renderZonesUfh(box) {
     sw.style.background = cold ? TYPES.cold[1] : tpOn ? TYPES.tp[1] : TYPES.room[1];
     d.appendChild(sw);
     if (cold) {
-      var lb = document.createElement('span'); lb.className = 'zt'; lb.textContent = 'Без обогрева';
+      var lb = document.createElement('span'); lb.className = 'zt';
+      lb.textContent = z.photoExterior ? z.name : 'Без обогрева';
       lb.style.flex = '1 1 auto'; d.appendChild(lb);
     } else {
       var ch = document.createElement('label'); ch.className = 'tpchk';
@@ -7747,7 +7822,7 @@ function renderZonesUfh(box) {
         if (z.type === 'tp') isPart = true; else parts += zoneM2(q);
       });
     }
-    if (cold) ar.textContent = zoneM2(z).toFixed(1).replace('.', ',') + ' м²';
+    if (cold) ar.textContent = zoneM2(z).toFixed(z.photoExterior ? 2 : 1).replace('.', ',') + ' м²';
     else {
       // площадь — поле: вписать числом, если контур не нужен или не сходится с подписью
       var am2 = document.createElement('input'); am2.type = 'number'; am2.step = '0.1'; am2.min = '0';
@@ -7776,7 +7851,12 @@ function renderZonesUfh(box) {
       }
     }
     var dsp = zoneDisputed(z);
-    if (dsp) {
+    if (dsp && z.photoLanding && z.printedSig === key) {
+      var photoWarning = document.createElement('span'); photoWarning.textContent = '⚠';
+      photoWarning.title = 'В расчёте площадь с чертежа. Проверьте границу у лестницы.';
+      photoWarning.style.cssText = 'color:#d97706;cursor:help';
+      d.appendChild(photoWarning);
+    } else if (dsp) {
       d.style.background = 'rgba(245,158,11,.16)'; d.style.boxShadow = 'inset 3px 0 0 #f59e0b';
       var tipTxt = 'Контур комнаты на плане — ' + dsp.geom.toFixed(1).replace('.', ',') + ' м², а подписано ' +
         String(dsp.plan).replace('.', ',') + ' м². Нажмите, чтобы принять как подписано: контур останется, в расчёт пойдёт ' +

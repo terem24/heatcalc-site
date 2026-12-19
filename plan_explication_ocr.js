@@ -161,6 +161,8 @@
     var rows = rowBounds(raster, table), result = [];
     if (rows.length < 2 || rows.length > 50) return null;
     var read = async function (xs, ys, numbers, mode) {
+      // На фотографии размерные линии иногда похожи на таблицу, но после отступов ячейка пуста.
+      if (xs[1] - xs[0] <= (numbers ? 3 : 0) || ys[1] <= ys[0]) return '';
       var picked = { text: '', confidence: -1 };
       var samples = [
         crop(canvas, xs, ys, 4, 'grayscale(1) contrast(1.3)'),
