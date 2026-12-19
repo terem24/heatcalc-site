@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'heatcalc-v41.76';
+﻿const CACHE_NAME = 'heatcalc-v41.77';
 // Подложки планов этажей — отдельным кэшем, который переживает смену версии
 // приложения. В общем кэше они терялись бы при каждом выпуске, а это как раз
 // то, что монтажник открывает на объекте, где связи может не быть.
@@ -13,6 +13,9 @@ const FRAME_RE = /^\/img\/(boiler_node|hydro_node|dhw_node|hvs_node|sewer_node|w
 // показ (раньше stale-while-revalidate удваивал запросы). Фото меняется редко: копию старше недели обновляем
 // в фоне, пока отдаём прежнюю.
 const THUMB_RE = /^\/img\/[^/]+\.(jpg|jpeg|png|webp)$/;
+// Эти артикулы раньше использовали общие фотографии. Меняем ключ только для них:
+// остальным миниатюрам и тяжёлым кадрам схем не нужно повторное скачивание.
+const VARIANT_THUMB_RE = /^\/img\/(?:SRB-0320-0500(?:0[4-9]|1[0-4])|RIC-000[12]-(?:18|22|28)0602)\.jpg$/;
 const THUMB_MAX_AGE = 7 * 24 * 3600 * 1000;
 const ASSETS = [
   '/',
@@ -222,27 +225,39 @@ self.addEventListener('fetch', (e) => {
   }
 
   // Кадры схем и миниатюры: сначала отдельный устойчивый кэш, иначе старые кэши, иначе сеть (и в этот кэш)
-  let framePath = false, thumbPath = false;
+  let framePath = false, thumbPath = false, asset = e.request;
   try {
     const pn = new URL(e.request.url).pathname;
     framePath = FRAME_RE.test(pn);
     thumbPath = !framePath && THUMB_RE.test(pn);
+    if (thumbPath && VARIANT_THUMB_RE.test(pn)) {
+      const url = new URL(e.request.url);
+      url.searchParams.set('thumb', '2');
+      asset = url.href;
+    }
   } catch (err) { /* не наш случай */ }
   if (framePath || thumbPath) {
     e.respondWith((async () => {
       const cache = await caches.open(FRAMES_CACHE);
-      const put = (res) => { if (res && res.status === 200 && res.type === 'basic') cache.put(e.request, res.clone()); return res; };
-      const hit = await cache.match(e.request);
+      const put = (res) => { if (res && res.status === 200 && res.type === 'basic') cache.put(asset, res.clone()); return res; };
+      const hit = await cache.match(asset);
       if (hit) {
         if (thumbPath) {
           const d = Date.parse(hit.headers.get('date') || '');
-          if (!d || Date.now() - d > THUMB_MAX_AGE) fetch(e.request).then(put).catch(() => {});
+          if (!d || Date.now() - d > THUMB_MAX_AGE) fetch(asset).then(put).catch(() => {});
         }
         return hit;
       }
-      const old = await caches.match(e.request);
+      const old = await caches.match(asset);
       if (old) { put(old.clone()); return old; }
-      return fetch(e.request).then(put);
+      try {
+        return await fetch(asset).then(put);
+      } catch (err) {
+        // Без сети оставляем старую картинку доступной до первой удачной загрузки.
+        const fallback = asset !== e.request && await cache.match(e.request);
+        if (fallback) return fallback;
+        throw err;
+      }
     })());
     return;
   }
