@@ -23082,3 +23082,82 @@ body.empty-fit .money-how.mgx-box { margin-top: 0; }
 .olx-step-n { font-size: 22px; }
 .olx-total { margin: 8px 2px 2px; font-size: 12.5px; }
 .olx-empty { margin-top: 12px; padding: 14px 16px; }
+
+
+/* Выбор доступа при входе и в окне Профи */
+#custom_modal_overlay.pro-choice .custom-modal {
+    max-width: 466px !important;
+    padding: clamp(16px, 4vw, 24px) !important;
+    max-height: 94dvh;
+    box-sizing: border-box;
+    overscroll-behavior: contain;
+}
+#custom_modal_overlay.access-required #custom_modal_close_btn,
+#custom_modal_overlay [hidden], #payment_modal_overlay [hidden], #invite_gate_overlay [hidden] { display: none !important; }
+#custom_modal_overlay .access-brand { display: none; }
+#custom_modal_overlay.access-required .access-brand {
+    display: flex; align-items: center; gap: 7px; margin-bottom: 16px; font-size: 16px; font-weight: 700;
+}
+#custom_modal_overlay.access-required #pro_main_content { text-align: left; }
+#custom_modal_overlay.access-required #custom_modal_title { margin: 0 0 9px; font-size: clamp(20px, 5vw, 24px); letter-spacing: -.5px; text-align:left; }
+#custom_modal_overlay.access-required #custom_modal_text { margin: 0 0 18px; font-size: 14px; line-height: 1.45; text-align: left; }
+#custom_modal_overlay.pro-choice .tariff-cards {
+    flex-direction: column; align-items: stretch; gap: 9px; margin: 0; text-align: center;
+}
+#custom_modal_overlay.pro-choice .tariff-cards button,
+#custom_modal_overlay.pro-choice #custom_modal_btn_trial,
+#pro_gate_actions button, #invite_gate_back, #pay_back {
+    width: 100%; min-height: 44px; padding: 10px; cursor: pointer; font: inherit; font-size: 14px;
+    line-height: 1.3; font-weight: 600; border-radius: 12px; box-sizing: border-box;
+    background: transparent; color: var(--text-main); border: 1px solid var(--border);
+}
+#custom_modal_overlay.pro-choice .tariff-cards .plan-row[aria-pressed=false],
+#custom_modal_overlay.pro-choice #custom_modal_btn_trial {
+    border-color: color-mix(in srgb, var(--text-main) 22%, transparent);
+}
+#custom_modal_overlay.pro-choice .tariff-cards .plan-row {
+    display: flex; align-items: center; gap: 10px; padding: 14px 12px; text-align: left;
+}
+#custom_modal_overlay .plan-row::before {
+    content: ''; flex: 0 0 16px; height: 16px; border-radius: 50%; border: 1px solid var(--text-sec); box-sizing: border-box;
+}
+#custom_modal_overlay.pro-choice .tariff-cards .plan-row[aria-pressed=true] {
+    border-color: var(--primary); background: color-mix(in srgb, var(--primary) 9%, transparent);
+}
+#custom_modal_overlay .plan-row[aria-pressed=true]::before { border: 5px solid var(--primary); }
+#custom_modal_overlay .plan-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#custom_modal_overlay .plan-row strong { font-size: clamp(15px,4.5vw,18px); white-space: nowrap; }
+#custom_modal_overlay .tariff-cards small { display: block; font-size: 12px; line-height: 1.4; font-weight: 400; color: var(--text-sec); }
+#custom_modal_overlay .plan-row small { margin-top: 3px; }
+#custom_modal_overlay.pro-choice .tariff-cards .plan-pay {
+    min-height: 48px; margin-top: 8px; background: #2165d1; color: #fff; font-size: 15px; border: 0;
+}
+#custom_modal_overlay.pro-choice #custom_modal_btn_trial { margin: 16px 0 0; }
+#custom_modal_overlay.pro-choice button:hover { filter: brightness(.92); }
+#pro_gate_actions { margin-top: 6px; }
+#pro_gate_actions button, #invite_gate_back, #pay_back { border: 0; color: var(--primary); font-weight: 500; }
+#pro_gate_actions button:last-child { color: var(--text-sec); font-size: 13px; }
+#payment_modal_overlay .auth-modal-content, #invite_gate_overlay .auth-modal-content {
+    overflow-y: auto !important; max-height: 94dvh !important; overscroll-behavior: contain;
+}
+#payment_modal_overlay .auth-modal-content > *, #invite_gate_overlay .auth-modal-content > * { flex-shrink: 0 !important; }
+#payment_modal_overlay .auth-modal-close, #custom_modal_close_btn { background: transparent; border: 0; }
+#pay_qr summary { color: var(--text-sec); font-size: 13px; padding: 8px; cursor: pointer; }
+#payment_modal_overlay #pay_link_btn { margin-top: 6px; }
+#custom_modal_overlay.access-required #pro_gate_actions button:first-child, #invite_gate_back, #pay_back {
+    color: color-mix(in srgb, var(--primary) 75%, var(--text-main));
+}
+/* Ошибки оплаты и уведомления об отправке заявки должны быть выше формы. */
+body:has(#custom_modal_overlay.pro-choice.active, #payment_modal_overlay.payment-open) .calc-dialog-overlay {
+    z-index: 2147483400 !important;
+}
+#pay_link_error { color: var(--text-main); margin: 12px 0; }
+#pay_link_error a { color: var(--primary); }
+@media (max-width: 600px), (max-height: 680px) {
+    #payment_modal_overlay .auth-modal-content { padding: 18px !important; }
+    #payment_modal_overlay .pay-step-box { padding: 12px; }
+}
+@media (max-width: 380px) {
+    #custom_modal_overlay.pro-choice .tariff-cards .plan-row { padding: 12px 8px; gap: 6px; }
+    #custom_modal_overlay.pro-choice .custom-modal { padding: 16px 12px !important; }
+}

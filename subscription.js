@@ -74,7 +74,7 @@ const Subscription = {
         { where: 'Вкладка «Деньги» (маржа)', when: 'учётка без Профи нажимает вкладку или пытается изменить настройку маржи' },
         { where: 'Переключатель «Бюджетнее» и ассортимент ROMMER', when: 'у учётки без Профи, если её тарифу «Профи» этот столбец открыт в таблице «Тарифы»' },
         { where: 'Замки на переключателях сметы (режим Профи, функции с пометкой «Профи»)', when: 'нажатие на закрытый переключатель' },
-        { where: 'Окно «Нужен промокод магазина»', when: 'ссылка «Посмотреть платные тарифы»' },
+        { where: 'Вход без промокода', when: 'после регистрации без привязки к магазину' },
         { where: 'ИИ-помощник', when: 'вопрос про тариф или оплату — открывает окно и даёт ссылки на оплату' }
     ],
 
@@ -778,12 +778,46 @@ const Subscription = {
         }).join('');
     },
 
-    // Перерисовать карточки в настоящем окне тарифа по настройкам
-    syncCards: function () {
+    // Сумма за весь срок, включая региональную цену и действующие акции.
+    syncCards: function (preferred) {
         const box = document.querySelector('#custom_modal_overlay .tariff-cards');
         if (!box) return;
-        box.innerHTML = this.cardsHtml(null, false);
-        try { app.applyPricingCurrencyDisplay(); } catch (e) { }
+        const plans = this.planList(false).map(p => this.resolve(p.id))
+            .filter(r => r && r.rub > 0 && (!r.days || app.canOfferObjectPlan()));
+        plans.sort((a, b) => Number(b.id === 'month') - Number(a.id === 'month'));
+        if (!plans.length) { box.textContent = 'Платные тарифы пока недоступны.'; return; }
+        box.replaceChildren();
+        const submit = document.createElement('button');
+        submit.type = 'button';
+        submit.className = 'plan-pay';
+        let selected;
+        const choose = r => {
+            selected = r;
+            app._accessPlan = r.id;
+            box.querySelectorAll('.plan-row').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.plan === r.id)));
+            const scope = r.days ? 'объект' : r.months === 1 ? 'месяц' : r.months === 12 ? 'год' : this.monthsWord(r.months);
+            submit.textContent = 'Оплатить ' + scope + ' за ' + this.fmtRub(r.rub);
+        };
+        for (const r of plans) {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'plan-row';
+            row.dataset.plan = r.id;
+            const title = r.id === 'month' && r.months === 1 && !r.days ? 'Профи на месяц'
+                : r.id === 'object' && r.days && r.title === this.BASE_PLANS.object.title ? 'Один объект' : r.title;
+            const detail = r.days ? r.days + ' ' + app.plural(r.days, 'день', 'дня', 'дней') + ' на правки'
+                : 'Без лимита объектов' + (r.months > 1 ? ' · ' + this.fmtRub(r.perMonth) + '/мес.' : '');
+            const promo = r.promo ? '<small>' + this.esc(r.promo.title || 'Акция') + ' · −' + r.promoPct + '%</small>' : '';
+            row.innerHTML = '<span>' + this.esc(title) + '<small>' + this.esc(detail) + '</small>' + promo +
+                '</span><strong>' + this.fmtRub(r.rub) + '</strong>';
+            row.onclick = () => choose(r);
+            box.append(row);
+        }
+        choose(plans.find(r => r.id === preferred) || plans[0]);
+        submit.onclick = () => app.openPaymentModal(selected.id, selected.rub);
+        const note = document.createElement('small');
+        note.textContent = 'Без автосписаний. Промокод не нужен.';
+        box.append(submit, note);
     },
 
     // ═══ Подсказки оплаты ════════════════════════════════════════════════
@@ -836,7 +870,7 @@ const Subscription = {
     // Подсказки получает только вошедший человек без Профи (free/base), не сотрудник ТЕРЕМ
     nudgeEligible: function () {
         try {
-            if (!this.nudgeSettings().enabled) return false;
+            if (app._inviteGateNeeded || !this.nudgeSettings().enabled) return false;
             const tg = (app.state && app.state.tgUser) || {};
             if (!tg.authUserId && !tg.email && !tg.id) return false;
             const acc = tg.account_type || app.state.accountType || 'base';
@@ -1330,7 +1364,7 @@ const Subscription = {
         try {
             const row = {
                 email: String(info.email || '').trim().toLowerCase() || null,
-                user_id: (app._currentUserRow && app._currentUserRow.id) || null,
+                user_id: (app.state.tgUser && app.state.tgUser.id) || (app._currentUserRow && app._currentUserRow.id) || null,
                 plan: info.plan || null,
                 months: info.months || null,
                 rub: info.rub || null,
@@ -1341,6 +1375,7 @@ const Subscription = {
             };
             const { error } = await supabaseClient.from(this.TABLE).insert(row);
             if (error) throw error;
+            return { ok: true, granted: false };
         } catch (e) {
             console.warn('[подписка] заявка не записана:', e.message || e);
         }
@@ -1352,16 +1387,19 @@ const Subscription = {
     // { granted, until, reason } или null.
     GRACE_LS: 'hc_pay_grace',
     requestWithGrace: async function (info) {
+        const accountId = app.state.tgUser?.id;
+        let recorded;
         try {
             const { data: sess } = await supabaseClient.auth.getSession();
-            if (!sess || !sess.session) { await this.logRequest(info); return null; }
+            if (!sess || !sess.session) return this.logRequest(info);
             const { data, error } = await supabaseClient.rpc('pay_request_grace', {
                 p_email: String(info.email || ''), p_plan: info.plan || null,
                 p_months: info.months ? Math.round(info.months) : null, p_rub: info.rub || null,
                 p_promo: info.promo || null, p_region: this.userRegion() || null
             });
             if (error) throw error;
-            if (!data || !data.ok) { await this.logRequest(info); return data || null; }
+            if (!data || !data.ok) return this.logRequest(info);
+            recorded = data;
             // Владельцу в бот — заявка с кнопками «Оплачено / Отклонить» (pay-notify → tg-webhook).
             // Не ушло — notifyPayment пошлёт обычное уведомление, как раньше.
             if (data.id) {
@@ -1376,19 +1414,15 @@ const Subscription = {
                     data.tgSent = !!(nt && nt.ok);
                 } catch (e) { data.tgSent = false; }
             }
+            if (app.state.tgUser?.id !== accountId) return data;
             if (data.granted && data.object) {
                 // «Один расчёт»: кредит на объект уже лежит в pro_objects, срок аккаунта не трогали —
                 // никаких «Профи заканчивается». Сверка с базой ловит только отказ.
-                try { localStorage.setItem(this.GRACE_LS, JSON.stringify({ object: true, id: data.id, plan: info.plan || '', at: new Date(Date.now() - 60000).toISOString() })); } catch (e) { }
-                try { app._proObjects = undefined; app._proObjectsBusy = false; await app.loadProObjects(); } catch (e) { }
+                try { localStorage.setItem(this.GRACE_LS, JSON.stringify({ accountId, object: true, id: data.id, plan: info.plan || '', at: new Date(Date.now() - 60000).toISOString() })); } catch (e) { }
+                await app.loadProObjects(true);
                 this.graceWatch();
-                this.celebratePro({
-                    emoji: '🏠', title: 'Профи на объект — ваш!',
-                    sub: 'Откройте смету и нажмите «Открыть Профи для этой сметы». ' + app.objectDays() + ' дней на правки. Оплату проверим сами.',
-                    cta: 'К смете'
-                });
             } else if (data.granted && data.until) {
-                try { localStorage.setItem(this.GRACE_LS, JSON.stringify({ until: data.until, plan: info.plan || '', at: new Date(Date.now() - 60000).toISOString() })); } catch (e) { }
+                try { localStorage.setItem(this.GRACE_LS, JSON.stringify({ accountId, until: data.until, plan: info.plan || '', at: new Date(Date.now() - 60000).toISOString() })); } catch (e) { }
                 const st = app.state;
                 st.demoUsed = true;
                 if (st.tgUser) {
@@ -1401,9 +1435,11 @@ const Subscription = {
             }
             return data;
         } catch (e) {
+            // Сбой обновления интерфейса после успешного RPC не должен создавать вторую заявку.
+            if (recorded) return recorded;
+            if (app.state.tgUser?.id !== accountId) return null;
             console.warn('[подписка] Профи на 24 часа не включён, пишем обычную заявку:', e.message || e);
-            await this.logRequest(info);
-            return null;
+            return this.logRequest(info);
         }
     },
 
@@ -1525,7 +1561,8 @@ const Subscription = {
                 const rejected = !rec || (rec.calc_id && rec.expires_at && new Date(rec.expires_at) <= new Date());
                 if (rejected) {
                     localStorage.removeItem(this.GRACE_LS); this.graceStop();
-                    try { app._proObjects = undefined; app._proObjectsBusy = false; await app.loadProObjects(); } catch (e) { }
+                    await app.loadProObjects(true);
+                    app.restoreAccessChoice();
                     this.alarmPro();
                 } else if (rec.granted_by !== 'grace') {
                     localStorage.removeItem(this.GRACE_LS); this.graceStop();
@@ -1560,6 +1597,8 @@ const Subscription = {
                 if (['admin', 'viewer', 'manager'].indexOf(u.account_type) < 0) app.state.accountType = 'base';
                 try { app.saveState(); app.syncUI(); app.render(); } catch (e) { }
                 this.syncTrialEndBanner();
+                await app.loadProObjects(true);
+                app.restoreAccessChoice();
                 this.alarmPro();
                 return;
             }
@@ -1578,6 +1617,7 @@ const Subscription = {
     objectGraceInfo: function () {
         try {
             const g = JSON.parse(localStorage.getItem(this.GRACE_LS) || 'null');
+            if (g?.accountId && g.accountId !== app.state.tgUser?.id) return null;
             return g && g.object && g.id ? { id: g.id, at: g.at } : null;
         } catch (e) { return null; }
     },
@@ -1586,7 +1626,7 @@ const Subscription = {
     graceInfo: function () {
         try {
             const g = JSON.parse(localStorage.getItem(this.GRACE_LS) || 'null');
-            if (!g || !g.until) return null;
+            if (!g || !g.until || (g.accountId && g.accountId !== app.state.tgUser?.id)) return null;
             const tg = (app.state && app.state.tgUser) || {};
             const until = new Date(g.until);
             const demo = tg.demo_ends_at ? new Date(tg.demo_ends_at) : null;
@@ -2200,9 +2240,9 @@ const Subscription = {
         const rub = this.num(p.rub);
         const days = Math.round(this.num(p.days));
         const own = this.ownPriceHtml(p);
-        if (days > 0) return `${this.fmtRub(rub)} за один объект, ${days} дней на правки${own}${!p.url ? '<div style="color:var(--c-bad,#EF4444);">Без ссылки окно оплаты покажет только «Я оплатил»</div>' : ''}`;
+        if (days > 0) return `${this.fmtRub(rub)} за один объект, ${days} дней на правки${own}${!p.url ? '<div style="color:var(--c-bad,#EF4444);">Добавьте ссылку, чтобы включить оплату</div>' : ''}`;
         const per = months > 1 ? `${this.fmtRub(Math.round(rub / months))} в месяц` : '';
-        const warn = !p.url ? '<div style="color:var(--c-bad,#EF4444);">Без ссылки окно оплаты покажет только «Я оплатил»</div>' : '';
+        const warn = !p.url ? '<div style="color:var(--c-bad,#EF4444);">Добавьте ссылку, чтобы включить оплату</div>' : '';
         return `${this.fmtRub(rub)} за ${this.monthsWord(months)}${per ? '<br>' + per : ''}${own}${warn}`;
     },
 
