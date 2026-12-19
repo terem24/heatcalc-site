@@ -16,7 +16,7 @@
 (function () {
   var base = (document.currentScript && document.currentScript.src || '').replace(/[^\/]*$/, '');
   var LIB = base + 'ocr/';
-  var libraryP = null, explicationP = null, workers = {};
+  var libraryP = null, explicationP = null, circledP = null, workers = {};
 
   function loadScript(src) {
     return new Promise(function (ok, err) {
@@ -26,13 +26,14 @@
     });
   }
 
-  function getWorker(lang, onStage) {
-    if (workers[lang]) return workers[lang];
+  function getWorker(lang, onStage, key) {
+    key = key || lang;
+    if (workers[key]) return workers[key];
     if (!libraryP) {
       libraryP = window.Tesseract ? Promise.resolve() : loadScript(LIB + 'tesseract.min.js');
       libraryP.catch(function () { libraryP = null; });
     }
-    workers[lang] = libraryP.then(function () {
+    workers[key] = libraryP.then(function () {
       if (onStage) onStage('Загружаю модуль чтения цифр');
       return window.Tesseract.createWorker(lang, 1, {
         workerPath: LIB + 'worker.min.js', corePath: LIB + 'core-simd.js', langPath: LIB.replace(/\/$/, ''),
@@ -43,8 +44,8 @@
       if (lang === 'eng') params.tessedit_char_whitelist = '0123456789 ';
       return w.setParameters(params).then(function () { return w; });
     });
-    workers[lang].catch(function () { delete workers[lang]; });
-    return workers[lang];
+    workers[key].catch(function () { delete workers[key]; });
+    return workers[key];
   }
 
   /** Строки с площадью и единицей измерения. Координаты — в пикселях исходного снимка. */
@@ -198,6 +199,21 @@
 
   window.PlanOcr = {
     roomLabels: roomLabels,
+    circledRooms: function (canvas) {
+      if (!circledP) {
+        circledP = loadScript(base + 'plan_circled_areas.js?v=1.0');
+        circledP.catch(function () { circledP = null; });
+      }
+      return circledP.then(function () {
+        return window.PlanCircledAreas.read(canvas, function (sample, mode) {
+          return getWorker('eng', null, 'areaDigits').then(function (worker) {
+            return worker.recognize(sample, {
+              tessedit_pageseg_mode: String(mode), tessedit_char_whitelist: '0123456789.,'
+            }).then(function (r) { return r.data; });
+          });
+        });
+      });
+    },
     explication: function (image) {
       if (!explicationP) {
         explicationP = loadScript(base + 'plan_explication_ocr.js?v=1.1');
