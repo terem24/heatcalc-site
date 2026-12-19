@@ -3842,7 +3842,7 @@ function autoRooms() {
     z.planM2 = inside[0].m2;                    // для подсветки спорных комнат (zoneDisputed)
     var A = area(z.pts);
     // цифры, прочитанные со снимка, доверия меньше: на размытом фото 8,56 читалось как 8,18
-    if (Math.abs(A - inside[0].m2) / inside[0].m2 <= (inside[0].scan ? 0.08 : 0.15)) { z.printedM2 = inside[0].m2; z.printedSig = JSON.stringify(z.pts); }
+    if (Math.abs(A - inside[0].m2) / inside[0].m2 <= (inside[0].scan ? 0.10 : 0.15)) { z.printedM2 = inside[0].m2; z.printedSig = JSON.stringify(z.pts); }
   });
   var named = F().zones.filter(function (z) { return z.nameSrc === 'plan' && z.name; }).length;
   lastRoomsNote = printedNote(labs) + scaleNote +
@@ -4180,14 +4180,14 @@ function loadOcrModule() {
   if (window.PlanOcr) return Promise.resolve();
   if (!ocrScriptP) ocrScriptP = new Promise(function (ok, err) {
     var s = document.createElement('script');
-    s.src = 'plan_ocr.js?v=1.0'; s.onload = ok;
+    s.src = 'plan_ocr.js?v=1.1'; s.onload = ok;
     s.onerror = function () { ocrScriptP = null; err(new Error('plan_ocr.js не загрузился')); };
     document.head.appendChild(s);
   });
   return ocrScriptP;
 }
 
-/** Цифры размеров с картинки — на устройстве, без сервиса. Идёт параллельно с чтением ИИ. */
+/** Цифры размеров с картинки — на устройстве, без сервиса. */
 function startOcr(c, fi) {
   var t0 = Date.now(), tok = LOAD_TOK[fi];
   var note = function (msg) { (SCAN_DIAG[fi] = SCAN_DIAG[fi] || {}).ocr = 'OCR: ' + msg; };
@@ -4203,6 +4203,30 @@ function startOcr(c, fi) {
     console.warn('[plan_editor] OCR:', e && e.message);
     note('ошибка: ' + String(e && e.message).slice(0, 80));
     return null;
+  });
+}
+
+/** Подпись относится к комнате, если площадь напечатана внутри её контура. */
+function readRoomLabelsWithOcr(c, fi, tok) {
+  return loadOcrModule().then(function () { return window.PlanOcr.roomLabels(c); }).then(function (labels) {
+    if (!labels.length || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return [];
+    var was = cur, rooms; cur = fi;
+    try { rooms = enumerateRooms(); } finally { cur = was; }
+    labels = labels.filter(function (l) {
+      l.name = cleanRoomName(l.name);
+      return l.name;
+    });
+    var matched = rooms.map(function (room) {
+      var inside = labels.filter(function (l) { return pip([l.x, l.y], room.pts); });
+      return inside.length === 1 ? inside[0] : null;
+    });
+    var out = matched.filter(Boolean);
+    out.complete = !!out.length && rooms.every(function (room, i) { return matched[i] || room.m2 <= 4; });
+    uniqueLabelNames(out);
+    return out;
+  }).catch(function (e) {
+    console.warn('[plan_editor] OCR подписей:', e && e.message);
+    return [];
   });
 }
 
@@ -5290,8 +5314,7 @@ function loadOne(file) {
         var tok = LOAD_TOK[fi0] = (LOAD_TOK[fi0] || 0) + 1;
         delete SCAN_OCR[fi0]; delete SCAN_DIAG[fi0];
         applyPlanCanvas(c, true);
-        // Цифры размеров читаем тут же, на устройстве: быстрее ИИ и не зависит от сервиса.
-        // Кто первым дал масштаб — тот и ставит; ИИ дочитывает подписи комнат.
+        // Размеры и подписи читаем на устройстве, масштаб ставим, как только его нашли.
         startOcr(c, fi0).then(function (r) {
           if (!r || LOAD_TOK[fi0] !== tok || DATA.floors[fi0].pxPerM) return;
           scanExtra = 'Масштаб найден';
@@ -5300,12 +5323,14 @@ function loadOne(file) {
         });
         updateGuide();     // шаг «Масштаб» сразу пишет «ищу», а не «не нашёлся»
         var finish = function (labs, turned) {
-          SCAN_BUSY[fi0] = false;
           if (LOAD_TOK[fi0] !== tok) { done(); return; }
           // за время ожидания этаж могли сменить на другую подложку — тогда не трогаем
           if (imgCache[fi0] !== c) { done(); return; }
+          SCAN_BUSY[fi0] = false;
+          SCAN_READ[fi0] = !labs.complete && !labs.off;
           PDF_AREAS[fi0] = labs; SCAN_DIMS[fi0] = snapScanDims(c, labs.dims || []);
-          if (!labs.off) (SCAN_DIAG[fi0] = SCAN_DIAG[fi0] || {}).read = (labs.why ? 'ИИ: ' + labs.why : 'ИИ ответил за ' + (labs.sec || 0) + ' с: размерных линий ' +
+          if (labs.localOcr) (SCAN_DIAG[fi0] = SCAN_DIAG[fi0] || {}).read = 'OCR: прочитано подписей комнат ' + labs.length;
+          else if (!labs.off) (SCAN_DIAG[fi0] = SCAN_DIAG[fi0] || {}).read = (labs.why ? 'ИИ: ' + labs.why : 'ИИ ответил за ' + (labs.sec || 0) + ' с: размерных линий ' +
             (labs.rawDims || 0) + ', принято ' + (labs.dims || []).length + '; подписей площадей ' + (labs.rawLabels || 0) +
             (turned ? '; лист развёрнут на ' + turned + '°' : ''));
           // масштаб, заданный руками, пока читалась картинка, не перебиваем
@@ -5321,8 +5346,21 @@ function loadOne(file) {
           updateGuide();     // шаг «Масштаб» перестаёт писать «ищу»
           done();
         };
-        readAreaLabelsFromCanvas(c).then(function (labs) {
-          if (!labs.rot || imgCache[fi0] !== c) { finish(labs, 0); return; }
+        readRoomLabelsWithOcr(c, fi0, tok).then(function (local) {
+          if (LOAD_TOK[fi0] !== tok || imgCache[fi0] !== c) return;
+          local.localOcr = true;
+          if (local.complete) return local;
+          return readAreaLabelsFromCanvas(c).then(function (labs) {
+            if (!labs.length && !labs.rot && local.length) {
+              local.dims = labs.dims;
+              local.off = labs.off;
+              return local;
+            }
+            return labs;
+          });
+        }).then(function (labs) {
+          if (!labs || LOAD_TOK[fi0] !== tok || imgCache[fi0] !== c) { done(); return; }
+          if (!labs.rot) { finish(labs, 0); return; }
           // Лист лежит боком: надписи вертикальные, и читаются они хуже, да и на экране
           // план стоит не так, как задумал проектировщик. Поворачиваем и читаем заново.
           var r = labs.rot, rc = document.createElement('canvas');
@@ -7226,7 +7264,7 @@ function markPrintedZone(z) {
   if (inside.length !== 1) return;
   z.planM2 = inside[0].m2;
   var A = area(z.pts);
-  if (Math.abs(A - inside[0].m2) / inside[0].m2 <= (inside[0].scan ? 0.08 : 0.15)) { z.printedM2 = inside[0].m2; z.printedSig = JSON.stringify(z.pts); }
+  if (Math.abs(A - inside[0].m2) / inside[0].m2 <= (inside[0].scan ? 0.10 : 0.15)) { z.printedM2 = inside[0].m2; z.printedSig = JSON.stringify(z.pts); }
   renderZones(); draw();
 }
 

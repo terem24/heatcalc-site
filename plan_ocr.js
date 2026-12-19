@@ -1,10 +1,10 @@
 /**
- * Масштаб плана-картинки без сервиса распознавания: цифры размеров читает Tesseract
- * прямо в браузере. Запасной путь для plan_editor.html — когда ИИ не ответил или не
- * нашёл размеры. Грузится лениво (около 8 МБ в папке ocr/, свои, не с чужого CDN:
- * у части пользователей внешние сети закрыты).
+ * Масштаб и подписи помещений на плане-картинке читает Tesseract
+ * прямо в браузере. Модуль и языковые данные загружаются по мере надобности
+ * из папки ocr/ на том же сайте.
  *
  *   PlanOcr.scale(canvas, onStage) → Promise<{ ppm, n, total, via } | null>
+ *   PlanOcr.roomLabels(canvas) → Promise<Array<{ m2, x, y, name, scan }>>
  *
  * Как считает: числа вида «3 350» читаются с трёх поворотов листа (подписи
  * вертикальных размеров лежат боком), соседние числа одной цепочки дают px/мм по
@@ -16,7 +16,7 @@
 (function () {
   var base = (document.currentScript && document.currentScript.src || '').replace(/[^\/]*$/, '');
   var LIB = base + 'ocr/';
-  var workerP = null;
+  var libraryP = null, workers = {};
 
   function loadScript(src) {
     return new Promise(function (ok, err) {
@@ -26,20 +26,72 @@
     });
   }
 
-  function getWorker(onStage) {
-    if (workerP) return workerP;
-    workerP = (window.Tesseract ? Promise.resolve() : loadScript(LIB + 'tesseract.min.js')).then(function () {
+  function getWorker(lang, onStage) {
+    if (workers[lang]) return workers[lang];
+    if (!libraryP) {
+      libraryP = window.Tesseract ? Promise.resolve() : loadScript(LIB + 'tesseract.min.js');
+      libraryP.catch(function () { libraryP = null; });
+    }
+    workers[lang] = libraryP.then(function () {
       if (onStage) onStage('Загружаю модуль чтения цифр');
-      return window.Tesseract.createWorker('eng', 1, {
+      return window.Tesseract.createWorker(lang, 1, {
         workerPath: LIB + 'worker.min.js', corePath: LIB + 'core-simd.js', langPath: LIB.replace(/\/$/, ''),
         gzip: true, workerBlobURL: false, logger: function () {}
       });
     }).then(function (w) {
-      return w.setParameters({ tessedit_char_whitelist: '0123456789 ', tessedit_pageseg_mode: '11' })
-        .then(function () { return w; });
+      var params = { tessedit_pageseg_mode: '11' };
+      if (lang === 'eng') params.tessedit_char_whitelist = '0123456789 ';
+      return w.setParameters(params).then(function () { return w; });
     });
-    workerP['catch'](function () { workerP = null; });
-    return workerP;
+    workers[lang].catch(function () { delete workers[lang]; });
+    return workers[lang];
+  }
+
+  /** Строки с площадью и единицей измерения. Координаты — в пикселях исходного снимка. */
+  function roomLabels(c) {
+    var zoom = Math.min(2, 3200 / Math.max(c.width, c.height));
+    return getWorker('rus').then(function (worker) {
+      return worker.recognize(rotated(c, 0, zoom), {}, { blocks: true });
+    }).then(function (r) {
+      var lines = [], out = [];
+      ((r.data && r.data.blocks) || []).forEach(function (b) {
+        b.paragraphs.forEach(function (p) { lines = lines.concat(p.lines); });
+      });
+      lines.forEach(function (line) {
+        var tokens = [], text = '', nameStart = 0;
+        line.words.forEach(function (word) {
+          var value = String(word.text || '').trim();
+          if (!value) return;
+          if (text) text += ' ';
+          tokens.push({ start: text.length, end: text.length + value.length, word: word });
+          text += value;
+        });
+        var pattern = /(?<![\d.,])(\d{1,3}(?:[.,]\d{1,2})?)\s*([мm]\s*[²2?]|кв\.?\s*[мm])(?=\s|$|[.,;])/gi;
+        var match;
+        while ((match = pattern.exec(text))) {
+          var number = tokens.find(function (t) { return t.end > match.index; });
+          var name = text.slice(nameStart, match.index).trim().replace(/^\d{1,3}\s*[.)-]?\s*/, '');
+          nameStart = pattern.lastIndex;
+          var m2 = Number(match[1].replace(',', '.'));
+          if (!number || number.word.confidence < 45 || !(m2 >= 0.9 && m2 <= 300)) continue;
+          // Мелкую надстрочную двойку OCR иногда читает как «?». Требуем
+          // название в той же строке и дробную площадь, чтобы не принять линейный размер.
+          if (match[2].endsWith('?') && (!/[а-яё]{3}/i.test(name) || !/[.,]/.test(match[1]))) continue;
+          var box = number.word.bbox;
+          var x = (box.x0 + box.x1) / (2 * zoom), y = (box.y0 + box.y1) / (2 * zoom);
+          if (!name) {
+            var nearest = lines.filter(function (other) {
+              var dy = box.y0 - other.bbox.y1;
+              return other !== line && dy >= 0 && dy <= 2 * (box.y1 - box.y0) &&
+                box.x1 >= other.bbox.x0 && box.x0 <= other.bbox.x1 && /^[а-яё][а-яё\s-]+$/i.test(other.text.trim());
+            }).sort(function (a, b) { return b.bbox.y1 - a.bbox.y1; })[0];
+            if (nearest) name = nearest.text.trim();
+          }
+          out.push({ m2: m2, x: x, y: y, name: name, scan: true });
+        }
+      });
+      return out;
+    });
   }
 
   /** Лист, повёрнутый на rot° по часовой и увеличенный в k раз (мелкие цифры читаются хуже) */
@@ -145,8 +197,9 @@
   }
 
   window.PlanOcr = {
+    roomLabels: roomLabels,
     scale: function (c, onStage) {
-      return getWorker(onStage).then(function (w) {
+      return getWorker('eng', onStage).then(function (w) {
         if (onStage) onStage('Читаю цифры размеров');
         // Ступени: обычный размер листа → со всеми поворотами → увеличенный вдвое (мелкие
         // цифры на листах А3 и сканах). Строгий подбор — три согласованных пары, мягкий —
