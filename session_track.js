@@ -164,6 +164,9 @@ window.SessionTrack = {
         v.sec += Math.round(this.TICK_MS / 1000);
         v.beat = now;
         this.save(v);
+        // Первая активность после входа. Не откладываем до закрытия WebView.
+        // Повтор после сбоя не зависит от того, успел ли сохраниться record_visit.
+        if (this.token && v.uid === this.uid) this.reportDevice(v.id, this.token);
         if (v.sec - (v.sent || 0) >= this.FLUSH_SEC) this.flush(false);
     },
 
@@ -216,14 +219,15 @@ window.SessionTrack = {
         } catch (e) { return null; }
     },
 
-    /** Один раз за визит: устройство и (на сервере) IP со страной. Ответ не нужен. */
-    reportDevice: function (visitId, token) {
+    /** Повтор безопасен: record_device сохраняет только первую запись на UUID визита. */
+    reportDevice: async function (visitId, token) {
+        if (!token || !visitId || this._devSent === visitId || this._devPending === visitId) return;
+        if (this._devFailed === visitId && Date.now() < this._devRetryAt) return;
+        const did = this.deviceId();
+        if (!did) return;
+        this._devPending = visitId;
         try {
-            if (!token || !visitId || this._devSent === visitId) return;
-            const did = this.deviceId();
-            if (!did) return;
-            this._devSent = visitId;
-            fetch(supabaseUrl + '/rest/v1/rpc/record_device', {
+            const r = await fetch(supabaseUrl + '/rest/v1/rpc/record_device', {
                 method: 'POST',
                 keepalive: true,
                 headers: {
@@ -236,8 +240,17 @@ window.SessionTrack = {
                     p_device_id: did,
                     p_device: (typeof app !== 'undefined' && app.getDeviceName) ? app.getDeviceName() : null
                 })
-            }).then(r => { if (!r.ok) this._devSent = null; }).catch(() => { this._devSent = null; });
-        } catch (e) { /* журнал вспомогательный, работе не мешает */ }
+            });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            if (this._devPending === visitId) this._devSent = visitId;
+        } catch (e) {
+            if (this._devPending === visitId) {
+                this._devFailed = visitId;
+                this._devRetryAt = Date.now() + 30000;
+            }
+        } finally {
+            if (this._devPending === visitId) this._devPending = null;
+        }
     },
 
     /**
@@ -255,6 +268,7 @@ window.SessionTrack = {
 
         const send = (token) => {
             if (!token) return;                                  // гость — считать некому
+            if (v.uid && v.uid !== this.uid) return;              // смена учётки во время refreshToken
             const body = JSON.stringify({
                 p_visit: v.id,
                 p_sec: v.sec,
