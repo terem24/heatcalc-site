@@ -181,10 +181,16 @@
               landing = stairEdges.get(key);
             }
             var score = shapeScore(sections, area, target) - 0.075 + (landing ? 0.30 : 0);
-            if (score > -Infinity) steps.push({ pts: pts, score: score, area: area, boxes: [
+            if (score === -Infinity) continue;
+            var upperWidth = ru[0] - lu[0], lowerWidth = rl[0] - ll[0];
+            // У длинного узкого подхода граница с холлом проходит по створу уступа,
+            // где начинается широкий проход. Сохраняем обе линии для проверки площади.
+            var hall = landing && lowerWidth - upperWidth >= min && split.pos - e.top.pos >= ppm
+              ? [ll, rl, p2, p3] : null;
+            steps.push({ pts: pts, score: score, area: area, boxes: [
               [upperLeft.pos, e.top.pos, upperRight.pos, split.pos],
               [lowerLeft.pos, split.pos, lowerRight.pos, e.bottom.pos]
-            ], landing: landing });
+            ], landing: landing, hall: hall && encloses(hall, seed) ? hall : null });
           }
         }
       }
@@ -250,6 +256,17 @@
     return states[0];
   }
 
+  function trimStairApproach(shape, label, ppm) {
+    if (!shape.hall) return shape;
+    var expected = label.m2 * ppm * ppm, hallArea = square(shape.hall);
+    var originalError = (shape.area - expected) / expected;
+    var hallError = Math.abs(hallArea / expected - 1);
+    if (originalError <= 0.10 || hallError >= originalError || hallError > 0.25) return shape;
+    // Уступ подтверждён линиями чертежа. Площадь остаётся независимой проверкой,
+    // контур не растягиваем до числа из подписи.
+    return Object.assign({}, shape, { pts: shape.hall, area: hallArea });
+  }
+
   function read(canvas, labels, ppm) {
     if (labels.length < 3 || labels.length > 35 || !(ppm > 0)) return null;
     var raster = localInk(canvas);
@@ -267,6 +284,9 @@
       .sort(function (a, b) { return a - b; });
     if (scales.length < 3) return null;
     var verified = scales[Math.floor(scales.length / 2)];
+    result.rooms.forEach(function (room) {
+      room.shape = trimStairApproach(room.shape, room.label, verified * raster.k);
+    });
     if (verified / ppm < 0.80 || verified / ppm > 1.20 ||
         result.rooms.some(function (r) {
           return Math.abs(Math.pow(areaScale(r) / verified, 2) - 1) > (r.shape.landing ? 0.30 : 0.10);
