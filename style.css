@@ -23253,7 +23253,12 @@ body:has(#quote_preview[open]) { overflow: hidden; }
 #quote_items > div { display: flex; align-items: baseline; gap: 10px; justify-content: space-between; padding: 7px 0; }
 #quote_items span:first-child { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #quote_items span:last-child { white-space: nowrap; font-weight: 600; }
-#quote_items .quote-muted { padding-top: 2px; font-size: 13px; color: #506887; }
+#quote_items .qp-fact { align-items: center; padding: 6px 0; }
+#quote_items .qp-fact::before { content: ''; width: 9px; height: 5px; border: solid #087c68; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); flex: none; }
+#quote_items .qp-fact span:first-child { margin-right: auto; }
+#quote_items .qp-fact span:last-child { color: #175f56; font-size: 13px; }
+#quote_items .quote-muted { margin-top: 6px; background: #edf4ff; color: #21589e; padding: 8px 11px; font-weight: 600; font-size: 13px; border-radius: 7px; }
+#quote_items .quote-muted span:empty { display: none; }
 #quote_items .quote-subtotal { border-top: 1px dashed #c5d3e2; margin-top: 6px; padding-top: 13px; }
 #quote_items .quote-subtotal, #quote_items .quote-subtotal + div { color: #4a5e79; padding-bottom: 1px; }
 .qp-summary { display: flex; align-items: flex-end; justify-content: space-between; gap: 6px; flex-wrap: wrap; border-top: 1px solid #dfe7ef; padding-top: 12px; margin-top: 14px; color: #496381; font-size: 13px; }
@@ -23307,7 +23312,8 @@ body:has(#quote_preview[open]) { overflow: hidden; }
     .qp-cover::after { width: 43%; }
     .qp-body { padding: 12px 15px; }
     #quote_items > div { padding: 4px 0; }
-    #quote_items span:first-child { -webkit-line-clamp: 1; }
+    #quote_items .qp-fact { padding: 4px 0; gap: 7px; }
+    #quote_items .qp-fact span:last-child, #quote_items .quote-muted { font-size: 12px; }
     #quote_items .quote-subtotal { padding-top: 8px; margin-top: 2px; }
     .qp-summary { margin-top: 9px; padding-top: 7px; }
     #quote_total { font-size: 23px; }
