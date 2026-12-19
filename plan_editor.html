@@ -2248,7 +2248,7 @@ function labelRooms() {
 
 /** Контур области метки L → полигон в пикселях изображения.
  *  Обход границы по рёбрам (crack following), регион всегда справа. */
-function traceLabel(m, L) {
+function traceLabel(m, L, tolerance) {
   var W = m.w, H = m.h, lab = m.labels;
   var s0 = m.labMin[L]; if (s0 < 0) return null;
   var bx = s0 % W, by = (s0 / W) | 0;
@@ -2268,7 +2268,7 @@ function traceLabel(m, L) {
   if (pts.length < 8 || steps >= maxSteps) return null;
   // Контур комнаты: допуск — 0,1 м, а не 2,4 px. Иначе каждая неровность стены
   // (пиксельная ступенька, штриховка у края) — отдельная ломаная линия.
-  var simp = dpSimp(pts, Math.max(2.4, 0.1 * (F().pxPerM || 100)));
+  var simp = dpSimp(pts, tolerance || Math.max(2.4, 0.1 * (F().pxPerM || 100)));
   if (simp.length < 3 || simp.length > 200) return null;
   return simp.map(function (q) { return [Math.round(q[0] / m.k), Math.round(q[1] / m.k)]; });
 }
@@ -3376,6 +3376,14 @@ function autoScale(silent) {
       return true;
     }
   }
+  var numbered = (PDF_AREAS[cur] || []).localGeometry;
+  if (numbered) {
+    if (!silent) pushUndo('scale');
+    F().pxPerM = numbered.ppm;
+    F().scaleSrc = 'printed';
+    resetScaleCaches(); renderZones(); draw(); updateGuide();
+    return true;
+  }
   var g = null;
   try { g = guessScale(); } catch (e) { console.error('[plan_editor] scale:', e); }
   if (!g) {
@@ -3653,14 +3661,17 @@ function autoRooms() {
       frameWarn = 'Масштаб не сошёлся с габаритом ' + mmTxt + ': был ' + scaleWas.toFixed(1) + ', взят по габариту ' + fcv.ppm.toFixed(1) + ' px/м.';
     }
   }
-  var rooms = [];
-  try { rooms = enumerateRooms(); } catch (e) { console.error('[plan_editor] rooms:', e); }
+  var numbered = (PDF_AREAS[cur] || []).localGeometry;
+  var rooms = numbered ? numbered.rooms.map(function (r) {
+    return { pts: r.pts, m2: area(r.pts), printed: r.label.m2, pname: r.label.name, numberLabel: r.label };
+  }) : [];
+  if (!numbered) try { rooms = enumerateRooms(); } catch (e) { console.error('[plan_editor] rooms:', e); }
   // Масштаб могли задать руками — тогда режим маски не выбирал никто.
   // Пробуем и вторую маску: берём её, если по площадям с расчётом она
   // сводит больше комнат (на исчерченном трубами плане так и бывает).
   var calcT = calcRooms.filter(function (r) { return (+r.floor || 1) === cur + 1 && r.area > 0; })
     .map(function (r) { return r.area; });
-  if (calcT.length >= 2) {
+  if (!numbered && calcT.length >= 2) {
     var fl0 = F(), mode0 = fl0.roomMask;
     var ok0 = matchScore(agreeCount(rooms.map(function (r) { return r.m2; }), calcT, 1), rooms.length, calcT.length);
     if (mode0 === 'clean') delete fl0.roomMask; else fl0.roomMask = 'clean';
@@ -3711,7 +3722,7 @@ function autoRooms() {
     });
     return;
   }
-  if (labs.length) {
+  if (labs.length && !numbered) {
     var fixPpm = frameOk ? 0 : scaleFromPrinted(rooms, labs);
     if (fixPpm) {
       var oldPpm = F().pxPerM;
@@ -3811,7 +3822,9 @@ function autoRooms() {
       var cc = centroid(c.pts);
       if (F().zones.some(function (z) { return pip(cc, z.pts); })) return;
       if (targets.length && !c.pname) { skippedExtra++; return; }
-      F().zones.push({ type: 'room', name: c.pname || '', nameSrc: c.pname ? 'plan' : undefined, pts: fitZonePts(c.pts, F().pxPerM || 100, c.printed), mergedM2: c.mergedM2, mergedNote: c.mergedNote });
+      var zone = { type: 'room', name: c.pname || '', nameSrc: c.pname ? 'plan' : undefined, pts: c.numberLabel ? c.pts : fitZonePts(c.pts, F().pxPerM || 100, c.printed), mergedM2: c.mergedM2, mergedNote: c.mergedNote };
+      if (c.numberLabel) zone.explNum = c.numberLabel.no;
+      F().zones.push(zone);
       cnt.room = (cnt.room || 0) + 1; made++;
     });
   }
@@ -3842,7 +3855,7 @@ function autoRooms() {
     z.planM2 = inside[0].m2;                    // для подсветки спорных комнат (zoneDisputed)
     var A = area(z.pts);
     // цифры, прочитанные со снимка, доверия меньше: на размытом фото 8,56 читалось как 8,18
-    if (Math.abs(A - inside[0].m2) / inside[0].m2 <= (inside[0].scan ? 0.10 : 0.15)) { z.printedM2 = inside[0].m2; z.printedSig = JSON.stringify(z.pts); }
+    if ((numbered && inside[0].fromTable) || Math.abs(A - inside[0].m2) / inside[0].m2 <= (inside[0].scan ? 0.10 : 0.15)) { z.printedM2 = inside[0].m2; z.printedSig = JSON.stringify(z.pts); }
   });
   var named = F().zones.filter(function (z) { return z.nameSrc === 'plan' && z.name; }).length;
   lastRoomsNote = printedNote(labs) + scaleNote +
@@ -4180,7 +4193,7 @@ function loadOcrModule() {
   if (window.PlanOcr) return Promise.resolve();
   if (!ocrScriptP) ocrScriptP = new Promise(function (ok, err) {
     var s = document.createElement('script');
-    s.src = 'plan_ocr.js?v=1.1'; s.onload = ok;
+    s.src = 'plan_ocr.js?v=1.3'; s.onload = ok;
     s.onerror = function () { ocrScriptP = null; err(new Error('plan_ocr.js не загрузился')); };
     document.head.appendChild(s);
   });
@@ -4224,10 +4237,48 @@ function readRoomLabelsWithOcr(c, fi, tok) {
     out.complete = !!out.length && rooms.every(function (room, i) { return matched[i] || room.m2 <= 4; });
     uniqueLabelNames(out);
     return out;
+  }).then(function (inline) {
+    if (inline.complete || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
+    return window.PlanOcr.explication(ORIG_IMG[fi] || c).then(function (r) {
+      if (!r || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
+      return numberedScanRooms(r, c) || inline;
+    });
   }).catch(function (e) {
     console.warn('[plan_editor] OCR подписей:', e && e.message);
     return [];
   });
+}
+
+/** Переносит проверенные по таблице марки и контуры с полного скана на подложку. */
+function numberedScanRooms(result, canvas) {
+  var geo = result.geometry, kx = canvas.width / result.width, ky = canvas.height / result.height;
+  var labels = [], rooms = [], scales = [];
+  for (var mark of geo.marks) {
+    var row = result.rows.find(function (q) { return q.no === mark.no; });
+    var mask = { w: geo.w, h: geo.h, k: 1, labels: new Uint8Array(geo.w * geo.h), labMin: [-1, mark.min] };
+    mark.pixels.forEach(function (p) { mask.labels[p] = 1; });
+    var outline = traceLabel(mask, 1, 2);
+    if (!outline) return null;
+    var pts = outline.map(function (p) { return [(geo.frame.x + p[0]) * kx, (geo.frame.y + p[1]) * ky]; });
+    var label = { no: row.no, name: cleanRoomName(row.name) || row.name,
+      m2: row.m2, x: mark.x * kx, y: mark.y * ky, scan: true, fromTable: true };
+    if (!pip([label.x, label.y], pts)) return null;
+    var square = 0;
+    pts.forEach(function (p, i) {
+      var q = pts[(i + 1) % pts.length];
+      square += p[0] * q[1] - p[1] * q[0];
+    });
+    var ppm = Math.sqrt(Math.abs(square) / (2 * row.m2));
+    if (!(ppm > 0)) return null;
+    scales.push(ppm); labels.push(label); rooms.push({ label: label, pts: pts });
+  }
+  var ppm = median(scales);
+  if (scales.some(function (s) { return s / ppm < 0.60 || s / ppm > 1.55; })) return null;
+  labels.complete = true;
+  labels.table = { rows: result.rows, total: result.total, sum: result.total, marks: labels.length };
+  labels.localGeometry = { rooms: rooms, ppm: ppm };
+  uniqueLabelNames(labels);
+  return labels;
 }
 
 /** Разбор подбора масштаба по картинке — для админа: что вернул сервис и на чём подбор встал.
@@ -5329,7 +5380,9 @@ function loadOne(file) {
           SCAN_BUSY[fi0] = false;
           SCAN_READ[fi0] = !labs.complete && !labs.off;
           PDF_AREAS[fi0] = labs; SCAN_DIMS[fi0] = snapScanDims(c, labs.dims || []);
-          if (labs.localOcr) (SCAN_DIAG[fi0] = SCAN_DIAG[fi0] || {}).read = 'OCR: прочитано подписей комнат ' + labs.length;
+          if (labs.localOcr) (SCAN_DIAG[fi0] = SCAN_DIAG[fi0] || {}).read = labs.localGeometry
+            ? 'OCR: по номерам привязано строк экспликации ' + labs.length
+            : 'OCR: прочитано подписей комнат ' + labs.length;
           else if (!labs.off) (SCAN_DIAG[fi0] = SCAN_DIAG[fi0] || {}).read = (labs.why ? 'ИИ: ' + labs.why : 'ИИ ответил за ' + (labs.sec || 0) + ' с: размерных линий ' +
             (labs.rawDims || 0) + ', принято ' + (labs.dims || []).length + '; подписей площадей ' + (labs.rawLabels || 0) +
             (turned ? '; лист развёрнут на ' + turned + '°' : ''));

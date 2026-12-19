@@ -16,7 +16,7 @@
 (function () {
   var base = (document.currentScript && document.currentScript.src || '').replace(/[^\/]*$/, '');
   var LIB = base + 'ocr/';
-  var libraryP = null, workers = {};
+  var libraryP = null, explicationP = null, workers = {};
 
   function loadScript(src) {
     return new Promise(function (ok, err) {
@@ -198,6 +198,22 @@
 
   window.PlanOcr = {
     roomLabels: roomLabels,
+    explication: function (image) {
+      if (!explicationP) {
+        explicationP = loadScript(base + 'plan_explication_ocr.js?v=1.1');
+        explicationP.catch(function () { explicationP = null; });
+      }
+      var c = document.createElement('canvas'), k = Math.min(1, 2600 / Math.max(image.width, image.height));
+      c.width = Math.round(image.width * k); c.height = Math.round(image.height * k);
+      c.getContext('2d').drawImage(image, 0, 0, c.width, c.height);
+      return Promise.all([explicationP, getWorker('rus')]).then(function (parts) {
+        return window.PlanExplicationOcr.read(c, function (sample, mode, digits) {
+          return parts[1].recognize(sample, {
+            tessedit_pageseg_mode: String(mode), tessedit_char_whitelist: digits ? '0123456789.,' : ''
+          }).then(function (r) { return r.data; });
+        });
+      });
+    },
     scale: function (c, onStage) {
       return getWorker('eng', onStage).then(function (w) {
         if (onStage) onStage('Читаю цифры размеров');
