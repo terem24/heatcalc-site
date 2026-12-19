@@ -3916,7 +3916,7 @@ function autoRooms() {
       if (F().zones.some(function (z) { return pip(cc, z.pts); })) return;
       if (targets.length && !c.pname) { skippedExtra++; return; }
       var zone = { type: 'room', name: c.pname || '', nameSrc: c.pname ? 'plan' : undefined, pts: c.numberLabel || c.fitted ? c.pts : fitZonePts(c.pts, F().pxPerM || 100, c.printed), mergedM2: c.mergedM2, mergedNote: c.mergedNote };
-      if (c.numberLabel) zone.explNum = c.numberLabel.no;
+      if (c.numberLabel && c.numberLabel.no != null) zone.explNum = c.numberLabel.no;
       F().zones.push(zone);
       cnt.room = (cnt.room || 0) + 1; made++;
     });
@@ -4286,7 +4286,7 @@ function loadOcrModule() {
   if (window.PlanOcr) return Promise.resolve();
   if (!ocrScriptP) ocrScriptP = new Promise(function (ok, err) {
     var s = document.createElement('script');
-    s.src = 'plan_ocr.js?v=1.3'; s.onload = ok;
+    s.src = 'plan_ocr.js?v=1.4'; s.onload = ok;
     s.onerror = function () { ocrScriptP = null; err(new Error('plan_ocr.js не загрузился')); };
     document.head.appendChild(s);
   });
@@ -4332,9 +4332,18 @@ function readRoomLabelsWithOcr(c, fi, tok) {
     return out;
   }).then(function (inline) {
     if (inline.complete || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
-    return window.PlanOcr.explication(ORIG_IMG[fi] || c).then(function (r) {
-      if (!r || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
-      return numberedScanRooms(r, c) || inline;
+    return window.PlanOcr.circledRooms(c).catch(function () { return null; }).then(function (geometry) {
+      if (LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
+      if (geometry) {
+        var circled = geometry.rooms.map(function (r) { return r.label; });
+        circled.complete = true;
+        circled.localGeometry = geometry;
+        return circled;
+      }
+      return window.PlanOcr.explication(ORIG_IMG[fi] || c).then(function (r) {
+        if (!r || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
+        return numberedScanRooms(r, c) || inline;
+      });
     });
   }).catch(function (e) {
     console.warn('[plan_editor] OCR подписей:', e && e.message);
@@ -5473,7 +5482,7 @@ function loadOne(file) {
           SCAN_BUSY[fi0] = false;
           SCAN_READ[fi0] = !labs.complete && !labs.off;
           PDF_AREAS[fi0] = labs; SCAN_DIMS[fi0] = snapScanDims(c, labs.dims || []);
-          if (labs.localOcr) (SCAN_DIAG[fi0] = SCAN_DIAG[fi0] || {}).read = labs.localGeometry
+          if (labs.localOcr) (SCAN_DIAG[fi0] = SCAN_DIAG[fi0] || {}).read = labs.table && labs.localGeometry
             ? 'OCR: по номерам привязано строк экспликации ' + labs.length
             : 'OCR: прочитано подписей комнат ' + labs.length;
           else if (!labs.off) (SCAN_DIAG[fi0] = SCAN_DIAG[fi0] || {}).read = (labs.why ? 'ИИ: ' + labs.why : 'ИИ ответил за ' + (labs.sec || 0) + ' с: размерных линий ' +
