@@ -77,7 +77,34 @@ const PayReadiness = {
      * Из сырой выгрузки — всё, что рисует вкладка.
      * raw = { users, estimates, invoices, payments, distributors, now }
      */
+    // События до q1 оставляем без привязки. Номер сам по себе не уникален:
+    // для открытия сметы обязательно проверяем и её владельца.
+    eventOf: function (e) {
+        const [src, encoded] = String(e.src || '').split('|q1:');
+        if (encoded == null || !src.startsWith('КП · ')) return e;
+        const [calc, area, floors, eq, works, items, jobs, codes] = encoded.split(':');
+        const result = { ...e, src };
+        if (!/^[\w-]{1,36}$/.test(calc)) return result;
+        const snapshot = result.snapshot = { calc };
+        if (![area, floors, eq, works, items, jobs].every(n => /^\d{1,12}(\.\d+)?$/.test(n || ''))) return result;
+        const names = {
+            E: ['Электрокотёл','кВт'], G: ['Газовый котёл','кВт'], K: ['Котёл','кВт'], B: ['Котлы','шт.'],
+            T: ['Водяной тёплый пол','м²'], F: ['Электрический тёплый пол'], R: ['Радиаторы','шт.'],
+            C: ['Конвекторы','шт.'], H: ['Приборы отопления','шт.'], W: ['Горячая вода','л'],
+            A: ['Управление отоплением'], P: ['Разводка воды'], I: ['Ввод воды'], S: ['Канализация'],
+            D: ['Снеготаяние'], V: ['Стабилизация напряжения'], L: ['Запуск котельной'], X: ['Проверка герметичности']
+        };
+        const systems = [];
+        for (const [, code, value] of (codes || '').matchAll(/([A-Z])(\d+(?:\.\d+)?)?/g)) {
+            const info = names[code];
+            if (info) systems.push(info[0] + (value && info[1] ? ' ' + Number(value).toLocaleString('ru-RU') + ' ' + info[1] : ''));
+        }
+        Object.assign(snapshot, { area:+area, floors:+floors, eq:+eq, works:+works, items:+items, jobs:+jobs, systems });
+        return result;
+    },
+
     analyze: function (raw) {
+        if (raw.events) raw = { ...raw, events:raw.events.map(e => this.eventOf(e)) };
         const now = raw.now || Date.now();
         const t = x => { const v = x ? new Date(x).getTime() : NaN; return isFinite(v) ? v : null; };
         const people = (raw.users || [])
@@ -128,15 +155,18 @@ const PayReadiness = {
             p.offer = this.OFFER[p.role];
         });
 
-        const cnt = f => people.filter(f).length;
+        const step = (id, label, test) => {
+            const members = new Set(people.filter(test).map(p => p.id));
+            return { id, label, n:members.size, members };
+        };
         const funnel = [
-            { id: 'reg', label: 'Всего профилей', n: people.length },
-            { id: 'act', label: 'Заходили за 30 дней', n: cnt(p => p.active30) },
-            { id: 'est', label: 'Сохранили смету', n: cnt(p => p.est > 0) },
-            { id: 'est30', label: 'Смета за последние 30 дней', n: cnt(p => p.est30 > 0) },
-            { id: 'inv', label: 'Отправили КП или счёт', n: cnt(p => p.invoices > 0) },
-            { id: 'req', label: 'Нажали «Я оплатил»', n: cnt(p => p.payReq > 0 || p.paid > 0) },
-            { id: 'paid', label: 'Оплатили', n: cnt(p => p.paid > 0) }
+            step('reg','Всего профилей', () => true),
+            step('act','Заходили за 30 дней', p => p.active30),
+            step('est','Сохранили смету', p => p.est > 0),
+            step('est30','Смета за последние 30 дней', p => p.est30 > 0),
+            step('inv','Отправили КП или счёт', p => p.invoices > 0),
+            step('req','Нажали «Я оплатил»', p => p.payReq > 0 || p.paid > 0),
+            step('paid','Оплатили', p => p.paid > 0)
         ];
 
         const group = (keyFn, labelFn) => {
@@ -188,11 +218,12 @@ const PayReadiness = {
         });
         const inLog = new Set(); STEPS.forEach(s => who[s[0]].forEach(u => inLog.add(u)));
         const ppl = Array.from(inLog).map(id => byId[id]).filter(Boolean);
-        const steps = STEPS.map(s => ({ id: s[0], label: s[1], n: who[s[0]].size }));
-        steps.push({ id: 'req', label: 'Нажали «Я оплатил»', n: ppl.filter(p => p.payReq > 0 || p.paid > 0).length });
-        steps.push({ id: 'paid', label: 'Оплатили', n: ppl.filter(p => p.paid > 0).length });
-        const srcs = Object.keys(bySrc).map(k => ({ kind: bySrc[k].kind, src: bySrc[k].src, n: bySrc[k].users.size }))
-            .sort((a, b) => b.n - a.n).slice(0, 25);
+        who.req = new Set(ppl.filter(p => p.payReq > 0 || p.paid > 0).map(p => p.id));
+        who.paid = new Set(ppl.filter(p => p.paid > 0).map(p => p.id));
+        const steps = [...STEPS, ['req','Нажали «Я оплатил»'], ['paid','Оплатили']].map(([id,label]) =>
+            ({ id, label, n:who[id].size, members:who[id] }));
+        const srcs = Object.values(bySrc).map(s => ({ kind:s.kind, src:s.src, n:s.users.size, members:s.users }))
+            .sort((a,b) => b.n - a.n).slice(0,25);
         const first = events.reduce((m, e) => { const t = new Date(e.created_at).getTime(); return t && (m === null || t < m) ? t : m; }, null);
         return { steps, srcs, first, total: events.length };
     },
@@ -218,7 +249,7 @@ const PayReadiness = {
     // продление старого клиента входит в поступления периода, но не в конверсию новичков.
     _days: 30,
     _segment: 'all',
-    salesOf: function (raw, days, segment, now) {
+    salesOf: function (raw, days, segment, now, stages) {
         const msk = 3 * 3600000;
         const start = days ? (Math.floor((now + msk) / this.DAY) - days + 1) * this.DAY - msk : -Infinity;
         const inRange = value => {
@@ -242,7 +273,8 @@ const PayReadiness = {
                 tried.add(e.user_id);
             }
         }
-        for (const e of raw.events || []) {
+        for (const event of raw.events || []) {
+            const e = this.eventOf(event);
             if (e.kind === 'tariff_open' && ['Предпросмотр КП', 'КП · предпросмотр'].includes(e.src)
                 && registered.has(e.user_id) && inRange(e.created_at)) previews.add(e.user_id);
             if (e.kind === 'pay_open' && !e.src?.startsWith('КП · заявка · ') && registered.has(e.user_id)) clicks.add(e.user_id);
@@ -261,6 +293,10 @@ const PayReadiness = {
             rub += +x.paid_rub;
             if (u) buyers.add(u.id); else unlinked++;
         }
+        if (stages) Object.assign(stages, {
+            registered: new Set(registered.keys()), tried, saved, previews, clicks, paid, pending, buyers,
+            unpaid: new Set([...clicks].filter(id => !paid.has(id)))
+        });
         return {
             registered: registered.size, tried: tried.size, saved: saved.size,
             previews: raw.events ? previews.size : null,
@@ -272,7 +308,7 @@ const PayReadiness = {
 
     // Считаем людей, а не сеансы. Источник старых pay_open неизвестен,
     // поэтому общий журнал хранит их, а кнопки КП считаем с новой разметки.
-    quoteOf: function (raw, days, segment, now) {
+    quoteOf: function (raw, days, segment, now, stages) {
         if (!raw.events) return null;
         const msk = 3 * 3600000;
         const start = days ? (Math.floor((now + msk) / this.DAY) - days + 1) * this.DAY - msk : -Infinity;
@@ -289,17 +325,33 @@ const PayReadiness = {
         const byUser = id => users.has(id) ? id : auth.get(id);
         const first = (map, key, time) => map.set(key, Math.min(time, map.get(key) ?? Infinity));
         const views = new Map(), legacy = new Set(), links = new Map(), buttons = [];
-        for (const e of raw.events) {
+        const activity = new Map(), requestEvents = new Map();
+        const remember = (id, item) => {
+            if (!activity.has(id)) activity.set(id, []);
+            activity.get(id).push(item);
+        };
+        for (const event of raw.events) {
+            const e = this.eventOf(event);
             const id = byUser(e.user_id), t = Date.parse(e.created_at);
             if (!id || !Number.isFinite(t) || t < start || t > now) continue;
             if (e.kind === 'tariff_open') {
-                if (e.src === 'КП · предпросмотр') first(views, id, t);
-                else if (e.src === 'Предпросмотр КП') legacy.add(id);
+                if (e.src === 'КП · предпросмотр') {
+                    first(views, id, t);
+                    remember(id, { kind:'view', t, snapshot:e.snapshot });
+                }
+                else if (e.src === 'Предпросмотр КП') {
+                    legacy.add(id);
+                    remember(id, {kind:'legacy', t});
+                }
             } else if (e.kind === 'pay_open') {
                 const match = /^КП · (смета|подписка|заявка) · (.+)$/.exec(e.src || '');
                 if (!match) continue;
-                if (match[1] === 'заявка') links.set(id + '|' + match[2], t);
-                else buttons.push({ id, t, plan: match[2], group: match[1] === 'смета' ? 'object' : 'sub' });
+                if (match[1] === 'заявка') {
+                    const key = id + '|' + match[2];
+                    links.set(key, t);
+                    requestEvents.set(key, e.snapshot);
+                }
+                else buttons.push({ id, t, snapshot:e.snapshot, plan: match[2], group: match[1] === 'смета' ? 'object' : 'sub' });
             }
         }
         const bucket = () => ({ clicks: new Set(), paid: new Set(), waiting: new Set() });
@@ -308,7 +360,9 @@ const PayReadiness = {
         for (const b of buttons) {
             if (!views.has(b.id) || b.t < views.get(b.id)) continue;
             const key = b.id + '|' + b.plan;
-            if (!intent.has(key) || intent.get(key).t > b.t) intent.set(key, b);
+            if (!intent.has(key)) intent.set(key, []);
+            intent.get(key).push(b);
+            remember(b.id, { ...b, kind:'click' });
             all.clicks.add(b.id);
             split[b.group].clicks.add(b.id);
         }
@@ -316,13 +370,32 @@ const PayReadiness = {
         // к КП без связи с конкретной заявкой этого же аккаунта.
         for (const x of raw.payments || []) {
             const id = byUser(x.user_id);
-            const click = intent.get(id + '|' + x.plan);
+            const request = requestEvents.get(id + '|' + x.id);
+            // Один клиент может открыть окно оплаты для нескольких объектов в один день.
+            const click = intent.get(id + '|' + x.plan)?.find(b => b.t <= Date.parse(x.created_at)
+                && (!request || !b.snapshot || b.snapshot.calc === request.calc));
             const linked = links.get(id + '|' + x.id);
             const created = Date.parse(x.created_at), paid = Date.parse(x.paid_at);
             if (!id || !x.id || !click || linked == null || !(created >= click.t && created <= linked)) continue;
+            const confirmed = x.status === 'paid' && Number(x.paid_rub) > 0 && day(paid) >= day(click.t) && day(paid) <= day(now);
+            remember(id, { kind:'request', t:created, plan:x.plan, group:click.group, status:confirmed ? 'paid' : x.status === 'paid' ? 'unknown' : x.status,
+                amount:confirmed ? Number(x.paid_rub) : 0, snapshot:request });
             for (const target of [all, split[click.group]]) {
                 if (x.status === 'requested') target.waiting.add(id);
-                if (x.status === 'paid' && Number(x.paid_rub) > 0 && day(paid) >= day(click.t) && day(paid) <= day(now)) target.paid.add(id);
+                if (confirmed) target.paid.add(id);
+            }
+        }
+        const minus = (a,b) => new Set([...a].filter(id => !b.has(id)));
+        if (stages) {
+            stages.activity = activity;
+            stages.qViews = new Set(views.keys());
+            stages.qLegacy = legacy;
+            stages.qSkipped = minus(stages.qViews, all.clicks);
+            for (const [prefix, bucket] of [['q',all], ['object',split.object], ['sub',split.sub]]) {
+                stages[prefix+'Clicks'] = bucket.clicks;
+                stages[prefix+'Paid'] = bucket.paid;
+                stages[prefix+'Unpaid'] = minus(bucket.clicks, bucket.paid);
+                stages[prefix+'Waiting'] = minus(bucket.waiting, bucket.paid);
             }
         }
         const totals = b => ({
@@ -333,31 +406,40 @@ const PayReadiness = {
         return { views: views.size, legacy: legacy.size, ...totals(all), object: totals(split.object), sub: totals(split.sub) };
     },
 
+    stageButton: function (key, label, n) {
+        if (n == null) return '—';
+        if (!n) return '0';
+        return `<button type="button" class="pr-count" data-step="${this.esc(key)}" data-label="${this.esc(label)}"
+            aria-label="${this.esc(label)} · ${n} · показать клиентов" title="Показать клиентов"
+            onclick="PayReadiness.openStage(this)">${n.toLocaleString('ru-RU')}</button>`;
+    },
+
     quoteHtml: function (q) {
         const heading = '<strong>От предпросмотра КП до оплаты</strong>';
         if (!q) return heading + '<div class="ad-warn">Не удалось загрузить журнал КП. Обновите отчёт.</div>';
-        const num = n => n == null ? '—' : n.toLocaleString('ru-RU');
         const pct = (n, d) => n == null || !d ? '—' : (n && 100*n/d < 0.1 ? '&lt;0,1' :
             (100*n/d).toLocaleString('ru-RU', { maximumFractionDigits: 1 })) + ' %';
-        const stage = (label, n, caption) => `<div><span>${label}</span><b>${num(n)}</b><small>${caption}</small></div>`;
-        const line = (title, b) => `<tr><th scope="row">${title}</th>
-            <td>${num(b.clicks)}</td><td>${num(b.paid)}</td><td>${pct(b.paid,b.clicks)}</td></tr>`;
+        const stage = (key, label, n, caption) => `<div><span>${label}</span><b>${this.stageButton(key,label,n)}</b><small>${caption}</small></div>`;
+        const line = (key,title, b) => `<tr><th scope="row">${title}</th>
+            <td>${this.stageButton(key+'Clicks',title+' · нажали',b.clicks)}</td>
+            <td>${this.stageButton(key+'Unpaid',title+' · без оплаты',b.paid == null ? null : b.clicks-b.paid)}</td>
+            <td>${this.stageButton(key+'Paid',title+' · оплатили',b.paid)}</td><td>${pct(b.paid,b.clicks)}</td></tr>`;
         return `<section class="pr-quote">
             ${heading}
             <div class="pr-legend">Уникальные клиенты, открывшие готовое КП за период, включая зарегистрированных раньше</div>
             <div class="pr-quote-stages">
-                ${stage('Открыли КП', q.views, 'уникальные клиенты')}
-                ${stage('Нажали купить', q.clicks, q.views ? pct(q.clicks,q.views) + ' от просмотров' : '—')}
-                ${stage('Оплатили', q.paid, q.clicks && q.paid != null ? pct(q.paid,q.clicks) + ' от нажавших' : '—')}
+                ${stage('qViews','Открыли КП', q.views, 'уникальные клиенты')}
+                ${stage('qClicks','Нажали купить', q.clicks, q.views ? pct(q.clicks,q.views) + ' от просмотров' : '—')}
+                ${stage('qPaid','Оплатили', q.paid, q.clicks && q.paid != null ? pct(q.paid,q.clicks) + ' от нажавших' : '—')}
             </div>
             ${q.views ? `<div class="pr-quote-gaps">
-                <span>Не нажали купить <b>${num(q.views-q.clicks)}</b></span>
-                ${q.paid != null ? `<span>Без подтверждённой оплаты <b>${num(q.clicks-q.paid)}</b> · на проверке <b>${num(q.waiting)}</b></span>` : ''}
+                <span>Не нажали купить <b>${this.stageButton('qSkipped','Открыли КП и не нажали «Купить»',q.views-q.clicks)}</b></span>
+                ${q.paid != null ? `<span>Без подтверждённой оплаты <b>${this.stageButton('qUnpaid','Нажали «Купить», но оплата не подтверждена',q.clicks-q.paid)}</b> · на проверке <b>${this.stageButton('qWaiting','КП · на проверке',q.waiting)}</b></span>` : ''}
             </div>` : '<div class="ad-sub">За период пока нет просмотров с раздельным учётом кнопок.</div>'}
-            <table aria-label="Покупки из КП по типу доступа"><thead><tr><th>Тариф</th><th>Нажали</th><th>Оплатили</th><th>Конверсия</th></tr></thead>
-            <tbody>${line('Одна смета', q.object)}${line('Подписка', q.sub)}</tbody></table>
+            <table aria-label="Покупки из КП по типу доступа"><thead><tr><th>Тариф</th><th>Нажали</th><th>Без оплаты</th><th>Оплатили</th><th>Доля оплат</th></tr></thead>
+            <tbody>${line('object','Одна смета', q.object)}${line('sub','Подписка', q.sub)}</tbody></table>
             <div class="pr-extra">Из просмотра в оплату <b>${pct(q.paid,q.views)}</b></div>
-            ${q.legacy ? `<div class="ad-sub">До разделения кнопок предпросмотр открыли ${num(q.legacy)} чел. за выбранный период. Эти события не входят в новую воронку.</div>` : ''}
+            ${q.legacy ? `<div class="ad-sub">До разделения кнопок предпросмотр открыли ${this.stageButton('qLegacy','Просмотры до разделения кнопок',q.legacy)} чел. за выбранный период. Эти события не входят в новую воронку.</div>` : ''}
             ${q.paid == null ? '<div class="ad-warn">Статусы оплат недоступны. Обновите отчёт.</div>' : ''}
             <details class="pr-info"><summary>Как считаем покупки из КП</summary>
             <p>Период и магазин задаются выше. Считаем уникальных пользователей на каждом шаге. Можно нажать обе кнопки и попасть в обе строки, но в общем итоге человек учитывается один раз. В последнем столбце — доля оплативших среди нажавших кнопку тарифа.</p>
@@ -366,17 +448,170 @@ const PayReadiness = {
         </section>`;
     },
 
+    stageMembers: function (key) {
+        const a = this._data;
+        if (key.startsWith('all-')) return a.funnel.find(s => s.id === key.slice(4))?.members;
+        if (key.startsWith('path-')) return a.path?.steps.find(s => s.id === key.slice(5))?.members;
+        if (key.startsWith('source-')) return a.path?.srcs[+key.slice(7)]?.members;
+        return this._stages?.[key];
+    },
+
+    stageRows: function (key) {
+        const ids = this.stageMembers(key);
+        if (!(ids instanceof Set)) return [];
+        const raw = this._data.sales, stages = this._stages || {};
+        const users = new Map(), saved = new Map(), payments = new Map();
+        for (const u of raw.users) {
+            users.set(u.id, u);
+            if (u.auth_user_id) users.set(u.auth_user_id, u);
+        }
+        const add = (map, id, item) => {
+            if (!map.has(id)) map.set(id, []);
+            map.get(id).push(item);
+        };
+        for (const e of raw.estimates) add(saved, e.user_id, e);
+        for (const p of raw.payments || []) add(payments, users.get(p.user_id)?.id, p);
+        const group = key.match(/^(object|sub)/)?.[1];
+        const fromQuote = /^(q[A-Z]|object|sub)/.test(key);
+        return [...ids].map(id => {
+            const u = users.get(id), uid = u?.id || id;
+            const name = [u?.first_name,u?.last_name].filter(Boolean).join(' ') || u?.username || (u ? 'Без имени' : 'Профиль недоступен');
+            const contact = [u?.email, u?.city || u?.region].filter(Boolean).join(' · ');
+            const estimates = (saved.get(uid) || []).sort((a,b) => Date.parse(b.created_at)-Date.parse(a.created_at));
+            const events = (stages.activity?.get(uid) || []).filter(e => !group || e.group === group);
+            const actions = events.filter(e => {
+                if (key === 'qLegacy') return e.kind === 'legacy';
+                if (e.kind === 'legacy') return key === 'previews';
+                if (['qViews','qSkipped','previews'].includes(key)) return e.kind === 'view';
+                if (key.endsWith('Paid')) return e.status === 'paid';
+                if (key.endsWith('Waiting')) return e.status === 'requested';
+                if (fromQuote || ['clicks','unpaid'].includes(key)) return e.kind !== 'view';
+                return true;
+            }).sort((a,b) => b.t-a.t);
+            const pays = payments.get(uid) || [];
+            let status = '', tone = '';
+            if (key === 'qLegacy') status = 'Ранний просмотр КП';
+            else if (fromQuote ? events.some(e => e.status === 'paid') : pays.some(p => p.status === 'paid' && +p.paid_rub > 0)) {
+                status = 'Оплачено'; tone = 'paid';
+            } else if (fromQuote ? events.some(e => e.status === 'requested') : pays.some(p => p.status === 'requested')) {
+                status = 'На проверке'; tone = 'waiting';
+            } else if (fromQuote ? events.some(e => e.status === 'rejected') : pays.some(p => p.status === 'rejected')) status = 'Заявка отклонена';
+            else if (events.some(e => e.kind === 'click') || stages.clicks?.has(uid) && !fromQuote)
+                status = raw.payments && !events.some(e => e.kind === 'request') ? 'Клик без заявки' : 'Нажал купить';
+            else if (events.length || stages.previews?.has(uid)) status = 'Открыл КП';
+            const time = actions[0]?.t || Date.parse(u?.registered_at || u?.created_at) || 0;
+            return { u, name, contact, estimates, actions, status, tone, time };
+        }).sort((a,b) => b.time-a.time);
+    },
+
+    stageCard: function (row, index) {
+        const { u, name, contact, estimates, actions, status, tone } = row;
+        const date = t => t && Number.isFinite(+new Date(t)) ? new Date(t).toLocaleString('ru-RU', {
+            day:'2-digit', month:'2-digit', year:'2-digit', hour:'2-digit', minute:'2-digit', timeZone:'Europe/Moscow'
+        }) : '';
+        const esc = v => this.esc(v);
+        const linked = new Set();
+        const savedLink = (e, exact) => {
+            const title = [e.project_name || 'Смета', e.share_id || e.calc_id, this.rub(e.total_sum), date(e.created_at)].filter(Boolean).join(' · ');
+            return `<button type="button" class="prd-link" data-est="${estimates.indexOf(e)}">${exact ? 'Открыть сохранённую версию · ' : ''}${esc(title)} ↗</button>`;
+        };
+        const copies = new Map();
+        for (const a of actions) {
+            const s = a.snapshot;
+            const k = JSON.stringify(s) || 'legacy';
+            if (!copies.has(k)) copies.set(k, { s, events:[] });
+            copies.get(k).events.push(a);
+        }
+        const blocks = [...copies.values()].map(({s, events}) => {
+            const log = events.map(a => {
+                const plan = a.group === 'object' ? 'Смета' : 'Подписка';
+                const title = a.kind === 'view' || a.kind === 'legacy' ? 'Просмотр КП' : plan + ' · ' + (a.kind === 'click' ? 'нажал купить'
+                    : a.status === 'paid' ? 'оплачено ' + this.rub(a.amount) : a.status === 'requested' ? 'на проверке'
+                    : a.status === 'rejected' ? 'заявка отклонена' : 'заявка');
+                return '<div>' + esc(title) + ' · ' + date(a.t) + '</div>';
+            }).join('');
+            const match = s && estimates.filter(e => [e.share_id,e.calc_id].some(n => n != null && String(n) === s.calc));
+            const e = match?.length === 1 ? match[0] : null;
+            if (e) linked.add(e);
+            return `<section class="prd-quote"><div class="prd-note">${log}</div>
+                ${s ? `<div class="prd-value"><strong>№ ${esc(s.calc)}${s.area == null ? '' : ' · ' + s.area.toLocaleString('ru-RU') + ' м² · ' + (s.floors ? s.floors + ' эт.' : 'квартира')}</strong>
+                ${s.eq == null ? '' : '<strong>' + this.rub(s.eq+s.works) + '</strong>'}</div>
+                ${s.eq == null ? '' : `<div class="prd-note">Оборудование (${s.items}) · ${this.rub(s.eq)} &nbsp; Работы (${s.jobs}) · ${this.rub(s.works)}</div>
+                <div class="prd-systems">${s.systems.map(t => '<span>' + esc(t) + '</span>').join('')}</div>`}
+                ${e ? savedLink(e,true) : '<div class="prd-note">Доступна только сводка на момент действия</div>'}`
+                : '<div>Номер расчёта в этом событии не записан</div>'}</section>`;
+        });
+        const other = estimates.filter(e => !linked.has(e));
+        const registered = date(u?.registered_at || u?.created_at);
+        return `<article data-person="${index}"><header><div>
+            ${u ? `<button type="button" class="prd-name" data-profile>${esc(name)} ↗</button>` : esc(name)}
+            <div class="prd-note">${esc(contact)}</div></div>
+            ${status ? `<span class="prd-status ${tone}">${esc(status)}</span>` : ''}</header>
+            ${registered ? '<div class="prd-note">Регистрация · ' + registered + '</div>' : ''}
+            ${blocks[0] || '<div class="prd-note">Нет привязки к конкретному расчёту</div>'}
+            ${blocks.length > 1 ? '<details><summary>Ещё расчёты и события · ' + (blocks.length-1) + '</summary>' + blocks.slice(1).join('') + '</details>' : ''}
+            ${other.length ? '<details><summary>Сохранённые сметы · ' + other.length + '</summary><div class="prd-note">Связь с этапом не подтверждена</div>' +
+                other.map(e => savedLink(e,false)).join('') + '</details>' : ''}</article>`;
+    },
+
+    openStage: function (button) {
+        if (!app.isAnalyticsOwner() || !this._data) return;
+        const { step, label } = button.dataset;
+        const rows = this.stageRows(step);
+        if (!rows.length) return;
+        document.getElementById('pr_drill')?.remove();
+        const dialog = document.createElement('dialog');
+        dialog.id = 'pr_drill';
+        dialog.setAttribute('aria-labelledby','prd_title');
+        const scope = /^(q[A-Z]|object|sub)/.test(step) ? 'Статусы по покупкам из КП' : 'События КП за выбранный период';
+        dialog.innerHTML = `<div class="prd-head"><button type="button" aria-label="Закрыть" data-close>×</button>
+            <h2 id="prd_title">${this.esc(label)}</h2>
+            <div class="prd-note">${scope} · время МСК</div>
+            <div class="prd-filter"><input type="search" autofocus placeholder="Имя, почта, город или смета" aria-label="Поиск по клиентам и сметам"><output></output></div></div>
+            <div class="prd-list"></div>`;
+        const list = dialog.querySelector('.prd-list'), input = dialog.querySelector('input');
+        const fold = s => s.toLowerCase().replace(/ё/g,'е');
+        const cards = rows.map((r,i) => {
+            const html = this.stageCard(r,i);
+            const terms = [r.name, r.contact, r.status, ...r.estimates.flatMap(e => [e.project_name,e.share_id,e.calc_id]),
+                ...r.actions.flatMap(a => [a.snapshot?.calc, ...(a.snapshot?.systems || [])])];
+            return {html, search:fold(terms.join(' '))};
+        });
+        const update = () => {
+            const q = fold(input.value.trim());
+            const found = cards.filter(c => c.search.includes(q));
+            list.innerHTML = found.map(c => c.html).join('') || '<p>По запросу никто не найден</p>';
+            dialog.querySelector('output').textContent = found.length + ' из ' + rows.length;
+            list.scrollTop = 0;
+        };
+        input.addEventListener('input',update);
+        dialog.addEventListener('close', () => dialog.remove(), {once:true});
+        dialog.addEventListener('click', event => {
+            const b = event.target.closest('button');
+            if (!b) return;
+            if (b.hasAttribute('data-close') || !app.isAnalyticsOwner()) return dialog.close();
+            const r = rows[b.closest('article').dataset.person];
+            dialog.close();
+            if (b.hasAttribute('data-profile')) app.openUserPeek(r.u.id);
+            else if (b.hasAttribute('data-est')) app.viewAdminEstimate(r.estimates[b.dataset.est].id);
+        });
+        update();
+        (document.getElementById('admin_payready_box') || document.body).append(dialog);
+        dialog.showModal();
+    },
+
     salesHtml: function () {
         const a = this._data;
-        const f = this.salesOf(a.sales, this._days, this._segment, a.now);
+        const stages = this._stages = {};
+        const f = this.salesOf(a.sales, this._days, this._segment, a.now, stages);
         const num = n => n == null ? '—' : n.toLocaleString('ru-RU');
         const percent = n => {
             if (!f.registered || n == null) return '—';
             const v = 100 * n / f.registered;
             return (v > 0 && v < 0.1 ? '&lt;0,1' : v.toLocaleString('ru-RU', { maximumFractionDigits: 1 })) + ' %';
         };
-        const row = (label, n, color) => `<div class="pr-step">
-            <span>${label}</span><b>${num(n)}</b><span class="pr-rate">${percent(n)}</span>
+        const row = (key,label, n, color) => `<div class="pr-step">
+            <span>${label}</span><b>${this.stageButton(key,label,n)}</b><span class="pr-rate">${percent(n)}</span>
             <div class="pr-track"><div style="background:${color};width:${f.registered && n ? 100*n/f.registered : 0}%"></div></div></div>`;
         const select = (label, key, values) => `<label>${label}<select onchange="PayReadiness.setSalesFilter('${key}',this.value)">
             ${values.map(([k,v]) => `<option value="${k}" ${k === this[key] ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
@@ -389,25 +624,26 @@ const PayReadiness = {
                 ${select('Клиенты', '_segment', [['all','Все'],['direct','Без магазина'],['shop','С магазином']])}
                 <span>На ${stamp} МСК</span>
             </div>
-            <div class="pr-legend">Новые клиенты за период · человек и % от регистраций</div>
-            ${row('Зарегистрировались',f.registered,'var(--primary)')}
-            ${row('Попробовали калькулятор',f.tried,'#6495ee')}
-            ${row('Открыли предпросмотр КП',f.previews,'#6485ca')}
-            ${row('Нажали «Оплатить»',f.clicks,'#9172df')}
-            ${row('Оплатили',f.paid,'#16ae83')}
+            <div class="pr-legend">Новые клиенты за период · человек и % от регистраций. Нажмите на число, чтобы увидеть клиентов и сметы.</div>
+            ${row('registered','Зарегистрировались',f.registered,'var(--primary)')}
+            ${row('tried','Попробовали калькулятор',f.tried,'#6495ee')}
+            ${row('previews','Открыли предпросмотр КП',f.previews,'#6485ca')}
+            ${row('clicks','Нажали «Оплатить»',f.clicks,'#9172df')}
+            ${row('paid','Оплатили',f.paid,'#16ae83')}
             ${!f.registered ? '<div class="ad-sub">За этот период новых регистраций нет.</div>' : ''}
-            <div class="pr-extra">Сохранили смету <b>${num(f.saved)}</b> · Ждут проверки оплаты <b>${num(f.pending)}</b></div>
+            <div class="pr-extra">Сохранили смету <b>${this.stageButton('saved','Сохранили смету',f.saved)}</b> · Ждут проверки оплаты <b>${this.stageButton('pending','Ждут проверки оплаты',f.pending)}</b></div>
+            ${f.clicks != null && f.paid != null ? `<div class="pr-extra">Нажали «Оплатить», но не оплатили <b>${this.stageButton('unpaid','Нажали «Оплатить», но не оплатили',stages.unpaid.size)}</b></div>` : ''}
             <div class="ad-sub">До 19 декабря 2026 г. пробы видны только по сохранённым сметам.</div>
             ${f.clicks === null ? '<div class="ad-warn">Журнал нажатий недоступен. Обновите отчёт.</div>' : ''}
             ${r ? `<div class="pr-revenue"><div><b>Оплаты за период</b><div class="ad-sub">Включая тех, кто зарегистрировался раньше</div></div>
-                <div><strong>${this.rub(r.rub)}</strong><div class="ad-sub">Плательщиков ${num(r.buyers)} · платежей ${num(r.payments)}</div></div></div>
+                <div><strong>${this.rub(r.rub)}</strong><div class="ad-sub">Плательщиков ${this.stageButton('buyers','Плательщики за период',r.buyers)} · платежей ${num(r.payments)}</div></div></div>
                 ${r.unlinked ? `<div class="ad-sub">Платежей без привязки к аккаунту — ${r.unlinked}. Сумма учтена.</div>` : ''}` :
                 '<div class="ad-warn">Не удалось загрузить подтверждённые оплаты. Обновите отчёт.</div>'}
             <details class="pr-info"><summary>Как считаем</summary>
             <p>Период включает сегодня по Москве. Вверху — клиенты, завершившие регистрацию за период, без служебных и заблокированных аккаунтов. Каждый учитывается один раз на каждом этапе. Магазин определяем по текущей привязке.</p>
             <p>Проба — изменение параметров, расчёт в новом интерфейсе или сохранённая смета. Нажатие «Оплатить» открывает окно с QR-кодом и ссылкой. Раньше в журнал попадали и прямые открытия по ссылке. Шаги можно пропускать.</p>
             <p>Оплата — подтверждённый платёж с положительной суммой. Подписку и разовый расчёт учитываем вместе. Нажатие «Я оплатил» само по себе в оплату не входит. Внизу — все поступления по дате оплаты, включая повторные платежи и аккаунты без даты регистрации.</p></details>
-            ${this.quoteHtml(this.quoteOf(a.sales, this._days, this._segment, a.now))}`;
+            ${this.quoteHtml(this.quoteOf(a.sales, this._days, this._segment, a.now, stages))}`;
     },
 
     setSalesFilter: function (key, value) {
@@ -439,7 +675,7 @@ const PayReadiness = {
                 };
                 const [u, e, i, p, d, ev] = await Promise.all([
                     q('users', 'id, auth_user_id, account_type, is_blocked, created_at, registered_at, calc_used:sess_screens->>calc_used, last_visited, activity_types, region, city, distributor_id, sess_days, first_name, last_name, username, email'),
-                    q('estimates', 'user_id, total_sum, works_sum, created_at'),
+                    q('estimates', 'id, user_id, project_name, share_id, calc_id:calc_data->>calc_id, area:calc_data->>area, total_sum, works_sum, created_at'),
                     q('shared_invoices', 'user_id, created_at'),
                     q('subscription_payments', 'id, user_id, plan, status, paid_rub, paid_at, created_at'),
                     q('distributors', 'id, company_name'),
@@ -571,7 +807,7 @@ const PayReadiness = {
         const p = a.path, top = Math.max(1, ...p.steps.map(s => s.n));
         const since = p.first ? 'Журнал ведётся с ' + new Date(p.first).toLocaleDateString('ru-RU') + '. ' : 'Пока в журнале пусто. ';
         const KIND = { seen: 'увидели', tariff_open: 'окно тарифа', pay_open: 'окно оплаты' };
-        const rows = p.srcs.map(s => `<tr><td>${this.esc(s.src)}</td><td>${KIND[s.kind] || s.kind}</td><td class="n">${s.n}</td></tr>`).join('');
+        const rows = p.srcs.map((s,i) => `<tr><td>${this.esc(s.src)}</td><td>${KIND[s.kind] || s.kind}</td><td class="n">${app.isAnalyticsOwner() ? this.stageButton("source-"+i,s.src,s.n) : s.n}</td></tr>`).join('');
         return this.card('Путь к окну оплаты', since + note,
             this.funnelHtml({ funnel: p.steps }, top) +
             (rows ? `<div class="pr-wrap" style="margin-top:12px;"><table class="pr-table"><thead><tr><th>Откуда</th><th>Шаг</th><th class="n">Людей</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''));
@@ -583,7 +819,7 @@ const PayReadiness = {
             const w = s.n ? Math.max(2, Math.round(s.n * 100 / top)) : 0;
             return `<div class="pr-fun-row"><div class="pr-fun-label">${this.esc(s.label)}</div>
                 <div class="pr-fun-track"><div class="pr-fun-bar" style="width:${w}%;"></div></div>
-                <div class="pr-fun-n"><b>${s.n}</b><span>${this.pct(s.n, top)}</span></div></div>`;
+                <div class="pr-fun-n"><b>${app.isAnalyticsOwner() ? this.stageButton((topOverride ? "path-" : "all-")+s.id,s.label,s.n) : s.n}</b><span>${this.pct(s.n, top)}</span></div></div>`;
         }).join('') + '</div>';
     },
 
