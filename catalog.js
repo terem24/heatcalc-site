@@ -1361,7 +1361,7 @@ const CHIMNEY_LIMITS = [
 
     // Navien
     { brand: 'Navien', series: /^Deluxe C Plus/i, kind: 'trad', max: null, src: null },
-    { brand: 'Navien', series: /^Deluxe One/i, kind: 'trad', max: null, src: null },
+    { brand: 'Navien', series: /^Deluxe One/i, kind: 'trad', max: { '60/100': 8, D80: 12 }, bend90: 1.5, maxBends: { '60/100': 2 }, src: 'https://navien.nt-rt.ru/images/manuals/deluxe-one.pdf#page=58' },
     { brand: 'Navien', series: /^NGB210/i, kind: 'trad', max: null, src: null },
     { brand: 'Navien', series: /^NCB700/i, kind: 'cond', max: null, src: null }
 ];
