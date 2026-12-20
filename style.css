@@ -10198,35 +10198,25 @@ body.dark-mode .to-top-btn:hover {
 
 /* На мобильных устройствах скрыта кнопка обратной связи, поэтому перемещаем кнопку Наверх вниз */
 @media screen and (max-width: 768px), screen and (max-width: 1024px) and (orientation: portrait), screen and (orientation: landscape) and (max-height: 500px) {
-    /* Высота нижней панели навигации: у .mob-nav-item это 8px отступа + иконка
-       24px + 3px до подписи + строка подписи ≈ 57px, и сверху сама панель
-       добавляет padding-bottom под системный жест. Раньше отступы кнопок были
-       вбиты числами 95 и 51, и нижняя кнопка залезала на панель: 51px + её же
-       38px высоты как раз попадали в эти 57. */
     :root {
         --mob-nav-h: calc(57px + env(safe-area-inset-bottom, 15px));
     }
-
-    .to-top-btn {
-        bottom: calc(var(--mob-nav-h) + 54px); /* над кнопкой «вниз»: 38px кнопки + 16px просвета */
-        right: 16px;
-        width: 38px;
-        height: 38px;
-        background: var(--primary); /* Яркая контрастная кнопка на мобилке */
-        color: var(--on-primary, #fff);
-        border: none;
-        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+    .mobile-bottom-nav .to-top-btn {
+        position: static;
+        flex: 0 0 clamp(38px, 12vw, 44px);
+        height: 44px;
+        padding: 0;
+        border: 0;
+        background: none;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        transform: none;
+        transition: opacity .15s ease;
     }
-    .to-top-btn svg {
-        stroke: #ffffff;
-    }
-    .to-top-btn:hover {
-        background: #2563EB;
-        transform: translateY(-2px);
-    }
-    /* Под кнопкой «наверх», но всё ещё над нижней панелью навигации */
-    .to-bottom-btn {
-        bottom: calc(var(--mob-nav-h) + 10px);
+    .mobile-bottom-nav .to-top-btn svg { stroke: var(--text-main); }
+    @media (max-width: 359px) {
+        .mobile-bottom-nav .mob-nav-item { font-size: 10px; }
     }
 }
 

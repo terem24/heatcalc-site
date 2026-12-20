@@ -229,7 +229,7 @@
         <link href="/fonts/inter.css?v=1"
             rel="stylesheet">
     </noscript>
-    <link rel="stylesheet" href="style.css?v=5.189">
+    <link rel="stylesheet" href="style.css?v=5.190">
     <link rel="stylesheet" href="hydro_check.css?v=1.22">
 
     <script src="supabase-js.js" defer></script>
@@ -3949,6 +3949,20 @@
             const inputTarget = document.querySelector('.input-panel');
             const btnToTop = document.getElementById('btn_to_top');
             const btnToBottom = document.getElementById('btn_to_bottom');
+            // В телефоне стрелки по краям панели не закрывают мощность комнат.
+            const nav = document.querySelector('.mobile-bottom-nav');
+            const mobile = matchMedia('(max-width: 768px), (max-width: 1024px) and (orientation: portrait), (max-width: 1024px) and (orientation: landscape) and (max-height: 500px)');
+            const placeArrows = () => {
+                if (!nav || !btnToTop || !btnToBottom) return;
+                if (mobile.matches) {
+                    nav.prepend(btnToTop);
+                    nav.append(btnToBottom);
+                } else {
+                    nav.before(btnToTop, btnToBottom);
+                }
+            };
+            placeArrows();
+            mobile.addEventListener('change', placeArrows);
 
             const handleScroll = () => {
                 const scrollY = Math.max(
