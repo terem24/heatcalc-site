@@ -23779,3 +23779,35 @@ dialog.hc-flow{width:min(456px,calc(100vw - 24px));margin:auto;box-sizing:border
 
 #auth_modal_overlay.hc-entry{display:flex;align-items:safe center!important;justify-content:safe center!important;padding:14px!important}
 #auth_modal_overlay.hc-entry .auth-modal-content{position:relative!important;top:auto!important;left:auto!important;transform:none!important;margin:auto!important;flex:0 0 auto;max-width:100%!important;max-height:none!important;align-self:safe center!important;overflow:visible!important}
+
+/* Ссылки и версии коммерческих предложений */
+.kp-link-panel {
+    color: var(--text-main); background: var(--bg-card, var(--card-bg, Canvas));
+    color-scheme: light dark;
+    border: 1px solid var(--border); border-radius: 18px; padding: 0;
+    width: min(94vw, 560px); max-height: 88dvh; margin: auto;
+    font: inherit; font-size: 14px; line-height: 1.45; box-shadow: 0 16px 70px #0004;
+}
+.kp-link-panel[open] { display: flex; flex-direction: column; }
+.kp-link-panel::backdrop { background: rgb(0 0 0 / 55%); }
+.kp-link-panel header, .kp-link-panel footer, .kp-link-panel nav {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px; position: static;
+}
+.kp-link-panel header, .kp-link-panel footer { padding: 12px 18px; flex-shrink: 0; }
+.kp-link-panel header { justify-content: space-between; font-size: 16px; }
+.kp-link-panel main { padding: 0 18px; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.kp-link-panel section { padding: 14px; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 12px; }
+.kp-link-panel article, .kp-link-panel details { padding: 10px 0; border-top: 1px solid var(--border); }
+.kp-link-panel summary { cursor: pointer; font-weight: 600; }
+.kp-link-panel nav, .kp-link-panel p { margin: 8px 0; }
+.kp-link-panel small, .kp-link-panel p { color: var(--text-sec); }
+.kp-link-panel button, .kp-link-panel input {
+    color: inherit; font: inherit; font-weight: 500; background: transparent;
+    border: 1px solid var(--border); padding: 8px 12px; border-radius: 9px; max-width: 100%;
+}
+.kp-link-panel button { cursor: pointer; }
+.kp-link-panel button:hover { border-color: var(--primary); }
+.kp-link-panel button:disabled { opacity: .6; cursor: wait; }
+.kp-link-panel footer { border-top: 1px solid var(--border); justify-content: flex-end; }
+.kp-link-panel button.primary { background: #245bcc; color: #fff; }
+.kp-link-panel header button { font-size: 20px; line-height: 1; border: 0; }

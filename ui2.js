@@ -981,8 +981,9 @@
       var sb = (typeof supabaseClient !== 'undefined') ? supabaseClient : null;
       try {
         if (!sb) throw new Error('no client');
-        var r = await sb.rpc('set_shared_invoice_status', { p_id: F.id, p_status: 'confirmed', p_comment: null });
-        if (r.error) throw r.error;
+        var rev = F.data?.object_info?.link_revision;
+        var r = await sb.rpc(rev ? 'kp_answer' : 'set_shared_invoice_status', { ...(rev ? {p_revision:rev} : {}), p_id: F.id, p_status: 'confirmed', p_comment: null });
+        if (r.error || r.data !== true) throw new Error('Обновите страницу для проверки версии КП.');
         F.status = 'confirmed';
         this.tellMaster(sb);
       } catch (e) { F.err = 'Не получилось отправить согласие. Попробуйте ещё раз или позвоните мастеру.'; }

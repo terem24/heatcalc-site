@@ -3563,7 +3563,7 @@
     <div id="error_screen" style="display: none;">
         <div class="error-card">
             <div class="error-icon">⚠️</div>
-            <h2>Счет не найден или удален</h2>
+            <h2>Ссылка недоступна</h2>
             <p>Запрошенная ссылка недействительна или коммерческое предложение было удалено. Пожалуйста, обратитесь к
                 Вашему менеджеру для получения новой ссылки.</p>
         </div>
@@ -6567,7 +6567,9 @@
                 // Автор сметы, проверяющий свою ссылку в том же браузере, где вошёл в калькулятор, —
                 // не клиент: отметку не пишем и монтажнику не пушим.
                 if (await viewerRole() === 'owner') return;
-
+                if(invoiceId) supabaseClient.rpc('kp_viewed', {
+                    p_id:invoiceId, p_revision:invoiceData.object_info.link_revision || null
+                }).then(()=>{},()=>{});
                 // Повторные заходы с этого устройства считаем: «открывали 4 раза» — признак интереса.
                 // Новую строку пишем не чаще раза в 30 минут, иначе обновление страницы забьёт историю.
                 const key = 'invoice_opened_' + calcId;
@@ -6634,12 +6636,16 @@
                 if (error) throw error;
             };
 
-            const { data, error } = await supabaseClient.rpc('set_shared_invoice_status', {
+            const revision = invoiceData.object_info?.link_revision;
+            const { data, error } = await supabaseClient.rpc(revision ? 'kp_answer' : 'set_shared_invoice_status', {
+                ...(revision ? {p_revision:revision} : {}),
                 p_id: invoiceId,
                 p_status: status,
                 p_comment: comment || null
             });
-
+            if (error?.message?.includes('kp_stale') || (revision && (error || data !== true))) {
+                throw new Error('Проверьте доступ и обновите страницу. Подтверждение этой версии не сохранено.');
+            }
             if (error) {
                 // Функции в базе ещё нет (миграция не выполнена) — работаем по-старому.
                 if (error.code === 'PGRST202' || error.code === '42883') {
@@ -6709,7 +6715,7 @@
                 if (status === 'confirmed') {
                     alert("Коммерческое предложение успешно подтверждено! Менеджер уведомлен.");
                 } else if (status === 'refresh_requested') {
-                    alert("Запрос отправлен. Монтажник обновит счёт, и он появится по этой же ссылке.");
+                    alert("Запрос отправлен. Монтажник сможет обновить счёт или прислать новую ссылку.");
                 } else {
                     alert("Замечания успешно отправлены менеджеру.");
                     closeRevisionModal();
@@ -6985,6 +6991,7 @@
                     renderStatusBadge(updatedObjectInfo);
                 } catch (statusEx) {
                     console.error('[requestInvoice] Исключение при обновлении статуса:', statusEx);
+                    throw statusEx;
                 }
                 const reqEvId = await logInvoiceEventDirect('invoice_requested', comment);
                 // Разбудить телефон менеджера дистрибьютора: письмо ниже уходит
