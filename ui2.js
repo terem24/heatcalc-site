@@ -93,6 +93,7 @@
   
   
   function namedExample(it, sku) {
+    if (sku === "px_Настенное регулирующее крепление для рас" && /красное/i.test(it.name || '')) return 'analog-askon-red';
     var name = it.name || '';
     if (sku === '301' && /QUADRO/i.test(name) && /QV40-1750-5/i.test(name)) return 'analog-stout-quadro-5';
     if (sku === 'н/д' && /кронштейн/i.test(name) && /7[хx×]180/i.test(name)) return 'analog-rommer-7180';
@@ -100,6 +101,19 @@
   }
   
   var exampleSkus = new Set([
+    "4013", "4015", "4023", "200112",
+    "333487", "333489", "333491", "333492",
+    "457115", "457116", "457117", "815600",
+    "6505298", "100025032", "100040075", "**SFA-0037-300000",
+    "px_Global", "Style Plus 500 - 2676 серый", "MT71412281", "MT71411961",
+    "MT71411981", "MT71411181", "QC.05.03.0004.07", "QC.05.03.0004.09",
+    "QC.05.03.0004.11", "QC.05.03.0004.13", "QC.05.03.0004.15", "QC.05.03.0004.16",
+    "QC.05.03.0004.18", "QC.05.03.0004.22", "M27410.6", "M27410.1",
+    "M66356.84RS15/6", "M61130.1", "M61853.09", "px_Настенное регулирующее крепление для рас",
+    "300111050ЛП", "345111050ЛП", "WE-022086", "FD 9150",
+    "FD 8985", "07-5807-000-9920", "05-0060-0087", "px_Разъем Т-образный для систем кабельного ",
+    "BR-ABF-K", "КЛ-ББ", "МВ7080500200", "MB5054010050",
+    "MB5052021000", "MB5052030220",
     "4017", "4019", "4050", "4051", "4052",
     "4063", "12135", "14634", "20410", "20440",
     "22410", "22440", "22453", "22460", "23440",
@@ -175,7 +189,7 @@
   function exampleSku(it) {
     var sku = String(it.displaySku || it.id || '');
     if ((it.imgRef && it.imgRef !== sku) || (it.imgId && it.imgId !== sku)) return '';
-    return exampleSkus.has(sku) ? sku : namedExample(it, sku);
+    return namedExample(it, sku) || (exampleSkus.has(sku) ? sku : '');
   }
   function photoCaption(it, fallback) {
     var brand = esc(it.brand || fallback || '');
