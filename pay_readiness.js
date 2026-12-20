@@ -204,7 +204,7 @@ const PayReadiness = {
      */
     pathOf: function (events, people) {
         if (!events) return null;
-        events = events.filter(e => !e.src?.startsWith('КП · заявка · '));
+        events = events.filter(e => !e.src?.startsWith('КП · заявка · ') && !e.src?.startsWith('КП · ответ · '));
         const byId = {};
         people.forEach(p => { byId[p.id] = p; });
         const STEPS = [['seen', 'Увидели закрытое (замок, проба)'], ['tariff_open', 'Открыли окно тарифа'], ['pay_open', 'Открыли окно оплаты']];
@@ -325,6 +325,7 @@ const PayReadiness = {
         const byUser = id => users.has(id) ? id : auth.get(id);
         const first = (map, key, time) => map.set(key, Math.min(time, map.get(key) ?? Infinity));
         const views = new Map(), legacy = new Set(), links = new Map(), buttons = [];
+        const answers = new Map();
         const activity = new Map(), requestEvents = new Map();
         const remember = (id, item) => {
             if (!activity.has(id)) activity.set(id, []);
@@ -334,6 +335,13 @@ const PayReadiness = {
             const e = this.eventOf(event);
             const id = byUser(e.user_id), t = Date.parse(e.created_at);
             if (!id || !Number.isFinite(t) || t < start || t > now) continue;
+            // Один ответ на человека за период, даже после смены браузера.
+            if (e.kind === 'seen') {
+                const m = /^КП · ответ · ([a-z]+) · (object|sub)$/.exec(e.src || '');
+                if (m && Object.hasOwn(this.reasons,m[1]) && (!answers.has(id) || answers.get(id).t < t))
+                    answers.set(id,{kind:'answer', reason:m[1], group:m[2], t, snapshot:e.snapshot});
+                continue;
+            }
             if (e.kind === 'tariff_open') {
                 if (e.src === 'КП · предпросмотр') {
                     first(views, id, t);
@@ -387,6 +395,10 @@ const PayReadiness = {
         }
         const minus = (a,b) => new Set([...a].filter(id => !b.has(id)));
         if (stages) {
+            stages.answers = answers;
+            stages.respondents = new Set(answers.keys());
+            for (const reason of Object.keys(this.reasons)) stages['reason-'+reason] = new Set();
+            for (const [id,a] of answers) stages['reason-'+a.reason].add(id);
             stages.activity = activity;
             stages.qViews = new Set(views.keys());
             stages.qLegacy = legacy;
@@ -404,6 +416,25 @@ const PayReadiness = {
             waiting: raw.payments ? [...b.waiting].filter(id => !b.paid.has(id)).length : null
         });
         return { views: views.size, legacy: legacy.size, ...totals(all), object: totals(split.object), sub: totals(split.sub) };
+    },
+
+    reasons: {
+        price:'Дорого', sample:'Хотят увидеть пример', trust:'Сомневаются в точности',
+        error:'Не получилось оплатить', later:'Вернутся позже', shop:'Хотят промокод магазина'
+    },
+
+    reasonsHtml: function (stages) {
+        if (!stages.answers) return '';
+        const total = stages.answers.size;
+        const rows = Object.entries(this.reasons).map(([id,label]) => ({key:'reason-'+id,label,n:stages['reason-'+id].size}))
+            .sort((a,b) => b.n-a.n);
+        return '<section class="pr-reasons"><strong>Почему закрыли оплату</strong>' +
+            '<div class="pr-legend">Ответили ' + this.stageButton('respondents','Ответили на опрос',total) +
+            ' чел. · последний ответ каждого за период, включая тех, кто оплатил позже</div>' +
+            (total ? rows.map(r => '<div class="pr-step"><span>' + r.label + '</span><b>' +
+                this.stageButton(r.key,r.label,r.n) + '</b><span class="pr-rate">' + Math.round(100*r.n/total) +
+                ' %</span><div class="pr-track"><div style="background:#7696e4;width:' + (100*r.n/total) + '%"></div></div></div>').join('')
+             : '<div class="ad-sub">Пока нет ответов. Опрос добровольный.</div>') + '</section>';
     },
 
     stageButton: function (key, label, n) {
@@ -479,7 +510,8 @@ const PayReadiness = {
             const contact = [u?.email, u?.city || u?.region].filter(Boolean).join(' · ');
             const estimates = (saved.get(uid) || []).sort((a,b) => Date.parse(b.created_at)-Date.parse(a.created_at));
             const events = (stages.activity?.get(uid) || []).filter(e => !group || e.group === group);
-            const actions = events.filter(e => {
+            const survey = key === 'respondents' || key.startsWith('reason-');
+            const actions = survey ? [stages.answers.get(uid)] : events.filter(e => {
                 if (key === 'qLegacy') return e.kind === 'legacy';
                 if (e.kind === 'legacy') return key === 'previews';
                 if (['qViews','qSkipped','previews'].includes(key)) return e.kind === 'view';
@@ -490,7 +522,8 @@ const PayReadiness = {
             }).sort((a,b) => b.t-a.t);
             const pays = payments.get(uid) || [];
             let status = '', tone = '';
-            if (key === 'qLegacy') status = 'Ранний просмотр КП';
+            if (survey && !pays.some(p => ['paid','requested','rejected'].includes(p.status))) status = 'Ответил на опрос';
+            else if (key === 'qLegacy') status = 'Ранний просмотр КП';
             else if (fromQuote ? events.some(e => e.status === 'paid') : pays.some(p => p.status === 'paid' && +p.paid_rub > 0)) {
                 status = 'Оплачено'; tone = 'paid';
             } else if (fromQuote ? events.some(e => e.status === 'requested') : pays.some(p => p.status === 'requested')) {
@@ -525,7 +558,7 @@ const PayReadiness = {
         const blocks = [...copies.values()].map(({s, events}) => {
             const log = events.map(a => {
                 const plan = a.group === 'object' ? 'Смета' : 'Подписка';
-                const title = a.kind === 'view' || a.kind === 'legacy' ? 'Просмотр КП' : plan + ' · ' + (a.kind === 'click' ? 'нажал купить'
+                const title = a.kind === 'answer' ? plan + ' · ' + this.reasons[a.reason] : a.kind === 'view' || a.kind === 'legacy' ? 'Просмотр КП' : plan + ' · ' + (a.kind === 'click' ? 'нажал купить'
                     : a.status === 'paid' ? 'оплачено ' + this.rub(a.amount) : a.status === 'requested' ? 'на проверке'
                     : a.status === 'rejected' ? 'заявка отклонена' : 'заявка');
                 return '<div>' + esc(title) + ' · ' + date(a.t) + '</div>';
@@ -563,7 +596,7 @@ const PayReadiness = {
         const dialog = document.createElement('dialog');
         dialog.id = 'pr_drill';
         dialog.setAttribute('aria-labelledby','prd_title');
-        const scope = /^(q[A-Z]|object|sub)/.test(step) ? 'Статусы по покупкам из КП' : 'События КП за выбранный период';
+        const scope = step === 'respondents' || step.startsWith('reason-') ? 'Ответы при закрытии оплаты' : /^(q[A-Z]|object|sub)/.test(step) ? 'Статусы по покупкам из КП' : 'События КП за выбранный период';
         dialog.innerHTML = `<div class="prd-head"><button type="button" aria-label="Закрыть" data-close>×</button>
             <h2 id="prd_title">${this.esc(label)}</h2>
             <div class="prd-note">${scope} · время МСК</div>
@@ -643,7 +676,8 @@ const PayReadiness = {
             <p>Период включает сегодня по Москве. Вверху — клиенты, завершившие регистрацию за период, без служебных и заблокированных аккаунтов. Каждый учитывается один раз на каждом этапе. Магазин определяем по текущей привязке.</p>
             <p>Проба — изменение параметров, расчёт в новом интерфейсе или сохранённая смета. Нажатие «Оплатить» открывает окно с QR-кодом и ссылкой. Раньше в журнал попадали и прямые открытия по ссылке. Шаги можно пропускать.</p>
             <p>Оплата — подтверждённый платёж с положительной суммой. Подписку и разовый расчёт учитываем вместе. Нажатие «Я оплатил» само по себе в оплату не входит. Внизу — все поступления по дате оплаты, включая повторные платежи и аккаунты без даты регистрации.</p></details>
-            ${this.quoteHtml(this.quoteOf(a.sales, this._days, this._segment, a.now, stages))}`;
+            ${this.quoteHtml(this.quoteOf(a.sales, this._days, this._segment, a.now, stages))}
+            ${this.reasonsHtml(stages)}`;
     },
 
     setSalesFilter: function (key, value) {
