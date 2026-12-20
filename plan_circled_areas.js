@@ -279,33 +279,77 @@
     return best.score >= 0.56 && best.score - second >= 0.006 ? best.value : 0;
   }
 
+  // На уменьшенных планах цифры внутри кружков бывают высотой всего 3–4 px.
+  // Размеры у стен крупнее. Проверяем сантиметровые подписи на разных осях
+  // нескольких комнат, чтобы не принять ширину мебели за масштаб.
+  async function scaleByEdges(canvas, pic, marks, recognize) {
+    var isolated = marks.filter(function (m) { return m.isolated; });
+    if (isolated.length < 3 || isolated.length > 20 || isolated[0].r > 24) return null;
+    var rooms = roomBoxes(pic, marks.filter(function (m) { return m.isolated || m.score >= 0.84; }));
+    var votes = [], tile = document.createElement('canvas');
+    for (var room of rooms) {
+      var x = room.pts[0][0], y = room.pts[0][1], right = room.pts[2][0], bottom = room.pts[2][1];
+      var h = Math.round(room.mark.r * 1.15), pad = Math.max(2, Math.round(h / 8));
+      if (Math.min(right - x, bottom - y) < 3 * h) continue;
+      for (var side of ['top', 'bottom', 'left']) {
+        var vertical = side === 'left', span = vertical ? bottom - y : right - x;
+        var w = span - 2 * pad, zoom = Math.ceil(50 / h);
+        tile.width = w * zoom + 20; tile.height = h * zoom + 20;
+        var g = tile.getContext('2d');
+        g.fillStyle = 'white'; g.fillRect(0, 0, tile.width, tile.height);
+        g.filter = 'contrast(220%)';
+        if (vertical) { g.translate(tile.width, 0); g.rotate(Math.PI / 2); }
+        var sw = vertical ? h : w, sh = vertical ? w : h;
+        g.drawImage(canvas, x + pad, side === 'bottom' ? bottom - pad - h : y + pad,
+          sw, sh, 10, 10, sw * zoom, sh * zoom);
+        var text = (await recognize(tile, 7)).text.trim();
+        if (!/^[1-9]\d{2}$/.test(text)) continue;
+        var ppm = span * 100 / Number(text);
+        if (Math.max(pic.w, pic.h) / ppm < 5 || Math.max(pic.w, pic.h) / ppm > 60) continue;
+        votes.push({ room: room, vertical: vertical, ppm: ppm });
+      }
+    }
+    var best = [];
+    votes.forEach(function (v) {
+      var group = votes.filter(function (q) { return Math.abs(q.ppm / v.ppm - 1) <= 0.06; });
+      if (group.length > best.length) best = group;
+    });
+    if (best.length < 4 || new Set(best.map(function (q) { return q.room; })).size < 3 ||
+        !best.some(function (q) { return q.vertical; }) || !best.some(function (q) { return !q.vertical; })) return null;
+    var ppm = best.reduce(function (sum, v) { return sum + v.ppm; }, 0) / best.length;
+    return { ppm: ppm, edgeCount: best.length, rooms: rooms.map(function (r) {
+      return { pts: r.pts, label: { x: r.mark.x, y: r.mark.y, name: '', scan: true } };
+    }) };
+  }
+
   window.PlanCircledAreas = {
     read: async function (canvas, recognize) {
       var pic = raster(canvas);
       if (!pic) return null;
       var marks = circleMarks(pic);
-      marks = marks.filter(function (m) {
+      var fallback = function () { return scaleByEdges(canvas, pic, marks, recognize); };
+      var readable = marks.filter(function (m) {
         m.sample = numberSample(pic, m);
         return m.sample;
       });
-      if (marks.length < 3) return null;
-      var rooms = roomBoxes(pic, marks);
-      if (rooms.length < 3) return null;
+      if (readable.length < 3) return fallback();
+      var rooms = roomBoxes(pic, readable);
+      if (rooms.length < 3) return fallback();
       for (var r of rooms) {
         r.sample = r.mark.sample;
         r.votes = await scaleVotes(canvas, r.sample, recognize);
       }
       var ppm = estimateScale(rooms);
-      if (!ppm) return null;
+      if (!ppm) return fallback();
       var high = document.createElement('canvas');
       high.width = 400; high.height = 120;
       for (var q of rooms) {
         q.m2 = matchNumber(q.sample, q.px2 / (ppm * ppm), high);
-        if (!q.m2) return null;
+        if (!q.m2) return fallback();
       }
       var scales = rooms.map(function (r) { return Math.sqrt(r.px2 / r.m2); }).sort(function (a, b) { return a - b; });
       ppm = scales[Math.floor(scales.length / 2)];
-      if (scales.some(function (r) { return Math.abs(r / ppm - 1) > 0.047; })) return null;
+      if (scales.some(function (r) { return Math.abs(r / ppm - 1) > 0.047; })) return fallback();
       return { ppm: ppm, rooms: rooms.map(function (r) {
         return { pts: r.pts, label: { m2: r.m2, x: r.mark.x, y: r.mark.y, name: '', scan: true } };
       }) };

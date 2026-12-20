@@ -1108,6 +1108,7 @@ function putFloorImage(fi, onProgress) {
     // разрешения CORS, — а его нет ровно тогда, когда отвечал не наш
     // скрипт (страница 404, если plans.php не выложен, или отлуп хостинга).
     x.onerror = function () { err(new Error('сервер подложек не ответил')); };
+    x.onabort = function () { err(new Error('отправка прервана')); };
     x.ontimeout = function () { err(new Error('сервер молчал полторы минуты')); };
     x.send(body);
   });
@@ -3482,7 +3483,7 @@ function autoScale(silent) {
   if (numbered) {
     if (!silent) pushUndo('scale');
     F().pxPerM = numbered.ppm;
-    F().scaleSrc = 'printed';
+    F().scaleSrc = numbered.edgeCount ? 'dims' : 'printed';
     resetScaleCaches(); renderZones(); draw(); updateGuide();
     return true;
   }
@@ -3568,7 +3569,8 @@ function tryAutoScaleOnce() {
   var f = F();
   if (!f || !f.img || f.pxPerM || scaleTried[cur] || !imgCache[cur]) return;
   scaleTried[cur] = true;
-  setTimeout(function () { autoScale(true); }, 0);
+  if (SCAN_BUSY[cur]) return;   // scanPlanCanvas подберёт масштаб после чтения
+  setTimeout(function () { if (F() === f && !f.pxPerM && !SCAN_BUSY[cur]) autoScale(true); }, 0);
 }
 
 /** Подложка этажа в кэше картинок: маску по ней строит getMask, а он берёт
@@ -3882,7 +3884,9 @@ function autoRooms() {
     targets = tbl.rows.map(function (r) { return { name: r.name, area: r.m2, id: null, fromTable: true }; });
   }
   var cellSkipped = 0;
-  if (!targets.length && labs.length >= 2) {
+  // Кружок уже подтверждает комнату. Неполный ответ ИИ не превращает
+  // остальные отмеченные комнаты в мебель.
+  if (!targets.length && labs.length >= 2 && !(numbered && numbered.edgeCount)) {
     free = free.filter(function (c) {
       if (!isCell(c, labs)) return true;
       cellSkipped++;
@@ -4251,15 +4255,9 @@ var PDF_AREAS = {};
  * тот же сервис распознавания, что во вкладке «Распознавание». Результат — тот же
  * [{ m2, x, y }] в пикселях подложки, что дают areaLabelsFrom для PDF, и дальше всё
  * работает одинаково: масштаб по площадям, выбор контура, площадь в расчёт.
- * Не ответил за 50 с или ошибся — молча [], план грузится как раньше.
  */
-var AREA_READ_URL = 'https://proxy.heatcalc.ru/gemini_proxy.php';
-/** Читать ли план ИИ. Это отдельная страница, заглушка fetch из app.js до неё не доходит, поэтому
- *  смотрим тот же кэш в localStorage, что пишет app.js (логика — в начале app.js, блок «Функции, которым
- *  нужен Beget»): hc_proxy_down — прокси отключён целиком; hc_feat_off — функция выключена вручную и
- *  включено ли автоотключение; hc_beget_fail — недавний сбой запроса (10 минут); hc_proxy_status —
- *  статус от автопроверки GitHub. Нет данных — читаем как раньше.
- *  Для проверки руками: localStorage.heatcalc_ai_scan = '1' (включить) / '0' (выключить). */
+var AREA_READ_URL = 'https://ahanbwugsmcyvrwbmtlx.supabase.co/functions/v1/recognize';
+var AREA_READ_KEY = 'sb_publishable_gcMJ-PvJmKavObbnePFGZQ_O-pu5O2p';
 /** Прокси на Beget отключён? Те же правила, что у заглушки в начале app.js: ?proxy=1 (hc_proxy_force) включает,
  *  иначе берём кэш hc_proxy_down, а без него считаем «отключён» (PROXY_DEFAULT_DOWN в app.js).
  *  Нужно, чтобы запросы к proxy.heatcalc.ru не ждали обрыва по времени (минуту и дольше) в этом окне,
@@ -4272,53 +4270,21 @@ function begetDown() {
   } catch (e) { }
   return true;
 }
+// Планы сохраняются через Beget, но распознаются через отдельную функцию Supabase.
 function aiScanOn() {
   try {
-    var v = localStorage.getItem('heatcalc_ai_scan');
-    if (v === '1') return true;
-    if (v === '0') return false;
-    var wk = 7 * 24 * 3600 * 1000, now = Date.now(), J = function (k) { return JSON.parse(localStorage.getItem(k) || 'null'); };
-    if (begetDown()) return false;
-    var fo = J('hc_feat_off');
-    if (fo && now - (fo.t || 0) < wk) {
-      if (fo.off && fo.off.ai_plan === true) return false;
-      if (fo.auto !== false) {
-        var fl = J('hc_beget_fail');
-        if (fl && fl['gemini_proxy.php'] && now - fl['gemini_proxy.php'] < 10 * 60 * 1000) return false;
-        var st = J('hc_proxy_status');
-        if (st && st.s && st.s.files && st.s.files['gemini_proxy.php'] === false && now - (st.s.t || 0) < 36 * 3600 * 1000) return false;
-      }
-    }
-  } catch (e) { }
-  return true;
+    var fo = JSON.parse(localStorage.getItem('hc_feat_off') || 'null');
+    if (fo && Date.now() - (fo.t || 0) < 7 * 86400000 && fo.off && fo.off.ai_plan === true) return false;
+    return localStorage.getItem('heatcalc_ai_scan') !== '0';
+  } catch (e) { return false; }
 }
-/** Запомнить сбой (или успех) запроса к ИИ: этот же ключ читает app.js, так функция отключается и там */
-function aiMarkFail(bad) {
+async function scanToken() {
   try {
-    var m = JSON.parse(localStorage.getItem('hc_beget_fail') || 'null') || {};
-    if (bad) m['gemini_proxy.php'] = Date.now(); else if (m['gemini_proxy.php']) delete m['gemini_proxy.php']; else return;
-    localStorage.setItem('hc_beget_fail', JSON.stringify(m));
-  } catch (e) { }
+    var host = window.parent !== window ? window.parent : window.opener;
+    if (host && host.app && host.app.recognitionToken) return await host.app.recognitionToken();
+  } catch (e) { /* отдельное окно редактора */ }
+  return authToken();
 }
-var AREA_READ_PROMPT = 'Ты читаешь чертёж этажа частного дома. Найди на плане подписи площадей помещений: ' +
-  'число с запятой или точкой и единицей м² (м2, кв.м), например «19,16 м²», стоящее внутри контура комнаты. ' +
-  'Не бери размеры в миллиметрах, отметки высот, номера помещений, периметры, общую площадь этажа и числа из ' +
-  'таблиц-экспликаций вне плана. Для каждой подписи верни число (точка вместо запятой), рамку текста ' +
-  'box_2d = [ymin, xmin, ymax, xmax] в координатах 0–1000 от размеров изображения и название комнаты, ' +
-  'если оно написано рядом с площадью на плане («Спальня», «Кухня-гостиная»), иначе пустую строку. ' +
-  'Название бери ровно как написано, ничего не придумывай. ' +
-  'Если на листе есть таблица-экспликация помещений (колонки «№», «Название», «Площадь», внизу итог), верни её отдельно ' +
-  'в "table": [{"no":"01","name":"Прихожая","m2":8.44}] и итог таблицы числом в "total"; в "labels" числа из таблицы не клади. ' +
-  'Марки помещений на самом плане (номер помещения в рамке или кружке внутри контура комнаты: 01, 02, …) верни в "marks": ' +
-  '[{"no":"01","box_2d":[ymin,xmin,ymax,xmax]}] — только марки на плане, не строки таблицы. Таблицы нет — "table":[], марок нет — "marks":[]. ' +
-  'Кроме площадей верни размерные линии плана: для каждой — число в миллиметрах (например «3 350» или «15 910» ' +
-  'это 3350 и 15910) и две точки на концах самой линии (засечки или стрелки): from и to как [y, x] в координатах ' +
-  '0–1000. Бери только линии, где число — длина в мм; не бери отметки высот, номера осей, площади. Выбери до 12 ' +
-  'самых чётких, лучше длинных. И ещё rotate — на сколько градусов по часовой стрелке (0, 90, 180 или 270) надо ' +
-  'повернуть изображение, чтобы надписи на нём читались горизонтально слева направо. ' +
-  'Ответ — только JSON: {"rotate":0,"labels":[{"m2":19.16,"name":"Спальня","box_2d":[210,300,225,350]}],' +
-  '"table":[{"no":"01","name":"Прихожая","m2":8.44}],"total":64.74,"marks":[{"no":"01","box_2d":[500,700,520,730]}],' +
-  '"dims":[{"mm":3350,"from":[352,300],"to":[352,520]}]}. Подписей нет — "labels":[], размеров нет — "dims":[].';
 /** Размерные линии, прочитанные с картинки: [{ mm, px }] — длина линии на подложке. */
 var SCAN_DIMS = {};
 /** Картинку этажа ещё читает модель: шаг «Масштаб» пока не должен говорить «не нашёлся» */
@@ -4333,7 +4299,7 @@ function loadOcrModule() {
   if (window.PlanOcr) return Promise.resolve();
   if (!ocrScriptP) ocrScriptP = new Promise(function (ok, err) {
     var s = document.createElement('script');
-    s.src = 'plan_ocr.js?v=1.9'; s.onload = ok;
+    s.src = 'plan_ocr.js?v=1.11'; s.onload = ok;
     s.onerror = function () { ocrScriptP = null; err(new Error('plan_ocr.js не загрузился')); };
     document.head.appendChild(s);
   });
@@ -4343,7 +4309,7 @@ function loadOcrModule() {
 /** Цифры размеров с картинки — на устройстве, без сервиса. */
 function startOcr(c, fi) {
   var t0 = Date.now(), tok = LOAD_TOK[fi];
-  var note = function (msg) { (SCAN_DIAG[fi] = SCAN_DIAG[fi] || {}).ocr = 'OCR: ' + msg; };
+  var note = function (msg) { if (LOAD_TOK[fi] !== tok) return; (SCAN_DIAG[fi] = SCAN_DIAG[fi] || {}).ocr = 'OCR: ' + msg; };
   return loadOcrModule().then(function () {
     var photo = PlanOcr.photoRaster(c);
     if (photo) delete maskCache[fi];
@@ -4419,12 +4385,16 @@ function readRoomLabelsWithOcr(c, fi, tok, scaleRead) {
       console.warn('[plan_editor] OCR экспликации без сетки:', e && e.message);
       return inline;
     });
+  }).catch(function (e) {
+    // Сбой словаря русских названий не должен отключать чтение цифровых марок.
+    console.warn('[plan_editor] OCR названий:', e && e.message);
+    return [];
   }).then(function (inline) {
-    if (inline.complete || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
+    if (inline.complete || LOAD_TOK[fi] !== tok || imgCache[fi] !== c || !window.PlanOcr) return inline;
     return window.PlanOcr.circledRooms(c).catch(function () { return null; }).then(function (geometry) {
       if (LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
       if (geometry) {
-        var circled = geometry.rooms.map(function (r) { return r.label; });
+        var circled = geometry.edgeCount ? [] : geometry.rooms.map(function (r) { return r.label; });
         circled.complete = true;
         circled.localGeometry = geometry;
         return circled;
@@ -4522,6 +4492,16 @@ function scanQuota() {
   var q = SCAN_DIAG[cur];
   return !!(q && /quota|billing|RESOURCE_EXHAUSTED|429/i.test(String(q.read || '')));
 }
+function scaleFailureText() {
+  var read = (SCAN_DIAG[cur] || {}).read || '';
+  var reason = scanQuota() ? 'Лимит ИИ исчерпан.' :
+    /вход в аккаунт/.test(read) ? 'Для распознавания с ИИ войдите в аккаунт.' :
+    /ИИ отключён/.test(read) ? 'ИИ отключён.' :
+    /^ИИ:/.test(read) ? 'ИИ не смог прочитать план.' :
+    /Ошибка чтения/.test(read) ? 'Не удалось прочитать изображение.' : '';
+  return '<b>Масштаб не найден.</b> ' + (reason ? reason + ' ' : '') +
+    'Отметьте два конца подписанного отрезка и введите его длину.';
+}
 function scanDiagHtml() {
   var q = SCAN_DIAG[cur];
   // Строка «админ: ...» - отладка распознавания. Без явного включения не показываем: путает, и делать с ней нечего
@@ -4585,6 +4565,17 @@ function parseAreaReply(resp, W, H) {
     // включая таблицу и марки. Вытаскиваем разделы по одному, битые объекты внутри раздела пропускаем.
     data = salvageAreaJson(clean);
     if (!data) return bad('ответ не разобрался как JSON: ' + clean.slice(0, 60));
+  }
+  // Старый формат floor_plan даёт площади без координат. Сверяем их с
+  // контурами как экспликацию, исключая догадки модели и приближённые оценки.
+  if (data && data.docKind === 'floor_plan') {
+    var sourceRows = Array.isArray(data.explication) ? data.explication.filter(Boolean) : [];
+    if (sourceRows.length < 2 && Array.isArray(data.rooms)) {
+      sourceRows = data.rooms.filter(function (r) { return r && /^(table|label|dims)$/.test(r.areaSrc); });
+    }
+    data = { total: data.totalArea, table: sourceRows.map(function (r) {
+      return { no: r.num, name: r.nameGuessed ? '' : r.name, m2: r.area };
+    }) };
   }
   var list = (data && data.labels) || (Array.isArray(data) ? data : []);
   var out = [];
@@ -4727,58 +4718,59 @@ function scanBox(on, label) {
   scanTimer = setInterval(tick, 500);
 }
 
-function readAreaLabelsFromCanvas(c, label, quiet) {
-  // ИИ выключен — не обращаемся к серверу и не показываем «ИИ читает…», сразу пустой результат
-  if (!aiScanOn()) { var off = []; off.sec = 0; off.off = true; return Promise.resolve(off); }
-  return new Promise(function (resolve) {
-    var finished = false;
-    // why — что пошло не так с сервисом; видно только админу (scanDiagText)
-    var why = '', t0 = Date.now();
-    var finish = function (v) {
-      if (finished) return;
-      finished = true; clearTimeout(tm); if (!quiet) scanBox(false);
-      v = v || [];
-      v.sec = Math.round((Date.now() - t0) / 1000);
-      if (!v.why && why && v.rawDims === undefined) v.why = why;   // ответ разобран — прежняя ошибка первой модели не в счёт
-      resolve(v);
-    };
-    var tm = setTimeout(function () { aiMarkFail(true); why = 'нет ответа за 70 с'; console.warn('[plan_editor] подписи площадей: не дождались ответа'); finish([]); }, 70000);
-    try {
-      if (!quiet) scanBox(true, label);
-      var k = Math.min(1, 1600 / Math.max(c.width, c.height));
-      var t = document.createElement('canvas');
-      t.width = Math.round(c.width * k); t.height = Math.round(c.height * k);
-      var g = t.getContext('2d');
-      g.fillStyle = '#fff'; g.fillRect(0, 0, t.width, t.height); g.drawImage(c, 0, 0, t.width, t.height);
-      var b64 = t.toDataURL('image/jpeg', 0.85).split(',')[1];
-      var models = ['gemini-3.5-flash', 'gemini-flash-latest'], mi = 0, netTry = 0;
-      var tryNext = function () {
-        fetch(AREA_READ_URL, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            mode: 'recognize', model: models[mi], systemInstruction: AREA_READ_PROMPT,
-            messages: [{ role: 'user', parts: [{ inline_data: { mime_type: 'image/jpeg', data: b64 } },
-              { text: 'Найди подписи площадей помещений на этом плане.' }] }]
-          })
-        }).then(function (r) { return r.json(); }).then(function (resp) {
-          if (resp && resp.error) why = 'сервис вернул ошибку: ' + String(resp.error.message || resp.error).slice(0, 100);
-          if (resp && resp.error && ++mi < models.length) { tryNext(); return; }
-          if (resp && !resp.error) aiMarkFail(false);
-          finish(resp && !resp.error ? parseAreaReply(resp, c.width, c.height) : []);
-        })['catch'](function (e) {
-          console.warn('[plan_editor] подписи площадей:', e && e.message);
-          why = 'сервис недоступен: ' + String(e && e.message).slice(0, 80);
-          if (++mi < models.length) { tryNext(); return; }
-          // Обрыв связи обычно разовый: оба запроса идут через один прокси и падают вместе —
-          // повторяем круг с паузой, пока не вышли 70 с общего ожидания
-          if (++netTry <= 2 && !finished) { mi = 0; setTimeout(tryNext, 1500 * netTry); return; }
-          aiMarkFail(true);
-          finish([]);
-        });
-      };
-      tryNext();
-    } catch (e) { console.warn('[plan_editor] подписи площадей:', e && e.message); finish([]); }
-  });
+var scanPrompt = 'plan_geometry';
+async function readAreaLabelsFromCanvas(c, label, quiet) {
+  var t0 = Date.now(), result = [];
+  if (!aiScanOn()) { result.off = true; return result; }
+  var controller = new AbortController(), timer, visible = false;
+  try {
+    var token = await scanToken();
+    if (!token) { result.why = 'нужен вход в аккаунт'; return result; }
+    if (!quiet) { scanBox(true, label); visible = true; }
+    timer = setTimeout(function () { controller.abort(); }, 70000);
+    var k = Math.min(1, 1600 / Math.max(c.width, c.height));
+    var t = document.createElement('canvas');
+    t.width = Math.round(c.width * k); t.height = Math.round(c.height * k);
+    var g = t.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, t.width, t.height); g.drawImage(c, 0, 0, t.width, t.height);
+    var parts = [{ inline_data: { mime_type: 'image/jpeg', data: t.toDataURL('image/jpeg', 0.9).split(',')[1] } },
+      { text: 'Найди подписи площадей и размеры на этом плане.' }];
+    var models = ['gemini-3-flash-preview', 'gemini-flash-latest'];
+    for (var i = 0; i < models.length; i++) {
+      var promptId = scanPrompt;
+      if (quiet && promptId === 'floor_plan') { result.off = true; break; }
+      var response = await fetch(AREA_READ_URL, {
+        method: 'POST', signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', apikey: AREA_READ_KEY, Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ model: models[i], prompt: promptId, messages: [{ role: 'user', parts: parts }] })
+      });
+      var data = await response.json().catch(function () { return null; });
+      // Версии страницы и Edge Function обновляются независимо. Неизвестный
+      // набор правил сервер отклоняет до обращения к модели и списания квоты.
+      if (response.status === 400 && promptId === 'plan_geometry' && data && data.error === 'Неизвестный набор правил') {
+        scanPrompt = 'floor_plan';
+        i--;
+        continue;
+      }
+      if (response.ok && data && !data.error) {
+        result = parseAreaReply(data, c.width, c.height);
+        result.noCoordinates = promptId === 'floor_plan';
+        break;
+      }
+      result.why = response.status === 401 ? 'нужен вход в аккаунт' :
+        'сервис вернул ошибку ' + response.status + ': ' + String(data && data.error && (data.error.message || data.error) || '').slice(0, 100);
+      if (response.status === 502 || (response.status < 500 && response.status !== 404 &&
+          !(response.status === 429 && data && data.error && data.error.status === 'RESOURCE_EXHAUSTED'))) break;
+    }
+  } catch (e) {
+    result.why = controller.signal.aborted ? 'нет ответа за 70 с' : 'сервис недоступен';
+    console.warn('[plan_editor] подписи площадей:', e && e.message);
+  } finally {
+    clearTimeout(timer);
+    if (visible) scanBox(false);
+    result.sec = Math.round((Date.now() - t0) / 1000);
+  }
+  return result;
 }
 
 /** Название комнаты из подписи: убрать мусор, отсеять не-названия, привести к «Спальня» */
@@ -5552,18 +5544,149 @@ function renderPdfPageBox(page, box) {
   }, function () { PDF_DIMS[fi] = null; PDF_AREAS[fi] = []; }).then(function () {
     return page.render({ canvasContext: g, viewport: vp }).promise;
   }).then(function () {
+    ORIG_IMG[fi] = c;
     // Страница-скан (текста почти нет) и подписей площадей не нашли — читаем картинку
     if (!(PDF_AREAS[fi] && PDF_AREAS[fi].length) && (!PDF_DIMS[fi] || PDF_DIMS[fi].length < 8)) {
-      delete SCAN_OCR[fi];
-      return Promise.all([readAreaLabelsFromCanvas(c), startOcr(c, fi)]).then(function (res) {
-        var labs = res[0];
-        PDF_AREAS[fi] = labs; SCAN_DIMS[fi] = snapScanDims(c, labs.dims || []); SCAN_READ[fi] = true; delete REREAD[fi];
-      });
+      return scanPlanCanvas(c, fi, false);
     }
+    LOAD_TOK[fi] = (LOAD_TOK[fi] || 0) + 1;
+    delete SCAN_OCR[fi]; delete SCAN_DIAG[fi]; delete SCAN_BUSY[fi]; delete SCAN_READ[fi];
     SCAN_DIMS[fi] = [];
-  }).then(function () {
     applyPlanCanvas(c);
   });
+}
+
+// Оба локальных прохода должны завершиться до решения, нужен ли ИИ.
+// Повторное чтение оставляет разметку и заданный вручную масштаб на месте.
+async function scanPlanCanvas(c, fi, retry) {
+  var tok = LOAD_TOK[fi] = (LOAD_TOK[fi] || 0) + 1;
+  var floor = DATA.floors[fi], diag = SCAN_DIAG[fi] = {};
+  var current = function () { return LOAD_TOK[fi] === tok && DATA.floors[fi] === floor && imgCache[fi] === c; };
+  SCAN_BUSY[fi] = true; SCAN_READ[fi] = false; SCAN_DIMS[fi] = [];
+  delete SCAN_OCR[fi]; delete REREAD[fi];
+  try {
+    if (!retry) {
+      var initial = cur; cur = fi;
+      try { applyPlanCanvas(c, true); } finally { cur = initial; }
+    }
+    updateGuide();
+    var scaleRead = startOcr(c, fi);
+    var timeout;
+    var expired = new Promise(function (resolve) {
+      timeout = setTimeout(function () { resolve(null); }, 60000);
+    });
+    var results = await Promise.race([
+      Promise.all([readRoomLabelsWithOcr(c, fi, tok, scaleRead), scaleRead]), expired
+    ]);
+    clearTimeout(timeout);
+    if (!current()) return;
+    if (!results) {
+      // Зависший worker не должен блокировать ИИ или позднее менять результат.
+      tok = ++LOAD_TOK[fi];
+      diag.ocr = 'OCR: нет ответа за минуту';
+      results = [[], SCAN_OCR[fi]];
+    }
+    var local = results[0], labs = local, turned = 0;
+    var edge = local.localGeometry && local.localGeometry.edgeCount;
+    if (edge) {
+      diag.ocr = 'OCR: согласованных размеров у стен ' + edge;
+      diag.scale = 'Масштаб по размерам у стен';
+    }
+    if (!local.complete || edge || (!local.localGeometry && !results[1])) {
+      scanExtra = edge || results[1] ? 'Размеры прочитаны' : '';
+      var ai = await readAreaLabelsFromCanvas(c);
+      if (!current()) return;
+      if (ai.rot && !retry && !floor.pxPerM && !floor.zones.length && !edge) {
+        var rc = document.createElement('canvas'), swap = ai.rot !== 180;
+        rc.width = swap ? c.height : c.width; rc.height = swap ? c.width : c.height;
+        var rg = rc.getContext('2d');
+        rg.translate(rc.width / 2, rc.height / 2); rg.rotate(ai.rot * Math.PI / 180);
+        rg.drawImage(c, -c.width / 2, -c.height / 2);
+        var second = await readAreaLabelsFromCanvas(rc, 'План повёрнут — читаю его заново');
+        if (!current()) return;
+        if (!second.why && !second.off && !floor.pxPerM && !floor.zones.length) {
+          turned = ai.rot; ai = second; c = rc; ORIG_IMG[fi] = rc; local = [];
+          var old = cur; cur = fi;
+          try { applyPlanCanvas(rc, true); } finally { cur = old; }
+        }
+      }
+      if (ai.why) diag.read = 'ИИ: ' + ai.why;
+      else if (ai.off) diag.read = 'ИИ отключён';
+      else {
+        diag.read = 'ИИ ответил за ' + ai.sec + ' с, размерных линий ' + (ai.dims || []).length + ', подписей ' + ai.length;
+        diag.aiResult = ai.noCoordinates ? 'ИИ прочитал помещений ' + (ai.table ? ai.table.rows.length : 0) :
+          'ИИ распознал подписей площадей ' + ai.length + ', размеров ' + (ai.dims || []).length;
+      }
+      if (ai.length || (ai.table && !local.length && !edge)) labs = ai;
+      else if (ai.table && !local.table && !edge) local.table = ai.table;
+      if (edge && ai.noCoordinates && ai.table) {
+        // Без координат берём только однозначные совпадения площади в обе стороны.
+        var geo = local.localGeometry;
+        var matches = geo.rooms.map(function (room) {
+          var p = room.pts, m2 = (p[2][0] - p[0][0]) * (p[2][1] - p[0][1]) / (geo.ppm * geo.ppm);
+          return ai.table.rows.filter(function (row) { return Math.abs(m2 / row.m2 - 1) <= 0.06; });
+        });
+        matches.forEach(function (list, i) {
+          if (list.length !== 1 || matches.filter(function (a) { return a.includes(list[0]); }).length !== 1) return;
+          var mark = geo.rooms[i].label;
+          mark.m2 = list[0].m2; mark.name = list[0].name;
+          local.push(mark);
+        });
+      }
+      if (edge && ai.length) {
+        labs.localGeometry = local.localGeometry;
+        labs.localGeometry.rooms.forEach(function (room) {
+          var inside = ai.filter(function (l) { return pip([l.x, l.y], room.pts); });
+          if (inside.length === 1) room.label = inside[0];
+        });
+      }
+      SCAN_DIMS[fi] = snapScanDims(c, ai.dims || []);
+      SCAN_READ[fi] = !local.complete && !ai.off && !ai.why && !ai.noCoordinates;
+    } else diag.read = 'OCR: подписей комнат ' + labs.length;
+    PDF_AREAS[fi] = labs;
+    var geometry = labs.localGeometry;
+    if (geometry && (geometry.photo || geometry.edgeCount) && floor.scaleSrc !== 'manual' && !floor.zones.length) {
+      floor.pxPerM = geometry.ppm; floor.scaleSrc = geometry.edgeCount ? 'dims' : 'printed';
+      var before = cur; cur = fi;
+      try { resetScaleCaches(); } finally { cur = before; }
+    }
+    if (!floor.pxPerM) {
+      var was = cur; cur = fi;
+      try { finishPlanLoad(); } finally { cur = was; }
+    }
+    if (fi === cur && (labs.length || turned)) {
+      var note = turned ? 'План развёрнут на ' + turned + '°. ' : '';
+      if (labs.table && labs.table.numberedGrid) {
+        note += 'Прочитана экспликация из ' + labs.table.rows.length + ' помещений общей площадью ' +
+          labs.table.total.toFixed(2).replace('.', ',') + ' м². Меток на плане ' + labs.table.marks + '.';
+      } else if (labs.length) note += 'Прочитано подписей площадей ' + labs.length + '.';
+      hint('<span class=ok>' + note + '</span> ' + (floor.pxPerM ? '' : 'Дальше — масштаб.'));
+    }
+  } catch (e) {
+    console.warn('[plan_editor] чтение плана:', e && e.message);
+    diag.read = 'Ошибка чтения плана';
+  } finally {
+    clearTimeout(timeout);
+    if (LOAD_TOK[fi] === tok) {
+      if (retry && UFH && floor.pxPerM && !floor.zones.length) wzAuto[fi] = 1;
+      SCAN_BUSY[fi] = false; updateGuide();
+    }
+  }
+}
+
+async function retryPlanScan() {
+  var fi = cur, floor = F(), c = imgCache[fi];
+  if (SCAN_BUSY[fi] || !c || floor.blank || floor.pxPerM) return;
+  if (!c.getContext) {
+    var tmp = document.createElement('canvas');
+    tmp.width = floor.w; tmp.height = floor.h;
+    tmp.getContext('2d').drawImage(c, 0, 0, tmp.width, tmp.height);
+    c = imgCache[fi] = tmp;
+  }
+  await scanPlanCanvas(c, fi, true);
+  if (fi === cur && F() === floor && floor.pxPerM && !floor.zones.length && UFH) {
+    wzGo('rooms', true);
+  }
 }
 
 /** Один файл (картинка или PDF) → подложка ТЕКУЩЕГО этажа; резолв по готовности */
@@ -5581,87 +5704,8 @@ function loadOne(file) {
         var c = document.createElement('canvas');
         c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
         c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-        // План — на экран сразу, а подписи площадей и размеры читаем следом: по ним
-        // подбирается масштаб, но ждать ответа модели (до минуты) перед пустым
-        // холстом нельзя — выглядит как зависшая загрузка
-        var fi0 = cur;
-        PDF_AREAS[fi0] = []; PDF_DIMS[fi0] = null; SCAN_DIMS[fi0] = [];
-        SCAN_BUSY[fi0] = true; SCAN_READ[fi0] = true; delete REREAD[fi0]; ORIG_IMG[fi0] = im;
-        var tok = LOAD_TOK[fi0] = (LOAD_TOK[fi0] || 0) + 1;
-        delete SCAN_OCR[fi0]; delete SCAN_DIAG[fi0];
-        applyPlanCanvas(c, true);
-        // Размеры и подписи читаем на устройстве, масштаб ставим, как только его нашли.
-        var scaleRead = startOcr(c, fi0);
-        scaleRead.then(function (r) {
-          if (!r || LOAD_TOK[fi0] !== tok || DATA.floors[fi0].pxPerM) return;
-          scanExtra = 'Масштаб найден';
-          var was = cur; cur = fi0;
-          try { finishPlanLoad(); } finally { cur = was; }
-        });
-        updateGuide();     // шаг «Масштаб» сразу пишет «ищу», а не «не нашёлся»
-        var finish = function (labs, turned) {
-          if (LOAD_TOK[fi0] !== tok) { done(); return; }
-          // за время ожидания этаж могли сменить на другую подложку — тогда не трогаем
-          if (imgCache[fi0] !== c) { done(); return; }
-          SCAN_BUSY[fi0] = false;
-          SCAN_READ[fi0] = !labs.complete && !labs.off;
-          PDF_AREAS[fi0] = labs; SCAN_DIMS[fi0] = snapScanDims(c, labs.dims || []);
-          if (labs.localOcr) (SCAN_DIAG[fi0] = SCAN_DIAG[fi0] || {}).read = labs.table && labs.localGeometry
-            ? 'OCR: по номерам привязано строк экспликации ' + labs.length
-            : 'OCR: прочитано подписей комнат ' + labs.length;
-          else if (!labs.off) (SCAN_DIAG[fi0] = SCAN_DIAG[fi0] || {}).read = (labs.why ? 'ИИ: ' + labs.why : 'ИИ ответил за ' + (labs.sec || 0) + ' с: размерных линий ' +
-            (labs.rawDims || 0) + ', принято ' + (labs.dims || []).length + '; подписей площадей ' + (labs.rawLabels || 0) +
-            (turned ? '; лист развёрнут на ' + turned + '°' : ''));
-          // После проверки контуров уточняем масштаб фотографии. Ручной масштаб сохраняем.
-          var floor = DATA.floors[fi0], geometry = labs.localGeometry;
-          if (geometry && geometry.photo && floor.scaleSrc !== 'manual' && !floor.zones.length) {
-            floor.pxPerM = geometry.ppm; floor.scaleSrc = 'printed';
-            var beforeScale = cur; cur = fi0;
-            try { resetScaleCaches(); } finally { cur = beforeScale; }
-          }
-          // масштаб, заданный руками, пока читалась картинка, не перебиваем
-          if (!DATA.floors[fi0].pxPerM) {
-            var was = cur; cur = fi0;
-            try { finishPlanLoad(); } finally { cur = was; }
-          }
-          var m = [];
-          if (turned) m.push('план был повёрнут — развернули на ' + turned + '°');
-          if (labs.table && labs.table.numberedGrid) {
-            m.push('экспликация прочитана: ' + labs.table.rows.length + ' помещений, ' +
-              labs.table.total.toFixed(2).replace('.', ',') + ' м²; меток на плане: ' + labs.table.marks);
-          } else if (labs.length) m.push('прочитано подписей площадей: ' + labs.length);
-          if (m.length) hint('<span class=ok>' + m.join('; ').replace(/^./, function (s) { return s.toUpperCase(); }) + '.</span> ' +
-            (F().pxPerM ? '' : 'Дальше — масштаб.'));
-          updateGuide();     // шаг «Масштаб» перестаёт писать «ищу»
-          done();
-        };
-        readRoomLabelsWithOcr(c, fi0, tok, scaleRead).then(function (local) {
-          if (LOAD_TOK[fi0] !== tok || imgCache[fi0] !== c) return;
-          local.localOcr = true;
-          if (local.complete) return local;
-          return readAreaLabelsFromCanvas(c).then(function (labs) {
-            if (!labs.length && !labs.rot && local.length) {
-              local.dims = labs.dims;
-              local.off = labs.off;
-              return local;
-            }
-            return labs;
-          });
-        }).then(function (labs) {
-          if (!labs || LOAD_TOK[fi0] !== tok || imgCache[fi0] !== c) { done(); return; }
-          if (!labs.rot) { finish(labs, 0); return; }
-          // Лист лежит боком: надписи вертикальные, и читаются они хуже, да и на экране
-          // план стоит не так, как задумал проектировщик. Поворачиваем и читаем заново.
-          var r = labs.rot, rc = document.createElement('canvas');
-          var sw = r !== 180;
-          rc.width = sw ? c.height : c.width; rc.height = sw ? c.width : c.height;
-          var rg = rc.getContext('2d');
-          rg.translate(rc.width / 2, rc.height / 2); rg.rotate(r * Math.PI / 180);
-          rg.drawImage(c, -c.width / 2, -c.height / 2);
-          var was2 = cur; cur = fi0;
-          try { applyPlanCanvas(rc, true); } finally { cur = was2; }
-          readAreaLabelsFromCanvas(rc, 'План повёрнут — читаю его заново').then(function (l2) { c = rc; finish(l2, r); });
-        });
+        PDF_AREAS[cur] = []; PDF_DIMS[cur] = null; ORIG_IMG[cur] = im;
+        scanPlanCanvas(c, cur, false).then(done);
       };
       im.onerror = function () {
         alert('Не удалось прочитать файл «' + file.name + '».');
@@ -8240,15 +8284,21 @@ function saveAll() {
 // Состояние фоновой отправки: {run, done, total, pct} или {err} после отказа.
 // Показывается в полоске шагов, интерфейс её не ждёт.
 var upState = null;
+function uploadStatus() {
+  var n = Math.min(upState.done + 1, upState.total) + ' из ' + upState.total;
+  if (!upState.pct) return 'Подключаюсь к хранилищу плана…';
+  if (upState.pct >= 1) return 'Жду подтверждения сохранения плана ' + n + '…';
+  return 'Сохраняю план на сервере, ' + n + ' — ' + Math.ceil(upState.pct * 100) + '%';
+}
 
 /** Отправляет на сервер подложки тех этажей, которых там ещё нет. */
 function uploadPending() {
   if (upState && upState.run) return;   // уже едет — второй раз не начинаем
   var pending = [];
   DATA.floors.forEach(function (f, i) {
-    if (f.img && f.img.indexOf('data:') === 0) pending.push(i);
+    if (!f.blank && f.img && f.img.indexOf('data:') === 0) pending.push(i);
   });
-  if (!pending.length) { upState = null; updateGuide(); return; }
+  if (!pending.length || begetDown()) { upState = null; updateGuide(); return; }
 
   upState = { run: true, done: 0, total: pending.length, pct: 0 };
   updateGuide();
@@ -8257,10 +8307,12 @@ function uploadPending() {
   // загрузки с телефона на объекте только мешают друг другу.
   pending.reduce(function (chain, fi) {
     return chain.then(function () {
+      var floor = DATA.floors[fi], image = floor && floor.img;
+      if (!image) return;
       return putFloorImage(fi, function (p) {
         upState.pct = p; updateGuide();
       }).then(function (name) {
-        if (!name) return;
+        if (!name || DATA.floors[fi] !== floor || floor.img !== image) return;
         DATA.floors[fi].imgFile = name;
         DATA.floors[fi].img = planUrl(name);
         upState.done++; upState.pct = 0;
@@ -8805,7 +8857,7 @@ function ufhDone() {
   saveAll();
   (function wait() {
     if (upState && upState.run) {
-      hint('Отправляю план на сервер — ' + Math.round((upState.pct || 0) * 100) + '%…');
+      hint(uploadStatus());
       setTimeout(wait, 300);
       return;
     }
@@ -9160,6 +9212,9 @@ function wzTipsToggle() {
   stepsHtml = ''; renderSteps();
 }
 function wzDoHtml(ci, n, b) {
+  var diag = SCAN_DIAG[cur];
+  if (diag && diag.aiResult && !SCAN_BUSY[cur] && !F().zones.length && !F().blank)
+    b.diag = '<div class="wz-up">' + diag.aiResult + '</div>' + (b.diag || '');
   var hasTips = !!(b.tips && b.tips.length);
   var tips = !wzTipsOpen ? '' : (b.tips || []).map(function (t) { return '<span class="ai-tip"><i>' + t[0] + '</i>' + t[1] + '</span>'; }).join('');
   return '<div class="wz-do"' + (b.minH ? ' style="min-height:' + b.minH + 'px;align-content:flex-start"' : '') + '><div class="wz-ai"><span class="ai-ic">✦</span><div class="ai-body">' +
@@ -9208,11 +9263,13 @@ function wzBody(id) {
   }
   if (id === 'scale' && SCAN_BUSY[cur]) return { noNext: true, acts: B("enterMode('scale')", 'Задать вручную'),
     tx: '<b>Ищу масштаб…</b> Читаю размеры на плане, до минуты.', tips: [['Не хотите ждать', 'задайте вручную']] };
-  if (id === 'scale') return { noNext: true, acts: T("setMode('scale')", 'Задать масштаб', mode === 'scale') + B('autoScale()', 'Подобрать ещё раз', '', 'Искать масштаб по размерам на плане заново'),
-    tx: scanQuota() ? '<b>Автопоиск масштаба сейчас недоступен.</b> Задайте вручную: кликните два конца любого подписанного размера и впишите число как на плане (760, 2600).' : '<b>Масштаб не нашёлся.</b> Кликните два конца любого подписанного размера и впишите число как на плане.',
+  if (id === 'scale') return { noNext: true, acts: T("setMode('scale')", 'Задать масштаб', mode === 'scale') + B('retryPlanScan()', 'Подобрать ещё раз', '', 'Искать масштаб по размерам на плане заново'),
+    tx: scaleFailureText(),
     tips: [['2 клика', 'по краям любого размера с чертежа'], ['Впишите число', 'как на плане: 760, 2600 или 0,9м']], diag: scanDiagHtml() };
   if (id === 'rooms') return { acts: (window.wallsEnabled && F().walls && F().walls.length ? B('wallsMakeRooms()', 'Комнаты из стен', 'go') : '') + B('autoRooms()', 'Найти комнаты') + T('wzRect()', 'Обвести рамкой', mode === 'rect'),
-    tx: 'Проверьте найденные комнаты и впишите названия — по ним они перейдут в расчёт.' + roomsUnnamedNote(),
+    tx: ((PDF_AREAS[cur] || {}).localGeometry || {}).edgeCount
+      ? 'Масштаб оценён по размерам у стен. Проверьте контуры и добавьте пропущенные комнаты.' + roomsUnnamedNote()
+      : 'Проверьте найденные комнаты и впишите названия — по ним они перейдут в расчёт.' + roomsUnnamedNote(),
     tips: [['✕', 'убрать лишнюю'], ['«Обвести рамкой»', 'если комната не нашлась']], diag: reqHtml('base', true) };
   if (id === 'tp') return { acts: T("wzTpDraw('poly')", 'Обвести по точкам', mode === 'poly') + T("wzTpDraw('rect')", 'Обвести рамкой', mode === 'rect') + B('ufhCold()', 'Без обогрева', '', 'Обвести рамкой место без тёплого пола: лестницу, ванну, остров') + T("setMode('coll')", 'Коллектор', mode === 'coll', 'Переставить коллектор тёплого пола: пока кнопка включена, клик по плану двигает его'),
     tx: 'Отметьте комнаты с тёплым полом — петли разложатся сами.',
@@ -9232,7 +9289,7 @@ function wzRender(box) {
   ufhFollowColl();
   var f = F(), L = wzSteps(), c = wzCur(L), ids = L.map(function (s) { return s.id; }), ci = ids.indexOf(c);
   // Масштаб задали вручную, а комнат ещё нет — ищем их сами, один раз на этаж
-  if (c === 'rooms' && f.pxPerM && !wzAuto[cur] && !f.zones.some(function (z) { return z.type !== 'cold'; })) {
+  if (c === 'rooms' && !SCAN_BUSY[cur] && f.pxPerM && !wzAuto[cur] && !f.zones.some(function (z) { return z.type !== 'cold'; })) {
     wzAuto[cur] = 1;
     setTimeout(function () {
       autoRooms();
@@ -9265,8 +9322,7 @@ function wzRender(box) {
   b.soft = !!(L[ci] && L[ci].soft);
   h += wzDoHtml(ci, L.length, b);
   if (upState && upState.run) {
-    h += '<div class="wz-up">Отправляю план на сервер: ' + (upState.done + 1) + ' из ' + upState.total +
-      ' — ' + Math.round(upState.pct * 100) + '%</div>';
+    h += '<div class="wz-up">' + uploadStatus() + '</div>';
   } else if (upState && upState.err && !(typeof begetDown === 'function' && begetDown())) {
     // сервер подложек выключен намеренно (Beget): красная строка и «повторить» там только шумят, план хранится в браузере
     h += '<div class="wz-up bad">План не ушёл на сервер: ' + upState.err + ' · <b onclick="uploadPending()">повторить</b></div>';
@@ -10611,8 +10667,8 @@ function pjBody(id) {
     tips: [['Фото', 'JPG, PNG'], ['Скан', 'любой'], ['PDF', 'страница с планом']] };
   if (id === 'scale' && SCAN_BUSY[cur]) return { noNext: true, acts: B("enterMode('scale')", 'Задать вручную'),
     tx: '<b>Ищу масштаб…</b> Читаю размеры на плане, до минуты.', tips: [['Не хотите ждать', 'задайте вручную']] };
-  if (id === 'scale') return { noNext: true, acts: B('autoScale()', 'Подобрать ещё раз') + B("enterMode('scale')", 'Задать вручную'),
-    tx: scanQuota() ? '<b>Автопоиск масштаба сейчас недоступен.</b> Задайте вручную: кликните два конца любого подписанного размера и впишите число как на плане (760, 2600).' : '<b>Масштаб не нашёлся.</b> Кликните два конца любого подписанного размера и впишите число как на плане.',
+  if (id === 'scale') return { noNext: true, acts: B('retryPlanScan()', 'Подобрать ещё раз') + B("enterMode('scale')", 'Задать вручную'),
+    tx: scaleFailureText(),
     tips: [['2 клика', 'по краям любого размера с чертежа'], ['Впишите число', 'как на плане: 760, 2600 или 0,9м']], diag: scanDiagHtml() };
   if (id === 'rooms') return { acts: B('autoRooms()', 'Найти комнаты') + B("document.getElementById('ztype').value='tp';setMode('room')", 'Обвести кликом'),
     tx: 'Нажмите «Найти комнаты» — контуры найдутся по стенам и сопоставятся с расчётом.',
@@ -10674,8 +10730,7 @@ function pjRender(box) {
   h += wzDoHtml(ci, L.length, b);
   if (MODE_BAR[mode]) h += '<div class="wz-up" style="color:#9ccbe8">' + MODE_BAR[mode] + '</div>';
   if (upState && upState.run) {
-    h += '<div class="wz-up">Отправляю план на сервер: ' + (upState.done + 1) + ' из ' + upState.total +
-      ' — ' + Math.round(upState.pct * 100) + '%</div>';
+    h += '<div class="wz-up">' + uploadStatus() + '</div>';
   } else if (upState && upState.err) {
     h += '<div class="wz-up bad">План не ушёл на сервер: ' + upState.err + ' · <b onclick="uploadPending()">повторить</b></div>';
   }
@@ -11094,14 +11149,13 @@ function toggleFs(force) {
   }
   var host = fsHost();
   try {
-    if (on && !host.fullscreenElement) {
+    if (on && !host.fullscreenElement && (!navigator.userActivation || navigator.userActivation.isActive)) {
       var p = host.documentElement.requestFullscreen();
       // Esc в полном экране браузер забирает себе. Блокируем клавишу (Chromium), чтобы Esc дошёл до редактора:
       // первое нажатие заканчивает стену или режим, следующее выходит из полного экрана (см. обработчик ниже).
       if (p && p.then) p.then(function () {
         try { var nv = (host.defaultView || window).navigator; if (nv.keyboard && nv.keyboard.lock) nv.keyboard.lock(['Escape']).then(function () { escLocked = true; }, function () { }); } catch (e) { }
-      });
-      if (p && p.catch) p.catch(function () {});
+      }, function () { /* браузер запретил полный экран, остаётся режим редактора */ });
     }
     else if (!on && host.fullscreenElement) { var q = host.exitFullscreen(); if (q && q.catch) q.catch(function () {}); }
     if (!on) { escLocked = false; try { var nv2 = (host.defaultView || window).navigator; if (nv2.keyboard && nv2.keyboard.unlock) nv2.keyboard.unlock(); } catch (e) { } }
@@ -11298,8 +11352,7 @@ function renderSteps() {
 
   // Фоновая отправка подложек — тут же, чтобы не гадать, ушли они или нет.
   if (upState && upState.run) {
-    h += '<span class="up">Подложка ' + (upState.done + 1) + ' из ' + upState.total +
-      ' — ' + Math.round(upState.pct * 100) + '%</span>';
+    h += '<span class="up">' + uploadStatus() + '</span>';
   } else if (upState && upState.err) {
     h += '<span class="up bad">Подложки не ушли на сервер: ' + upState.err +
       ' · <b onclick="uploadPending()">повторить</b></span>';
