@@ -341,7 +341,7 @@
       var flat = photoRaster(canvas);
       if (!flat || labels.length < 3 || !(ppm > 0)) return Promise.resolve(null);
       if (!photoP) {
-        photoP = loadScript(base + 'plan_photo_rooms.js?v=1.0');
+        photoP = loadScript(base + 'plan_photo_rooms.js?v=1.1');
         photoP.catch(function () { photoP = null; });
       }
       return photoP.then(function () { return window.PlanPhotoRooms.read(flat, labels, ppm); });

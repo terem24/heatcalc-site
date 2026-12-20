@@ -190,7 +190,9 @@
             steps.push({ pts: pts, score: score, area: area, boxes: [
               [upperLeft.pos, e.top.pos, upperRight.pos, split.pos],
               [lowerLeft.pos, split.pos, lowerRight.pos, e.bottom.pos]
-            ], landing: landing, hall: hall && encloses(hall, seed) ? hall : null });
+            ], landing: landing, hall: hall && encloses(hall, seed) ? hall : null,
+              hallEdges: hall && { side: side, x: x, top: e.top, bottom: e.bottom,
+                inside: side === 'right' ? upperRight : upperLeft } });
           }
         }
       }
@@ -256,6 +258,103 @@
     return states[0];
   }
 
+  
+  
+  
+  function insideFace(points, expected, ppm) {
+    var max = Math.min(1.5, ppm * 0.03), n = points.length;
+    if (expected >= square(points) || max <= 0) return points;
+    var normals = points.map(function (p, i) {
+      var q = points[(i + 1) % n], x = q[0] - p[0], y = q[1] - p[1], len = Math.hypot(x, y);
+      return len > 4 * max ? [-y / len, x / len] : null;
+    });
+    if (normals.some(function (v) { return !v; })) return points;
+    var moves = normals.map(function (v, i) {
+      var u = normals[(i + n - 1) % n], dot = u[0] * v[0] + u[1] * v[1];
+      if (Math.abs(dot) > 0.30) return null;
+      return [(u[0] + v[0]) / (1 + dot), (u[1] + v[1]) / (1 + dot)];
+    });
+    if (moves.some(function (m) { return !m; })) return points;
+    function offset(d) {
+      return points.map(function (p, i) {
+        return [p[0] + d * moves[i][0], p[1] + d * moves[i][1]];
+      });
+    }
+    if (square(offset(max)) > expected) return points;
+    var lo = 0, hi = max;
+    for (var k = 0; k < 18; k++) {
+      var mid = (lo + hi) / 2;
+      if (square(offset(mid)) > expected) lo = mid;
+      else hi = mid;
+    }
+    return offset(hi);
+  }
+
+  
+  
+  
+  function stairHall(shape, seed, rooms, ppm) {
+    var hall = shape.hall, edges = shape.hallEdges;
+    if (!hall || !edges || !shape.landing || shape.pts.length !== 6) return null;
+    var target = seed.label.m2 * ppm * ppm;
+    if (shape.area <= target * 1.10 || square(hall) >= target * 0.90) return null;
+    var side = edges.side === 'right' ? 1 : 0, fixed = 1 - side;
+    var sign = side ? 1 : -1;
+    var bottom = hall[3 - fixed], shoulder = hall[fixed];
+    var corners = [];
+    rooms.forEach(function (room) {
+      if (room.label === seed.label) return;
+      room.shape.pts.forEach(function (p) {
+        if (Math.abs(p[0] - shoulder[0]) < ppm * 0.14 &&
+            p[1] > shoulder[1] + ppm * 0.10 && p[1] < Math.min(seed.y, shoulder[1] + ppm * 0.60))
+          corners.push({ point: p, room: room });
+      });
+    });
+    if (corners.length < 2) return null;
+    
+    var pair = corners.find(function (p) {
+      return corners.some(function (q) {
+        return p.room !== q.room && Math.hypot(p.point[0] - q.point[0], p.point[1] - q.point[1]) < ppm * 0.08;
+      });
+    });
+    if (!pair) return null;
+    var joint = pair.point;
+    var base = edges.bottom;
+    var split = { tilt: base.tilt, pos: joint[1] + base.tilt * (seed.x - joint[0]) };
+    var top = edges.top, inside = edges.inside, best = null;
+    for (var neck of edges.x[fixed]) {
+      var inset = sign * (neck.pos - shoulder[0]);
+      if (inset < ppm * 0.12 || inset > ppm * 0.50) continue;
+      if (neck.cover(shoulder[1], joint[1]) < 0.28) continue;
+      var start = intersection(neck, top, seed), end = intersection(inside, top, seed);
+      var a = side ? start : end, b = side ? end : start;
+      if (b[0] - a[0] < ppm * 0.85 || top.cover(a[0], b[0]) < 0.60) continue;
+      for (var jamb of edges.x[side]) {
+        var offset = sign * (hall[side][0] - jamb.pos);
+        if (offset < -ppm * 0.06 || offset > ppm * 0.55 || sign * (jamb.pos - inside.pos) < ppm * 0.45) continue;
+        var outer = intersection(jamb, split, seed), foot = intersection(jamb, base, seed);
+        
+        if (jamb.cover(outer[1], outer[1] + ppm * 0.35) < 0.45 ||
+            jamb.cover(foot[1] - ppm * 0.35, foot[1]) < 0.45) continue;
+        var inner = intersection(inside, split, seed), turn = intersection(neck, split, seed);
+        var pts = [start, end, inner, outer, foot, bottom, joint, turn];
+        if (!side) pts.reverse();
+        var area = square(pts), error = Math.abs(area / target - 1);
+        if (error > 0.08 || (best && best.error <= error) || !encloses(pts, seed)) continue;
+        if (rooms.some(function (other) {
+          return other.label !== seed.label && encloses(pts, { x: other.label.x * seed.k, y: other.label.y * seed.k });
+        })) continue;
+        best = { pts: pts, area: area, error: error, landing: true };
+      }
+    }
+    if (best) {
+      best.pts = insideFace(best.pts, target, ppm);
+      best.area = square(best.pts);
+      if (!encloses(best.pts, seed)) return null;
+    }
+    return best;
+  }
+
   function trimStairApproach(shape, label, ppm) {
     if (!shape.hall) return shape;
     var expected = label.m2 * ppm * ppm, hallArea = square(shape.hall);
@@ -285,7 +384,9 @@
     if (scales.length < 3) return null;
     var verified = scales[Math.floor(scales.length / 2)];
     result.rooms.forEach(function (room) {
-      room.shape = trimStairApproach(room.shape, room.label, verified * raster.k);
+      var seed = { label: room.label, x: room.label.x * raster.k, y: room.label.y * raster.k, k: raster.k };
+      room.shape = stairHall(room.shape, seed, result.rooms, verified * raster.k) ||
+        trimStairApproach(room.shape, room.label, verified * raster.k);
     });
     if (verified / ppm < 0.80 || verified / ppm > 1.20 ||
         result.rooms.some(function (r) {

@@ -4470,7 +4470,7 @@ function loadOcrModule() {
   if (window.PlanOcr) return Promise.resolve();
   if (!ocrScriptP) ocrScriptP = new Promise(function (ok, err) {
     var s = document.createElement('script');
-    s.src = 'plan_ocr.js?v=1.15'; s.onload = ok;
+    s.src = 'plan_ocr.js?v=1.16'; s.onload = ok;
     s.onerror = function () { ocrScriptP = null; err(new Error('plan_ocr.js не загрузился')); };
     document.head.appendChild(s);
   });
@@ -8413,7 +8413,8 @@ function renderZonesUfh(box) {
       // площадь — поле: вписать числом, если контур не нужен или не сходится с подписью
       var am2 = document.createElement('input'); am2.type = 'number'; am2.step = '0.1'; am2.min = '0';
       am2.className = 'ar-in'; am2.title = 'Площадь, м² — можно вписать числом';
-      am2.value = zoneM2(z).toFixed(1);
+      if (z.photoLanding) am2.step = '0.01';
+      am2.value = zoneM2(z).toFixed(z.photoLanding ? 2 : 1);
       am2.onchange = function () {
         pushUndo('zones');
         var v = parseFloat(String(am2.value).replace(',', '.'));
@@ -8435,6 +8436,12 @@ function renderZonesUfh(box) {
         ps.style.cssText = 'font-size:11px;color:#16a34a'; ps.title = 'Тёплый пол занимает ' + parts.toFixed(1).replace('.', ',') + ' м² этой комнаты';
         ar.appendChild(ps);
       }
+    }
+    if (planPreview && z.photoLanding && z.pts) {
+      var details = document.createElement('span');
+      details.textContent = ' · по контуру ' + area(z.pts).toFixed(2).replace('.', ',') +
+        ' м² · вершин ' + z.pts.length;
+      ar.appendChild(details);
     }
     var dsp = zoneDisputed(z);
     if (dsp && z.photoLanding && z.printedSig === key) {
