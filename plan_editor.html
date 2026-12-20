@@ -6189,7 +6189,8 @@ async function scanPlanCanvas(c, fi, retry) {
         var reason = /вход в аккаунт/.test(ai.why) ? 'Для ИИ нужен вход в аккаунт.' :
           /429|quota|billing/i.test(ai.why) ? 'Лимит ИИ исчерпан.' : 'Не удалось получить ответ ИИ.';
         var http = /^сервис вернул ошибку (\d{3})/.exec(ai.why);
-        if (http && http[1] !== '429') reason = 'Сервис ИИ вернул ошибку ' + http[1] + '.';
+        if (http && /^50[234]$/.test(http[1])) reason = 'ИИ временно недоступен. Можно продолжить без него или повторить позже.';
+        else if (http && http[1] !== '429') reason = 'Сервис ИИ вернул ошибку ' + http[1] + '.';
         if (ai.modelLimit || ai.cooldown) reason = planLimitMessage(ai);
         else if (ai.limited) reason = ai.daily ? 'Исчерпан суточный лимит ИИ.' : 'Сервис ИИ ограничил запросы. Повторите позже.';
         if (ai.why === 'нет подписей в ответе') reason = 'ИИ не нашёл подписей.';
@@ -6295,7 +6296,9 @@ async function scanPlanCanvas(c, fi, retry) {
     clearTimeout(timeout);
     if (LOAD_TOK[fi] === tok) {
       if (retry && UFH && floor.pxPerM && !floor.zones.length) wzAuto[fi] = 1;
-      SCAN_BUSY[fi] = false; updateGuide();
+      SCAN_BUSY[fi] = false;
+      if (fi === cur && UFH && !floor.zones.length && (floor.reviewContours || []).length) renderZones();
+      updateGuide();
     }
   }
 }
@@ -8686,6 +8689,8 @@ function renderZonesUfh(box) {
       gb("wzGo('plan')", 'Загрузить план', 'go') + (blankBtn ? '<div class="sg-or">или</div>' + blankBtn : '');
     else if (!f.pxPerM) em.innerHTML = '<div class="sg-h">Нужен масштаб</div><div class="sg-t">Кликните два конца подписанного размера на плане и впишите число.</div>' +
       gb("enterMode('scale')", 'Задать масштаб', 'go') + (blankBtn ? '<div class="sg-or">нет подходящего плана?</div>' + blankBtn : '');
+    else if (!f.blank && (f.reviewContours || []).length) em.innerHTML = '<div class="sg-h">Контуры на проверке · ' + f.reviewContours.length +
+      '</div><div class="sg-t">Проверьте оранжевый контур на шаге «Комнаты». В смету попадут только принятые комнаты.</div>';
     else em.innerHTML = '<div class="sg-h">Комнаты ещё не найдены</div><div class="sg-t">Найти по стенам плана или обвести рамкой на чертеже.</div>' +
       (window.wallsEnabled && (f.walls || []).length ? gb('wallsMakeRooms()', 'Комнаты из стен', 'go') : gb('autoRooms()', 'Найти комнаты', 'go')) + (blankBtn ? '<div class="sg-or">или</div>' + blankBtn : '');
     box.appendChild(em);
