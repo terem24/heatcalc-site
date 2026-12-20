@@ -435,10 +435,19 @@ const PayReadiness = {
             if (!people.has(id)) people.set(id, []);
             people.get(id).push(item);
         };
+        // Сопоставляем показ с действием по человеку, расчёту и номеру показа.
+        // Старые возвраты остаются в продажах, но не попадают в числитель доли.
+        const shown = new Set();
+        for (const r of rows) {
+            if (r.action === 'shown') shown.add(r.visit);
+            if (r.action === 'shown' || r.action === 'closed') {
+                remember(r.id,{kind:r.action, t:r.t, snapshot:r.snapshot});
+            }
+        }
         for (const r of rows) {
             if (!['edit','view'].includes(r.action)) continue;
             visits.set(r.visit,r);
-            remember(r.id,{kind:'return', via:r.action, t:r.t, snapshot:r.snapshot});
+            remember(r.id,{kind:'return', via:r.action, matched:shown.has(r.visit), t:r.t, snapshot:r.snapshot});
         }
         for (const r of rows) {
             if (r.action !== 'open' || !visits.has(r.visit) || !r.attempt || !r.plan || !['object','sub'].includes(r.group)) continue;
@@ -462,7 +471,10 @@ const PayReadiness = {
         }
         stages.returnActivity = people;
         const select = filter => new Set([...people].filter(([,events]) => events.some(filter)).map(([id]) => id));
-        stages.retUsers = new Set(people.keys());
+        stages.retShown = select(e => e.kind === 'shown');
+        stages.retClosed = select(e => e.kind === 'closed');
+        stages.retConverted = select(e => e.kind === 'return' && e.matched);
+        stages.retUsers = select(e => e.kind === 'return');
         stages.retOpen = select(e => e.kind === 'open');
         stages.retLink = select(e => e.kind === 'link');
         stages.retPaid = select(e => e.status === 'paid');
@@ -477,13 +489,21 @@ const PayReadiness = {
     returnsHtml: function (s, payments) {
         const title = '<strong>Возврат к незавершённой смете</strong>';
         if (!s.returnActivity) return '<section class="pr-quote">' + title + '<div class="ad-warn">Журнал переходов недоступен.</div></section>';
-        const n = s.retUsers.size;
+        const n = s.retUsers.size, seen = s.retShown.size, converted = s.retConverted.size;
         const count = (id,label) => this.stageButton(id,label,s[id].size);
-        const ratio = value => !n ? '—' : (value && 100*value/n < 0.1 ? '&lt;0,1' :
-            (100*value/n).toLocaleString('ru-RU',{maximumFractionDigits:1})) + ' % от вернувшихся';
+        const pct = (value,base) => !base ? '—' : (value && 100*value/base < 0.1 ? '&lt;0,1' :
+            (100*value/base).toLocaleString('ru-RU',{maximumFractionDigits:1})) + ' %';
+        const ratio = value => n ? pct(value,n) + ' от вернувшихся' : '—';
         return `<section class="pr-quote" id="pr_returns">
             ${title}
-            <div class="pr-legend">Уникальные клиенты за период. Учитываем обе кнопки карточки. Показ и закрытие не считаем.</div>
+            <div class="pr-legend">Уникальные клиенты за период. Нажмите на число, чтобы увидеть людей и их сметы.</div>
+            <div class="pr-quote-stages">
+                <div><span>Увидели карточку</span><b>${count('retShown','Увидели карточку сметы')}</b><small>хотя бы один раз</small></div>
+                <div><span>Закрыли крестиком</span><b>${count('retClosed','Закрыли карточку крестиком')}</b><small>без перехода из этой карточки</small></div>
+                <div><span>Доля вернувшихся</span><b>${pct(converted,seen)}</b><small>${seen ? 'Вернулись ' +
+                    count('retConverted','Вернулись после показа карточки') + ' из ' + seen.toLocaleString('ru-RU') : 'пока нет показов'}</small></div>
+            </div>
+            ${n > converted ? '<div class="ad-sub">В переходах ниже учтены и возвраты без зарегистрированного показа за период. В расчёт доли они не входят.</div>' : ''}
             <div class="pr-quote-stages">
                 <div><span>Вернулись</span><b>${count('retUsers','Вернулись через карточку')}</b><small>через карточку сметы</small></div>
                 <div><span>Нажали «Оплатить»</span><b>${count('retLink','Перешли по ссылке на оплату')}</b><small>${ratio(s.retLink.size)}</small></div>
@@ -496,6 +516,8 @@ const PayReadiness = {
             </div>
             <div class="ad-sub">По QR-коду можно оплатить без нажатия «Оплатить». В оплатах учитываем оба способа.</div>
             <details class="pr-info"><summary>Как считаем возвраты</summary>
+            <p>С версии 19.98 показ учитывается, когда в открытой вкладке видна хотя бы половина карточки и её центр не перекрыт, либо при нажатии на карточку. Закрытием считаем только нажатие на крестик.</p>
+            <p>Доля вернувшихся — процент увидевших карточку, которые нажали одну из её двух кнопок. Для этой доли показ и переход с той же карточки должны попасть в выбранный период. Один человек может закрыть одну карточку и вернуться через другую.</p>
             <p>С версии 19.97 считаем нажатия «Продолжить расчёт» и «Получить смету» на карточке. Повторные переходы одного человека учитываем один раз на каждом этапе.</p>
             <p>Учитываем переход из этой сметы в оплату в той же вкладке до смены расчёта или перезагрузки, максимум в течение суток. Проверяем аккаунт, расчёт, тариф и номер заявки. Заявка «Я оплатил» попадёт в оплаты после подтверждения положительной суммы.</p>
             <p>Период и магазин задаются выше. Возврат и следующие действия должны попасть в выбранный период. Регистрация могла быть раньше.</p></details>
@@ -597,6 +619,9 @@ const PayReadiness = {
             const events = ((fromReturn ? stages.returnActivity : stages.activity)?.get(uid) || []).filter(e => !group || e.group === group);
             const survey = key === 'respondents' || key.startsWith('reason-');
             const actions = survey ? [stages.answers.get(uid)] : events.filter(e => {
+                if (key === 'retShown') return e.kind === 'shown';
+                if (key === 'retClosed') return e.kind === 'closed';
+                if (key === 'retConverted') return e.kind === 'return' && e.matched;
                 if (key === 'retUsers') return e.kind === 'return';
                 if (key === 'retOpen') return e.kind === 'open';
                 if (key === 'retLink' || key === 'retUnpaid') return e.kind === 'link';
@@ -618,7 +643,9 @@ const PayReadiness = {
                 status = 'На проверке'; tone = 'waiting';
             } else if (fromQuote ? events.some(e => e.status === 'rejected') : pays.some(p => p.status === 'rejected')) status = 'Заявка отклонена';
             else if (fromReturn) status = events.some(e => e.kind === 'link') ? 'Нажал «Оплатить»'
-                : events.some(e => e.kind === 'open') ? 'Открыл оплату' : 'Вернулся к смете';
+                : events.some(e => e.kind === 'open') ? 'Открыл оплату'
+                : events.some(e => e.kind === 'return') ? 'Вернулся к смете'
+                : events.some(e => e.kind === 'closed') ? 'Закрыл карточку' : 'Увидел карточку';
             else if (events.some(e => e.kind === 'click') || stages.clicks?.has(uid) && !fromQuote)
                 status = raw.payments && !events.some(e => e.kind === 'request') ? 'Клик без заявки' : 'Нажал купить';
             else if (events.length || stages.previews?.has(uid)) status = 'Открыл КП';
@@ -648,7 +675,8 @@ const PayReadiness = {
         const blocks = [...copies.values()].map(({s, events}) => {
             const log = events.map(a => {
                 const plan = a.group === 'object' ? 'Смета' : 'Подписка';
-                const title = a.kind === 'return' ? (a.via === 'edit' ? 'Продолжил расчёт' : 'Открыл КП с карточки')
+                const title = a.kind === 'shown' ? 'Показ карточки' : a.kind === 'closed' ? 'Закрыл карточку крестиком'
+                    : a.kind === 'return' ? (a.via === 'edit' ? 'Продолжил расчёт' : 'Открыл КП с карточки')
                     : a.kind === 'link' ? plan + ' · нажал «Оплатить»'
                     : a.kind === 'open' ? plan + ' · открыл оплату'
                     : a.kind === 'answer' ? plan + ' · ' + this.reasons[a.reason] : a.kind === 'view' || a.kind === 'legacy' ? 'Просмотр КП' : plan + ' · ' + (a.kind === 'click' ? 'нажал купить'
@@ -689,7 +717,7 @@ const PayReadiness = {
         const dialog = document.createElement('dialog');
         dialog.id = 'pr_drill';
         dialog.setAttribute('aria-labelledby','prd_title');
-        const scope = step.startsWith('ret') ? 'Только действия после возврата по карточке' : step === 'respondents' || step.startsWith('reason-') ? 'Ответы при закрытии оплаты' : /^(q[A-Z]|object|sub)/.test(step) ? 'Статусы по покупкам из КП' : 'События КП за выбранный период';
+        const scope = step.startsWith('ret') ? 'Карточка незавершённой сметы' : step === 'respondents' || step.startsWith('reason-') ? 'Ответы при закрытии оплаты' : /^(q[A-Z]|object|sub)/.test(step) ? 'Статусы по покупкам из КП' : 'События КП за выбранный период';
         dialog.innerHTML = `<div class="prd-head"><button type="button" aria-label="Закрыть" data-close>×</button>
             <h2 id="prd_title">${this.esc(label)}</h2>
             <div class="prd-note">${scope} · время МСК</div>
