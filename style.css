@@ -1,9 +1,6 @@
 /* === РЎРўРР›Р === */
 * { box-sizing: border-box; }
 
-
-
-
 :root {
     --bg-card: #FFFFFF; /* карточки окон и календаря: раньше не была задана, и в тёмной теме везде срабатывал белый запасной цвет */
     --primary: #2563EB;
@@ -15500,7 +15497,7 @@ body.object-flat #blk_floor_mat_content {
     opacity: 1;
 }
 
-
+/* Карточка параметров гидравлики */
 #hyd_card {
     position: fixed;
     z-index: 12000;

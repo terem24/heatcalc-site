@@ -7,9 +7,6 @@
  
  
  
- 
- 
- 
 (function () {
   'use strict';
   var A = null;                           
@@ -114,7 +111,6 @@
   function posOf(fid) { var P = (A && A.state && A.state.roomViewPos) || {}, q = P[fid], r = q ? [+q[0] || 0, +q[1] || 0] : [0, 0]; if (fid.charAt(0) === 'u') r[1] = Math.max(r[1], UFH_BODY_MIN - UFH_BODY_BOT); return r; }      
   var REF = null;
 
-  
   
   var FORCE_R = false;                 
   function tankSide() {
@@ -482,7 +478,7 @@
       var MR = useB && bports.some(function (b) { return b.mr; });
       var roles = MR ? ['sup', 'ret', 'ld', 'lr'] : useB ? ['sup', 'ret', 'ld'] : ['sup', 'ret'];
       
-      var GAP = 0;   
+      var GAP = 0;
       var bs = bports.map(function (b) {
         var o = { sup: proj(b.sup), ret: proj(b.ret), mid: b.mid ? proj(b.mid) : null, mr: b.mr ? proj(b.mr) : null, jS: 0, jM: 0, dS: b.dS, dM: b.dM, dMR: b.dMR, dR: b.dR };
         if (o.mid && Math.abs(o.mid[0] - o.sup[0]) < GAP) { var dir = o.mid[0] >= o.sup[0] ? 1 : -1, d = (GAP - Math.abs(o.mid[0] - o.sup[0])) / 2; o.jS = -dir * d; o.jM = dir * d; }

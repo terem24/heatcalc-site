@@ -1,0 +1,73 @@
+#project_tools:not([hidden]) {
+    display:flex; flex-wrap:wrap; align-items:flex-start; gap:4px 16px;
+    padding:6px 0; font-size:13px; line-height:1.45; color:var(--text-main);
+}
+#project_tools [hidden], body.html2pdf-printing #project_tools { display:none !important }
+.pt-frame {position:fixed; left:-10000px; top:0; width:210mm; height:297mm; border:none; pointer-events:none}
+#heat_compare { flex:1 1 345px; min-width:0 }
+#heat_compare[open] { flex-basis:100% }
+#heat_compare summary, #ufh_labels {
+    font:inherit; font-weight:600; color:var(--primary); cursor:pointer;
+    padding:9px 0; min-height:38px; box-sizing:border-box;
+}
+#heat_compare_hint {display:inline-block; font-size:12px; font-weight:500; color:var(--text-sec); margin-left:10px}
+#ufh_labels { background:none; border:0; text-align:left }
+#heat_compare summary:hover span:first-child, #ufh_labels:hover {text-decoration:underline}
+#heat_compare_body {
+    border:1px solid var(--border); background:var(--surface-light); padding:15px;
+    border-radius:12px; font-size:13px; color:var(--text-sec); font-variant-numeric:tabular-nums;
+}
+#heat_compare_body p {margin:12px 0}
+#heat_compare_body b {color:var(--text-main)}
+#heat_compare_body .pt-values {display:flex; flex-wrap:wrap; gap:10px 24px; margin:15px 0}
+#heat_compare_body .pt-values b {display:block; font-size:17px}
+#heat_compare_body .pt-values span:first-child b, #heat_compare_body .pt-key span {color:var(--primary)}
+.pt-track {height:8px; margin:16px 6px 10px; position:relative; border-radius:5px; background:var(--border); background:color-mix(in srgb, var(--text-sec) 18%, transparent)}
+.pt-track i, .pt-track b, .pt-track em {position:absolute}
+.pt-track i {background:var(--text-sec); opacity:.65; height:100%; border-radius:5px}
+.pt-track b {background:var(--text-main); width:2px; height:16px; top:-4px}
+.pt-track em {background:var(--primary); border-radius:50%; width:12px; height:12px; top:-2px; margin-left:-6px; box-shadow:0 0 0 2px var(--surface)}
+.pt-source {margin-top:12px; font-size:12px}
+body.dark-mode #project_tools {--primary:#90beff}
+body.dark-mode .pt-dialog .pt-print {background:#335fa2}
+dialog.pt-dialog {
+    box-sizing:border-box; width:min(660px,96vw); max-width:none; padding:0; margin:auto;
+    max-height:90vh; max-height:90dvh; border:1px solid var(--border); border-radius:16px;
+    color:var(--text-main); background:var(--surface); font-size:14px; line-height:1.45;
+    box-shadow:0 18px 70px #0003; overscroll-behavior:contain;
+}
+.pt-dialog::backdrop {background:rgba(15,23,42,.52)}
+.pt-dialog header, .pt-dialog .pt-actions, .pt-dialog .pt-settings, .pt-dialog .pt-row {
+    display:flex; align-items:center; justify-content:space-between; gap:10px 16px; padding:12px 18px;
+}
+.pt-dialog header, .pt-dialog .pt-actions {position:sticky; z-index:1; background:var(--surface)}
+.pt-dialog header {top:0; border-bottom:1px solid var(--border)}
+.pt-dialog h2 {margin:0; font:inherit; font-size:18px; font-weight:700}
+.pt-dialog button {font:inherit; font-weight:600; cursor:pointer; border:none; min-height:42px}
+.pt-dialog .pt-close {font-size:24px; background:none; color:inherit; width:42px}
+.pt-dialog .pt-settings, .pt-dialog .pt-actions, .pt-dialog .pt-row {flex-wrap:wrap}
+.pt-dialog label {flex:1 1 170px; min-width:0; color:var(--text-sec); font-size:13px; text-align:left}
+.pt-dialog input, .pt-dialog select {
+    display:block; margin-top:5px; width:100%; min-width:0; padding:8px 10px; min-height:42px;
+    box-sizing:border-box; color:var(--text-main); background:var(--surface-light); font:inherit;
+    font-size:16px; border:1px solid var(--border); border-radius:8px;
+}
+.pt-dialog input:invalid {border-color:#d94b35}
+.pt-dialog p {margin:0; padding:0 18px 12px; color:var(--text-sec); font-size:13px}
+.pt-dialog .pt-row {border-top:1px solid var(--border)}
+.pt-dialog .pt-row svg {display:block; max-width:100%; height:auto}
+.pt-dialog .pt-actions {bottom:0; color:var(--text-sec); font-size:12px; border-top:1px solid var(--border)}
+.pt-dialog .pt-print {border-radius:9px; color:white; background:var(--primary); padding:10px 16px; font-size:14px}
+@media (max-width:520px) {
+    .pt-dialog h2 {font-size:16px}
+    .pt-dialog .pt-actions {gap:5px; padding:9px 14px}
+    .pt-dialog .pt-settings label {flex-basis:120px}
+    #heat_compare_hint {display:none}
+    .pt-dialog .pt-print {width:100%}
+    .pt-dialog .pt-row {justify-content:center}
+    .pt-dialog .pt-row label {flex-basis:100%}
+}
+@media (max-height:510px) {
+    .pt-dialog header, .pt-dialog .pt-actions {position:static}
+}
+@media print {#project_tools, dialog.pt-dialog {display:none !important}}

@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<!-- Комплект листов конкретного объекта: в поиске ему делать нечего.
+     Заголовок вкладки страница ставит сама — объект, разделы и дата. -->
+<meta name="robots" content="noindex, nofollow">
+<title>Листы проекта</title>
+<style>
+  body { margin: 0; background: #dae3e8; font: 14px/1.4 system-ui, sans-serif; color: #fff; }
+  /* Шапка липкая: в комплекте десятки листов А3, и добраться до разделов,
+     пролистав их до конца, было нельзя. */
+  .topwrap { position: sticky; top: 0; z-index: 5; }
+  .bar { padding: 10px 16px; background: #16344a; display: flex; gap: 14px; align-items: center;
+         flex-wrap: wrap; }
+  .bar b { font-weight: 600; }
+  /* Путь выпуска — как в редакторе плана: Расчёт → Разметка плана → Листы проекта (мы здесь) */
+  .pj-head { padding: 8px 16px; background: #16344a; border-bottom: 1px solid #1c1c1c; display: flex; gap: 12px;
+             align-items: center; flex-wrap: wrap; }
+  .pj-head button { font: inherit; font-size: 12.5px; padding: 5px 12px; border-radius: 8px; cursor: pointer;
+                    border: 1px solid #666; background: #4a4a4a; color: #eee; }
+  .pj-head button:hover { background: #5a5a5a; }
+  .pj-head .t { font-size: 15px; font-weight: 700; }
+  .pj-head .sub { color: #b8b8b8; flex: 1 1 220px; font-size: 12.5px; }
+  .pj-path { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .pj-path .p { padding: 4px 12px; border-radius: 15px; border: 1px solid #666; color: #b8b8b8; white-space: nowrap; }
+  .pj-path .p.done { color: #7ec95a; cursor: pointer; }
+  .pj-path .p.done:hover { background: #4a4a4a; }
+  .pj-path .p.cur { background: #ff6b35; border-color: #ff6b35; color: #fff; font-weight: 600; }
+  .pj-path .ar { color: #888; }
+  /* переходы по разделам не должны прятать верх листа под двухрядной шапкой */
+  [id] { scroll-margin-top: 110px; }
+  .secs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .secs .sec { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px;
+               border: 1px solid #555; border-radius: 8px; font-size: 13px; }
+  .secs .sec a { color: #fff; text-decoration: none; }
+  .secs .sec a:hover { text-decoration: underline; }
+  .secs .sec button { font: inherit; font-size: 12px; padding: 2px 7px; border-radius: 6px;
+                      border: 1px solid #666; background: #16344a; color: #eee; cursor: pointer; }
+  .secs .sec button:hover { background: #4a4a4a; }
+  .wrap { padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 24px; }
+  .paper { background: #fff; box-shadow: 0 4px 24px rgba(0,0,0,.5); }
+  svg.sheet-a3 { display: block; width: min(96vw, 1400px); height: auto; }
+  svg.sheet-a3 { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+
+  @media print {
+    @page { size: A3 landscape; margin: 0; }
+    body { background: #fff; }
+    .bar, .pj-head { display: none !important; }
+    /* Печать одного раздела: остальные листы на время печати скрыты —
+       заказчику обычно нужен раздел целиком, а не весь комплект. */
+    body.print-one .paper { display: none; }
+    body.print-one .paper.print-me { display: block; }
+    .wrap { padding: 0; gap: 0; }
+    .paper { box-shadow: none; break-after: page; }
+    .paper:last-child { break-after: auto; }
+    svg.sheet-a3 { width: 420mm; height: 297mm; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topwrap">
+<div class="pj-head">
+  <button type="button" onclick="pjBack()" title="Вернуться в калькулятор">← В калькулятор</button>
+  <button type="button" onclick="pjMarkup()" title="Вернуться к разметке плана: поправить комнаты, котельную, коллекторы">← К разметке плана</button>
+  <span class="t">Выпуск проекта</span>
+  <span class="sub">Комплект собран по смете и разметке плана. Проверьте листы; чего-то не хватает — вернитесь к разметке и выпустите заново.</span>
+  <span class="pj-path">
+    <span class="p done" onclick="pjBack()" title="Смета и комнаты — в калькуляторе">✓ 1. Расчёт</span><span class="ar">→</span>
+    <span class="p done" onclick="pjMarkup()" title="Разметка плана этажей">✓ 2. Разметка плана</span><span class="ar">→</span>
+    <span class="p cur">3. Листы проекта</span>
+  </span>
+</div>
+<div class="bar">
+  <b id="bar_title">Листы проекта</b>
+  <span id="bar_note"></span>
+  <span class="secs" id="bar_secs"></span>
+  <button onclick="window.print()">Печать / PDF — весь комплект</button>
+</div>
+</div>
+
+<div class="wrap" id="out"></div>
+
+<script>
+// Возврат по маршруту выпуска. Листы открывает калькулятор (window.open), поэтому opener — он.
+function pjBack() {
+  var op = null;
+  try { if (window.opener && !window.opener.closed && window.opener.app) op = window.opener; } catch (e) {}
+  if (op) { try { op.focus(); } catch (e) {} window.close(); }
+  else location.href = 'index.html';
+}
+function pjMarkup() {
+  // та же именованная вкладка, что открывает калькулятор: вернёт в уже открытую разметку
+  window.open('plan_editor.html', 'hc_plan_editor');
+}
+</script>
+
+<script src="project_sheets.js?v=5.0"></script>
+<script src="boiler_room_list.js?v=1.1"></script>
+<script src="boiler_wall.js?v=1.4"></script>
+<script src="project_layout.js?v=5.0"></script>
+<script src="water_hydro.js?v=1.7"></script>
+<script src="project_plans.js?v=5.0"></script>
+<script>
+// Доступ к проектированию: отметку оставляет калькулятор (app.syncDesignUI),
+// своей авторизации у страницы нет. Без отметки листы не собираем — иначе
+// прямая ссылка обходила бы переключатель в админке.
+(function () {
+  var ok = false;
+  try { ok = localStorage.getItem('heatcalc_design_access') === '1'; } catch (e) {}
+  if (ok) return;
+  document.body.innerHTML =
+    '<div style="max-width:520px;margin:80px auto;background:#fff;border-radius:12px;padding:28px 32px;' +
+    'font:15px/1.5 system-ui,sans-serif;color:#222;box-shadow:0 8px 30px rgba(0,0,0,.25)">' +
+    '<h2 style="margin:0 0 10px;font-size:19px">Раздел проектирования не открыт</h2>' +
+    '<p style="margin:0 0 14px;color:#555">Листы проекта включает администратор. Если доступ вам уже ' +
+    'дали — откройте калькулятор heatcalc.ru, войдите в свою учётную запись и нажмите «Листы проекта».</p>' +
+    '<a href="index.html" style="display:inline-block;padding:9px 18px;border-radius:8px;' +
+    'background:#ff6b35;color:#fff;text-decoration:none;font-weight:600">К калькулятору</a></div>';
+  throw new Error('design access denied');
+})();
+
+var payload = null;
+if (location.hash !== '#demo') {
+  try { payload = JSON.parse(localStorage.getItem('project_sheets_payload')); } catch (e) {}
+}
+
+var out = document.getElementById('out');
+if (payload && payload.items && payload.items.length) {
+  // ── Разделы комплекта ────────────────────────────────────────────────
+  var codeBase = payload.codeBase ||
+    String(payload.code || '').replace(/\s*[–—-]\s*[A-ZА-Я]{1,3}\s*$/, '');
+  var MARK = {
+    mep: { code: codeBase + ' – MEP', name: 'Сводный проект инженерных систем', pre: '' },
+    tm:  { code: codeBase + ' – ТМ',  name: 'Индивидуальная котельная',        pre: 'ТМ-' },
+    o:   { code: codeBase + ' – О',   name: 'Система отопления',               pre: 'О-' },
+    v:   { code: codeBase + ' – В',   name: 'Система водоснабжения',           pre: 'В-' },
+    k:   { code: codeBase + ' – К',   name: 'Система канализации',             pre: 'К-' }
+  };
+  const numOf = mk => v => (MARK[mk].pre || 'MEP-') + String(v).padStart(2,'0');
+  var specNumOf = numOf;
+
+  // Позиции сметы по разделам. Котельная (1, 2) и узел ввода ХВС (6) — в ТМ;
+  // приборы отопления, тёплый пол и расходные материалы (3, 4, 9) — в О;
+  // Водоснабжение и канализация имеют отдельные ведомости.
+  var SECTION_MARK = { 1: 'tm', 2: 'tm', 6: 'tm', 3: 'o', 4: 'o', 9: 'o', 5: 'v', 7: 'v', 8: 'k' };
+  var itemsBy = { mep: [], tm: [], o: [], v: [], k: [] };
+  payload.items.forEach(function (i) {
+    var m = /^\s*(\d+)/.exec(String(i.sectionTitle || ''));
+    itemsBy[(m && SECTION_MARK[+m[1]]) || 'tm'].push(i);
+  });
+
+  // Планы этажей: подложки и зоны готовит plan_editor.html (localStorage).
+  // Зона «котельная» задаёт реальные размеры помещения на листе компоновки.
+  var plans = null;
+  try { plans = JSON.parse(localStorage.getItem('floor_plans_v1')); } catch (e) {}
+  // Планы и смета — из одного объекта? Планы лежат в общем ключе хранилища
+  // ('floor_plans_v1'), смета — в своём; между ними мог смениться объект, и
+  // тогда комплект собрался бы из спецификации одного дома и планов другого.
+  // Молча рисовать такое нельзя: в штампе стоит шифр, по нему заказывают.
+  (function () {
+    var a = (plans && plans.forCalc != null) ? String(plans.forCalc) : '';
+    var b = (payload.calcId != null) ? String(payload.calcId) : '';
+    if (!a || !b || a === b) return;
+    document.body.innerHTML =
+      '<div style="max-width:560px;margin:80px auto;background:#fff;border-radius:12px;' +
+      'padding:28px 32px;font:15px/1.55 system-ui,sans-serif;color:#222;' +
+      'box-shadow:0 8px 30px rgba(0,0,0,.25)">' +
+      '<h2 style="margin:0 0 10px;font-size:19px">Планы и смета — от разных объектов</h2>' +
+      '<p style="margin:0 0 14px;color:#555">В браузере лежат планы этажей расчёта <b>№' +
+      a + '</b>, а смета пришла из расчёта <b>№' + b + '</b>. Комплект из двух объектов ' +
+      'сразу не собирается: в подписи каждого листа стоит шифр, по которому заказывают ' +
+      'оборудование.</p>' +
+      '<p style="margin:0 0 18px;color:#555">Откройте нужный расчёт в калькуляторе и ' +
+      'нажмите «Проект» заново — планы и смета снова сойдутся.</p>' +
+      '<a href="index.html" style="display:inline-block;padding:9px 18px;border-radius:8px;' +
+      'background:#ff6b35;color:#fff;text-decoration:none;font-weight:600">К калькулятору</a></div>';
+    throw new Error('plans/calc mismatch');
+  })();
+
+  // Шаг укладки по этажам приходит из сметы (ufhSteps). У смет, отправленных
+  // на листы до этого, его нет — тогда, как раньше, достаём одно число из
+  // названия позиции.
+  var tpStep = 150;
+  (payload.items || []).some(function (i) {
+    var m = /шаг[^0-9]{0,4}(\d{2,3})/i.exec(i.name || '');
+    if (m) { tpStep = +m[1]; return true; }
+    return false;
+  });
+  var tpSteps = payload.ufhSteps || [tpStep, tpStep];
+  // Предел длины петли — из сметы: иначе лист делит укладку по запасным 100 м
+  // и петель на нём выходит не столько, сколько выходов у коллектора в смете
+  if (payload.ufhLoopMax && window.projectPlans && projectPlans.setLoopLimits)
+    projectPlans.setLoopLimits(payload.ufhLoopMax);
+  // Помещения для экспликации сводного плана: номер, имя, площадь и
+  // теплопотери — те же, что на листе расчёта теплопотерь.
+  var expRooms = [];
+  (payload.heatloss || []).forEach(function (fl, fi) {
+    (fl.rooms || []).forEach(function (r) {
+      // qud — отдача тёплого пола с м² при температуре этой комнаты, как в смете
+      expRooms.push({ id: r.id, name: r.name, area: r.area, q: r.total, qud: r.ufhQud, floor: fi + 1 });
+    });
+  });
+  var now = new Date();
+  var dateStr = now.toLocaleDateString('ru-RU');
+  var stampDate = String(now.getMonth() + 1).padStart(2, '0') + '.' + String(now.getFullYear()).slice(2);
+  // Подписи: «Заказчик» пустой (подписывает клиент), ГИП и «Разработал» —
+  // из личного кабинета; место под живую подпись остаётся между ними.
+  if (window.projectSheets && projectSheets.setOrgLogo) projectSheets.setOrgLogo(payload.logo);
+  var ppl = payload.people || {};
+  var sigs = [{ label: 'Заказчик', name: ppl.zakaz || '' },
+              { label: 'ГИП', name: ppl.gip || '' },
+              { label: 'Разработал', name: ppl.razrab || '' }];
+
+  // Включаем только сформированные 3D-виды, без пустых листов.
+  function views(mk, kinds, options) {
+    const pages = [];
+    if (!plans || !window.projectPlans) return pages;
+    (plans.floors || []).forEach((floor,i) => {
+      if (!floor) return;
+      kinds.forEach(kind => {
+        const batch = projectPlans.iso3dSheets(plans, Object.assign({}, options, {
+          kind, floor:i+1, num:numOf(mk), code:MARK[mk].code,
+          stepMm:tpSteps[i] || tpStep, steps:tpSteps, rooms:expRooms,
+          sheetStart:(mk==='mep' ? 2 : 3)+pages.length
+        }));
+        pages.push(...batch);
+      });
+    });
+    return pages;
+  }
+  const slots = (mk,pages) => pages.map((p,i)=>[numOf(mk)(i+3),p.title,'']);
+  const numMep = numOf('mep');
+  const mepPlans = views('mep',['summary'],{tee:!!(payload.hydro && /тройник/i.test(payload.hydro.scheme || ''))});
+  const mepRdStart = 2 + mepPlans.length;
+  var mepRooms = (payload.heatloss && payload.heatloss.length &&
+                  projectSheets.roomDataSheets)
+    ? projectSheets.roomDataSheets(payload.heatloss,
+        { code: MARK.mep.code, sheetStart: mepRdStart, num: numMep })
+    : [];
+  var mepHlStart = mepRdStart + mepRooms.length;
+  var mepHl = (payload.heatloss && payload.heatloss.length)
+    ? projectSheets.heatLossSheets(payload.heatloss,
+        { code: MARK.mep.code, sheetStart: mepHlStart, num: numMep })
+    : [];
+
+  // Пропускаем вложенные в старые расчёты картинки и SVG.
+  // Первые два листа раздела — титул и общие данные.
+  var tmLayoutStart = 3;
+  var tmLayout = (payload.scheme && window.projectLayout)
+    ? projectLayout.sheets(payload.scheme, payload.items,
+        { code: MARK.tm.code, sheetStart: tmLayoutStart,
+          num: numOf('tm'),
+          front: (payload.node3d || {}).boiler_front || null,
+          frontDhw: (payload.node3d || {}).boiler_dhw || null })
+    : [];
+  var tmSpecStart = tmLayoutStart + tmLayout.length;
+  var tmSpec = itemsBy.tm.length ? projectSheets.fromEquipment(itemsBy.tm, {
+    title: 'Спецификация материалов и оборудования котельной',
+    code: MARK.tm.code, sheetStart: tmSpecStart, num: specNumOf('tm')
+  }) : [];
+
+  // Для 3D вида отопления: схема разводки — из гидравлики сметы (там же, где
+  // она выбирала диаметры), высота прибора — из названия радиатора в
+  // спецификации («… 500 …», «… H=300 …»). Нет ни того ни другого — лучи и 500 мм.
+  var radTee = !!(payload.hydro && /тройник/i.test(payload.hydro.scheme || ''));
+  var radH = 500;
+  (itemsBy.o || []).some(function (i) {
+    var nm = String(i.name || '');
+    if (!/радиатор/i.test(nm) || /кронштейн|узел|кран|клапан|головк|трубк|полотенц/i.test(nm)) return false;
+    var m = /(?:^|[^\d])(200|300|350|500|600)(?:\s*мм)?(?!\d)/.exec(nm);
+    if (m) { radH = +m[1]; return true; }
+    return false;
+  });
+  const oBody = views('o',['tp','rad'],{tee:radTee,radH});
+  const oSlots = slots('o',oBody), oNo = 3 + oBody.length;
+  // Гидравлический расчёт радиаторной части: итоги и расчётное кольцо, за
+  // ними преднастройки клапанов приборов. Данные готовит калькулятор
+  // (payload.hydro) — у смет, отправленных на листы раньше, их нет.
+  var oHydroStart = oNo;
+  var oHydro = (payload.hydro && projectSheets.hydraulicsSheets)
+    ? projectSheets.hydraulicsSheets(payload.hydro,
+        { code: MARK.o.code, sheetStart: oHydroStart, num: numOf('o') })
+    : [];
+  // Гидравлика напольного отопления — сразу за радиаторной: тот же раздел,
+  // тот же вид листа, только предмет другой.
+  var oUfhHydroStart = oHydroStart + oHydro.length;
+  var oUfhHydro = (payload.ufhHydro && projectSheets.ufhHydraulicsSheets)
+    ? projectSheets.ufhHydraulicsSheets(payload.ufhHydro,
+        { code: MARK.o.code, sheetStart: oUfhHydroStart, num: numOf('o') })
+    : [];
+  var oSpecStart = oUfhHydroStart + oUfhHydro.length;
+  var oSpec = itemsBy.o.length ? projectSheets.fromEquipment(itemsBy.o, {
+    title: 'Спецификация материалов и оборудования отопления',
+    code: MARK.o.code, sheetStart: oSpecStart, num: specNumOf('o')
+  }) : [];
+
+  // ── В: водоснабжение ─────────────────────────────────────────────────
+  const vBody = itemsBy.v.length ? views('v',['water']) : [];
+  const vSlots = slots('v',vBody), vSpecStart = 3 + vBody.length;
+  var vSpec = itemsBy.v.length ? projectSheets.fromEquipment(itemsBy.v, {
+    title: 'Спецификация материалов и оборудования водоснабжения',
+    code: MARK.v.code, sheetStart: vSpecStart, num: specNumOf('v')
+  }) : [];
+
+  // ── К: канализация ───────────────────────────────────────────────────
+  const kBody = itemsBy.k.length ? views('k',['sewer']) : [];
+  const kSpecStart = 3 + kBody.length;
+  // Трубы и фасонные части смета считает по приборам («Канализация: [Ванная]»,
+  // «[Душ]», «[Раковина]» …) — в спецификации это один подраздел, где
+  // одинаковые позиции сложены в строку с общим количеством (ГОСТ 21.110-2013).
+  // Инсталляции, трапы и прочее оборудование остаются своими подразделами.
+  var kSpec = itemsBy.k.length ? projectSheets.fromEquipment(itemsBy.k, {
+    title: 'Спецификация материалов и оборудования канализации',
+    code: MARK.k.code, sheetStart: kSpecStart, num: specNumOf('k'),
+    merge: function (g) {
+      return /Канализация:\s*\[/.test(String(g)) ? 'Трубы, фасонные части и материалы' : g;
+    }
+  }) : [];
+
+  // ── Сборка разделов ──────────────────────────────────────────────────
+  // Раздел выпускается, только если в нём есть содержательные листы: пустой
+  // комплект из титула и общих данных заказчику не нужен.
+  var titleOf = function (mk) {
+    return projectSheets.titleSheet({
+      object: payload.object || MARK[mk].code,
+      region: payload.city,
+      code: MARK[mk].code,
+      mark: MARK[mk].pre.slice(0,-1) || 'MEP', sheet:numOf(mk)(1), logo:payload.logo,
+      section: MARK[mk].name,
+      year: now.getFullYear(),
+      sigs: sigs
+    });
+  };
+  var listOf = function (mk, rows) {
+    var sysName = { tm: ' котельной', o: ' системы отопления',
+                    v: ' системы водоснабжения', k: ' системы канализации' }[mk] || '';
+    var out2 = [[numOf(mk)(1), 'Титульный лист' + sysName, '']];
+    if (mk !== 'mep') out2.push([numOf(mk)(2), mk === 'tm' ? 'Общие указания' : 'Общие данные', '']);
+    rows.forEach(function (r) { out2.push([String(r[0]), r[1], r[2] || '']); });
+    return out2;
+  };
+  var gdOf = function (mk, list, total, extra) {
+    extra = extra || {};
+    var notes = projectSheets.generalNotes(mk, payload);
+    var counts = { mep: mepTotal, tm: tmTotal, o: oTotal, v: vTotal, k: kTotal };
+    var related = Object.keys(counts).filter(function (key) {
+      return key !== mk && counts[key] > 0;
+    }).map(function (key) {
+      return MARK[key].name + ' — ' + counts[key] + ' л.';
+    });
+    if (related.length) notes.push({ h: (notes.length + 1) + '. Другие разделы комплекта', lines: related });
+    return projectSheets.generalData({
+      listTitle: 'Список листов раздела' + ({
+        tm: ' котельной', o: ' отопления', v: ' водоснабжения', k: ' канализации'
+      }[mk] || ''),
+      sheetsList: list,
+      notesTitle: 'Общие указания',
+      notes: notes,
+      indicators: extra.indicators || null,
+      legend: {
+        v: [{ code: 'В1', color: '#4fc3d9', text: 'трубопровод холодного водоснабжения' },
+            { code: 'Т3', color: '#e8a35a', text: 'трубопровод горячего водоснабжения' }],
+        o: [{ code: 'Т11', color: '#c62828', text: 'трубопровод подачи отопления' },
+            { code: 'Т21', color: '#2c47a8', text: 'трубопровод обратки отопления' }],
+        k: [{ code: 'К1', color: '#7a7a7a', text: 'трубопровод бытовой канализации' }]
+      }[mk] || null,
+      footer: {
+        checkLines: [
+          'Перед выдачей комплекта сверьте планировку и состав оборудования с заказчиком.',
+          'Если проект изменился, обновите расчёт и передайте монтажной бригаде актуальные листы.'
+        ],
+        gip: 'Главный инженер проекта _________________/ ' + ((payload.people || {}).gip || '')
+      },
+      code: MARK[mk].code, object: payload.object,
+      section: MARK[mk].name,
+      sheetTitle: mk === 'tm' ? 'Общие указания' : 'Общие данные',
+      people: { razrab: ppl.razrab, utv: ppl.gip },
+      sheet: numOf(mk)(2), total: String(total), date: stampDate
+    });
+  };
+  var made = [];        // [{mk, total}] — для перекрёстных ссылок в общих данных
+  var svgs = [];        // листы комплекта по порядку разделов
+
+  function totalWithGeneral(count) { return count ? count + 2 : 0; }
+  const mepContent = mepPlans.length+mepRooms.length+mepHl.length;
+  const mepTotal = mepContent ? mepContent+1 : 0;
+  const tmTotal = totalWithGeneral(tmLayout.length + tmSpec.length);
+  const oTotal = totalWithGeneral(oBody.length + oHydro.length + oUfhHydro.length + oSpec.length);
+  const vTotal = totalWithGeneral(vBody.length + vSpec.length);
+  const kTotal = totalWithGeneral(kBody.length + kSpec.length);
+
+  // MEP: титул и содержательные листы. Общих данных в этом разделе нет —
+  // указания живут в разделах, к которым относятся.
+  if (mepTotal) {
+    svgs.push(titleOf('mep'));
+    mepPlans.forEach(function (p) { svgs.push(p.svg); });
+    mepRooms.forEach(function (s) { svgs.push(s); });
+    mepHl.forEach(function (s) { svgs.push(s); });
+    made.push({ mk: 'mep', total: mepTotal, to: svgs.length });
+  }
+
+  if (tmTotal) {
+    var tmRows = [];
+    tmLayout.forEach(function (p, i) { tmRows.push([numOf('tm')(tmLayoutStart + i), p.title]); });
+    tmSpec.forEach(function (_, i) {
+      tmRows.push([specNumOf('tm')(tmSpecStart + i), 'Спецификация материалов и оборудования котельной']);
+    });
+    svgs.push(titleOf('tm'));
+    svgs.push(gdOf('tm', listOf('tm', tmRows), tmTotal));
+    tmLayout.forEach(function (p) { svgs.push(p.svg); });
+    tmSpec.forEach(function (s) { svgs.push(s); });
+    made.push({ mk: 'tm', total: tmTotal, to: svgs.length });
+  }
+
+  if (oTotal) {
+    var oRows = [];
+    oSlots.forEach(function (r) { oRows.push(r); });
+    // Листы гидравлики приходят готовыми SVG, без названия в объекте: первый —
+    // сам расчёт, следующие — продолжение таблицы преднастроек.
+    oHydro.forEach(function (_, i) {
+      oRows.push([numOf('o')(oHydroStart + i), i === 0
+        ? 'Гидравлический расчет системы отопления'
+        : 'Настройка клапанов приборов отопления']);
+    });
+    oUfhHydro.forEach(function (_, i) {
+      oRows.push([numOf('o')(oUfhHydroStart + i), i === 0
+        ? 'Гидравлический расчет напольного отопления'
+        : 'Настройка расходомеров напольного отопления']);
+    });
+    oSpec.forEach(function (_, i) {
+      oRows.push([specNumOf('o')(oSpecStart + i), 'Спецификация материалов и оборудования отопления']);
+    });
+    var gd = payload.gd || {};
+    svgs.push(titleOf('o'));
+    svgs.push(gdOf('o', listOf('o', oRows), oTotal,
+      { indicators: gd.indicators }));
+    oBody.forEach(function (p) { svgs.push(p.svg); });
+    oHydro.forEach(function (s) { svgs.push(s); });
+    oUfhHydro.forEach(function (s) { svgs.push(s); });
+    oSpec.forEach(function (s) { svgs.push(s); });
+    made.push({ mk: 'o', total: oTotal, to: svgs.length });
+  }
+
+  if (vTotal) {
+    var vRows = [];
+    vSlots.forEach(function (r) { vRows.push(r); });
+    vSpec.forEach(function (_, i) {
+      vRows.push([specNumOf('v')(vSpecStart + i), 'Спецификация материалов и оборудования водоснабжения']);
+    });
+    svgs.push(titleOf('v'));
+    svgs.push(gdOf('v', listOf('v', vRows), vTotal));
+    vBody.forEach(function (p) { svgs.push(p.svg); });
+    vSpec.forEach(function (s) { svgs.push(s); });
+    made.push({ mk: 'v', total: vTotal, to: svgs.length });
+  }
+
+  if (kTotal) {
+    var kRows = [];
+    kBody.forEach(function (p, i) { kRows.push([numOf('k')(3 + i), p.title]); });
+    kSpec.forEach(function (_, i) {
+      kRows.push([specNumOf('k')(kSpecStart + i), 'Спецификация материалов и оборудования канализации']);
+    });
+    svgs.push(titleOf('k'));
+    svgs.push(gdOf('k', listOf('k', kRows), kTotal));
+    kBody.forEach(function (p) { svgs.push(p.svg); });
+    kSpec.forEach(function (s) { svgs.push(s); });
+    made.push({ mk: 'k', total: kTotal, to: svgs.length });
+  }
+
+  // Имя вкладки — оно же имя файла, который предложит «Печать / PDF»: браузер
+  // берёт его из <title>. «Проба листа А3» в папке заказчика ничего не значит,
+  // а объект, площадь, разделы и дата — значат.
+  var MARKS_ORDER = { mep: 'MEP', tm: 'ТМ', o: 'О', v: 'В', k: 'К' };
+  document.title = 'Проект: ' + (payload.object || 'объект') +
+    ' — ' + (made.map(function (m) { return MARKS_ORDER[m.mk]; }).join(', ') || 'без разделов') +
+    ' — ' + dateStr;
+
+  // Шапка: объект и шифр вместо «Проба листа», разделы — переходом и
+  // печатью поодиночке. Пролистывать полсотни листов А3, чтобы добраться до
+  // водоснабжения, больше не нужно.
+  document.getElementById('bar_title').textContent =
+    (payload.object || payload.title || 'Проект') + (payload.city ? ' · ' + payload.city : '');
+  document.getElementById('bar_note').textContent =
+    (payload.codeBase ? payload.codeBase + ' · ' : '') +
+    'листов: ' + svgs.length + ' · позиций: ' + payload.items.length +
+    (payload.builtAt ? ' · собран ' + new Date(payload.builtAt).toLocaleString('ru-RU',
+      { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+  // Марка каждого листа — по границам разделов: они идут подряд, поэтому
+  // достаточно помнить, где кончился предыдущий.
+  var mkOf = [], prev = 0;
+  made.forEach(function (m) {
+    for (var i = prev; i < m.to; i++) mkOf[i] = m.mk;
+    prev = m.to;
+  });
+  out.innerHTML = svgs.map(function (s, i) {
+    var mk = mkOf[i] || 'mep';
+    var first = (i === 0 || mkOf[i - 1] !== mk);
+    return '<div class="paper" data-mk="' + mk + '"' +
+      (first ? ' id="sec-' + mk + '"' : '') + '>' + s + '</div>';
+  }).join('');
+
+  var secPrev = 0;
+  document.getElementById('bar_secs').innerHTML = made.map(function (m) {
+    var pages = m.to - secPrev; secPrev = m.to;
+    return '<span class="sec"><a href="#sec-' + m.mk + '">' + MARKS_ORDER[m.mk] +
+      ' · ' + pages + ' л.</a>' +
+      '<button title="Напечатать только этот раздел" onclick="printSection(\'' + m.mk +
+      '\')">⎙</button></span>';
+  }).join('');
+} else {
+  document.getElementById('bar_title').textContent = 'Нет данных для печати';
+  document.getElementById('bar_note').textContent = 'Вернитесь в калькулятор и выберите «Выпустить проект».';
+  document.querySelectorAll('button[onclick*="print"]').forEach(function (b) { b.hidden = true; });
+}
+
+// Печать одного раздела: помечаем его листы и на время печати прячем
+// остальные. Возврат — по afterprint; в браузерах, где события нет,
+// страховка по таймеру, иначе комплект остался бы урезанным на экране.
+function printSection(mk) {
+  var all = document.querySelectorAll('.paper');
+  for (var i = 0; i < all.length; i++)
+    all[i].classList.toggle('print-me', all[i].getAttribute('data-mk') === mk);
+  document.body.classList.add('print-one');
+  var back = function () {
+    document.body.classList.remove('print-one');
+    for (var j = 0; j < all.length; j++) all[j].classList.remove('print-me');
+    window.removeEventListener('afterprint', back);
+  };
+  window.addEventListener('afterprint', back);
+  setTimeout(back, 60000);
+  window.print();
+}
+</script>
+</body>
+</html>

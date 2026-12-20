@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'heatcalc-v42.19';
+﻿const CACHE_NAME = 'heatcalc-v42.20';
 // Подложки планов этажей — отдельным кэшем, который переживает смену версии
 // приложения. В общем кэше они терялись бы при каждом выпуске, а это как раз
 // то, что монтажник открывает на объекте, где связи может не быть.
@@ -369,6 +369,27 @@ const ASSETS = [
   '/start.html',
   '/style.css',
   '/app.min.js',
+  '/project.html',
+  '/project_sheets.js?v=5.0',
+  '/project_layout.js?v=5.0',
+  '/project_nodes3d.js?v=3.0',
+  '/project_plans.js?v=5.0',
+  '/boiler_wall.js?v=1.4',
+  '/water_hydro.js?v=1.7',
+  '/img/nodes3d/print.json',
+  '/img/nodes3d/boiler_front_SR_front.jpg',
+  '/img/nodes3d/boiler_front_CSR_front.jpg',
+  '/img/nodes3d/boiler_front_DC_front.jpg',
+  '/img/nodes3d/boiler_front_SRCSR_front.jpg',
+  '/img/nodes3d/boiler_front_SRDC_front.jpg',
+  '/img/nodes3d/boiler_front_SRSR_front.jpg',
+  '/img/nodes3d/boiler_front_SRSRCSR_front.jpg',
+  '/img/nodes3d/boiler_front_SRSRDC_front.jpg',
+  '/img/nodes3d/boiler_dhw_front.jpg',
+  '/boiler_room_list.js?v=1.1',
+  '/heat_reference.js?v=2',
+  '/project_tools.js?v=2',
+  '/project_tools.css?v=2',
   '/antifraud.js',
   '/session_track.js',
   '/subscription.js',

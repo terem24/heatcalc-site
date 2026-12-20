@@ -897,7 +897,7 @@
 </div>
 
 <script src="water_hydro.js?v=1.7"></script>
-<script src="project_plans.js?v=1.51"></script>
+<script src="project_plans.js?v=5.0"></script>
 <script>
 'use strict';
 // Доступ к проектированию. Своей авторизации у страницы нет, поэтому отметку
@@ -1848,6 +1848,7 @@ function refreshAutoFixtures() {
       gen.forEach(function (q) {
         cnt[q.t] = (cnt[q.t] || 0) + 1;
         q.k = q.t + '#' + (cnt[q.t] - 1);                 // ключ для положения, которое поставил монтажник
+        if (c.rises && Number.isFinite(c.rises[q.t])) q.sewerRiseMm = c.rises[q.t];
         var o = c.pos && c.pos[q.k];
         if (o) { q.x = o.x; q.y = o.y; q.ang = o.ang || 0; }
       });
@@ -9902,7 +9903,7 @@ function wwInit() {
     old.forEach(function (o) { if (c.id != null && o.id === c.id) prev = o; });
     var fx = {};
     for (var k in (c.fixtures || {})) fx[k] = +c.fixtures[k] || 0;
-    return { id: c.id, name: c.name, kind: c.kind, fixtures: fx, fl: prev ? prev.fl : null, zone: prev ? prev.zone : null, nz: prev ? !!prev.nz : false, pos: prev ? prev.pos : undefined };
+    return { id: c.id, name: c.name, kind: c.kind, fixtures: fx, fl: prev ? prev.fl : null, zone: prev ? prev.zone : null, nz: prev ? !!prev.nz : false, rises: prev && prev.rises, pos: prev ? prev.pos : undefined };
   });
   f0.water = w;
   wwSynced = true;
@@ -10514,6 +10515,15 @@ function wwRefresh() {
   draw();
   wsAskCheck();
 }
+function wwSetRise(i, type, input) {
+  const w = wwInit(), c = w.cards[i];
+  if (!c || !input.reportValidity()) return;
+  c.rises = c.rises || {};
+  if (input.value === '') delete c.rises[type];
+  else c.rises[type] = input.valueAsNumber;
+  w.touched = true;
+  wwRefresh();
+}
 function wwFix(i, k, d) {
   var w = wwInit(), c = w.cards[i];
   if (!c) return;
@@ -10725,6 +10735,22 @@ function wwChips(w, ci) {
       '<b onclick="wwFix(' + ci + ',\'' + fx[0] + '\',1)">+</b></span>';
   });
   d.innerHTML = h;
+  const detail = document.createElement('details');
+  detail.style.flexBasis = '100%';
+  detail.innerHTML = '<summary style="cursor:pointer">Подъём канализации, мм</summary>' +
+    '<div>Добавляется к длине трассы на плане для каждого прибора. Без значения учтён только план.</div>';
+  WW_FIX.forEach(([type,name])=>{
+    if (!(+c.fixtures[type]>0) || type === 'toiletHot') return;
+    const field = document.createElement('input');
+    field.type='number'; field.min='0'; field.step='1'; field.placeholder='—';
+    field.style.width='74px';
+    if (c.rises && Number.isFinite(c.rises[type])) field.value=c.rises[type];
+    field.onchange=()=>wwSetRise(ci,type,field);
+    const row=document.createElement('label');
+    row.style.cssText='display:flex;justify-content:space-between;align-items:center;margin-top:4px';
+    row.append(name,field);detail.append(row);
+  });
+  if (detail.querySelector('input')) d.append(detail);
   return d;
 }
 
@@ -11993,7 +12019,7 @@ if (UFH && F().img && fsPref() !== '0') setTimeout(fsAuto, 0);
 <script src="plan_furniture.js?v=1.1"></script>
 <script src="weather_env.js?v=1.1"></script>
 <script src="plan_3d.js?v=1.52"></script>
-<script src="boiler_wall.js?v=1.3"></script>
+<script src="boiler_wall.js?v=1.4"></script>
 <script src="plan_routes.js?v=1.0"></script>
 <script src="plan_walk.js?v=1.6"></script>
 <script src="plan_layout.js?v=1.3"></script>

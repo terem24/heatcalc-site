@@ -1,0 +1,56 @@
+{
+  "boiler_front_SR": {
+    "front": {
+      "w": 1800,
+      "h": 2880
+    }
+  },
+  "boiler_front_CSR": {
+    "front": {
+      "w": 1800,
+      "h": 2880
+    }
+  },
+  "boiler_front_DC": {
+    "front": {
+      "w": 1800,
+      "h": 2880
+    }
+  },
+  "boiler_front_SRCSR": {
+    "front": {
+      "w": 1800,
+      "h": 2880
+    }
+  },
+  "boiler_front_SRDC": {
+    "front": {
+      "w": 1800,
+      "h": 2880
+    }
+  },
+  "boiler_front_SRSR": {
+    "front": {
+      "w": 1800,
+      "h": 2880
+    }
+  },
+  "boiler_front_SRSRCSR": {
+    "front": {
+      "w": 1800,
+      "h": 2880
+    }
+  },
+  "boiler_front_SRSRDC": {
+    "front": {
+      "w": 1800,
+      "h": 2880
+    }
+  },
+  "boiler_dhw": {
+    "front": {
+      "w": 1800,
+      "h": 1578
+    }
+  }
+}
