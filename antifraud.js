@@ -83,13 +83,16 @@ window.AntiFraud = (() => {
             if (time) query = query.gte(time, since);
             return query.order(key);
         }, alive);
-        const [users, hits, sessions] = await Promise.allSettled([
+        const [users, hits, sessions, payments] = await Promise.allSettled([
             all('users', 'id,first_name,last_name,middle_name,username,email,phone,created_at,account_type', 'id'),
             all('device_hits', 'visit,user_id,device_id,ip,at', 'visit', 'at'),
-            all('user_sessions', 'id,user_id,device', 'id', 'started_at')
+            all('user_sessions', 'id,user_id,device', 'id', 'started_at'),
+            readAll(() => db.rpc('unconfirmed_payments', {p_days:0}, {count:'exact'})
+                .order('created_at',{ascending:false}).order('id'), alive)
         ]);
         if (users.status === 'rejected') throw users.reason;
         const result = analyze(users.value, hits.value || [], sessions.value || []);
+        result.payments = payments.status === 'fulfilled' ? payments.value : null;
         result.noHits = hits.status === 'rejected';
         result.noSessions = sessions.status === 'rejected';
         return result;
@@ -130,6 +133,71 @@ window.AntiFraud = (() => {
     }
     </style>`;
 
+    async function paymentPermission(box, app, db, userId) {
+        const owner = () => app.getAdminRole() === 'super_admin';
+        if (!owner() && app.getAdminRole() !== 'admin') return;
+        try {
+            const { data: row, error } = await db.from('payment_grace_state')
+                .select('reason,retry_at,version').eq('user_id',userId).maybeSingle();
+            if (error) throw error;
+            if (!box.isConnected) return;
+            const pending = !!row?.retry_at;
+            const reason = { advance:'Аванс уже выдан', rejected:'Заявка отклонена', removed:'Профи снят вручную' };
+            const text = !row ? 'Лимит аванса свободен' : pending ? 'Разрешён один дополнительный аванс' :
+                (reason[row.reason] || 'Аванс закрыт') + '. Повтор закрыт';
+            box.innerHTML = '<strong>«Я оплатил» · ' + esc(text) + '</strong>';
+            if (!owner() || !row) return;
+            const button = document.createElement('button');
+            button.className = 'admin-btn';
+            button.type = 'button';
+            button.style.cssText = 'display:block;margin-top:7px;white-space:normal;height:auto;padding:8px 12px';
+            button.textContent = pending ? 'Отозвать разрешение на аванс' : 'Разрешить ещё один аванс';
+            box.appendChild(button);
+            button.onclick = async () => {
+                if (button.disabled || !owner()) return;
+                button.disabled = true;
+                try {
+                    const ok = await app.confirm(pending
+                        ? 'Отменить неиспользованное разрешение? Текущий доступ сохранится.'
+                        : 'Следующая подходящая заявка даст Профи на 24 часа или один расчёт до проверки оплаты. Разрешение действует один раз. Пробный период и статус оплаты не изменятся.',
+                        'Аванс по кнопке «Я оплатил»', pending ? 'Отозвать' : 'Разрешить');
+                    if (!ok || !box.isConnected || !owner()) return;
+                    const { error } = await db.rpc('set_payment_grace_retry', {
+                        p_user_id:userId, p_allow:!pending, p_version:row.version
+                    });
+                    if (error) throw error;
+                    if (box.isConnected) await Promise.all([paymentPermission(box,app,db,userId),app.renderAdminTariffHistory(userId)]);
+                } catch (e) {
+                    if (box.isConnected) await paymentPermission(box,app,db,userId);
+                    app.alert(e?.code === '42501' ? 'Изменить разрешение может только владелец.' :
+                        'Проверьте текущее состояние аванса. Заявка могла измениться.');
+                } finally { button.disabled = false; }
+            };
+        } catch (e) { box.textContent = 'Не удалось проверить доступ по кнопке «Я оплатил».'; }
+    }
+
+    function paymentRow(row, u, person) {
+        const fmt = t => new Date(t).toLocaleString('ru-RU', {
+            timeZone:'Europe/Moscow', dateStyle:'short', timeStyle:'short'
+        });
+        const plan = ({month:'Месяц',year:'Год',object:'Один расчёт'})[row.plan] || row.plan || 'Тариф не указан';
+        const amount = row.rub == null ? '' : ' · ' + Number(row.rub).toLocaleString('ru-RU') + ' ₽';
+        const rejected = row.status === 'rejected';
+        const type = row.benefit === 'object' ? 'Один расчёт' : 'Профи на 24 часа';
+        const period = row.starts_at ? fmt(row.starts_at) + ' — ' + (row.ends_at ? fmt(row.ends_at) : 'срок не указан') + ' МСК' :
+            rejected ? 'Смета не открывалась' : 'Смета ещё не выбрана';
+        const details = row.benefit === 'none' ? 'Аванс не выдавался' :
+            esc(type + ' · ' + period) + (row.starts_at ?
+            '<div>Создано смет · ' + Number(row.saved) + ' &nbsp; Выгружено или отправлено смет · ' + Number(row.exported) +
+            '</div><div>PDF / печать · ' + Number(row.pdf) + ' &nbsp; Excel · ' + Number(row.excel) + ' &nbsp; Отправки · ' + Number(row.links) + '</div>' : '');
+        return `<section class="af-box"><div class="af-row"><span class="af-badge">${rejected ? 'Отклонена' : 'Ждёт проверки'}</span>
+            ${row.is_test ? '<span class="af-badge">Тест</span>' : ''}<strong>${esc(plan)}${esc(amount)}</strong>
+            <span>${esc(fmt(row.created_at))} МСК</span></div>
+            <div class="af-note">${details}</div>
+            ${u ? person(u) : '<div>Без привязки к профилю</div>'}
+            ${row.email && row.email !== u?.email ? '<small>Почта заявки · ' + esc(row.email) + '</small>' : ''}</section>`;
+    }
+
     function mount(root, app, db) {
         const allowed = () => ['super_admin', 'admin'].includes(app.getAdminRole()) &&
             app.tabVisibleFor('antifraud', app.getAdminRole(), app.isAnalyticsOwner());
@@ -143,7 +211,7 @@ window.AntiFraud = (() => {
             <div class="af-row"><h3 class="af-title">Антифрод</h3>
             <select aria-label="Период журнала">${[7, 30, 90].map(n => `<option value="${n}" ${state.days === n ? 'selected' : ''}>${n} дней</option>`).join('')}</select>
             <button type="button" data-action="reload">Обновить</button></div>
-            <p class="af-note">Только наблюдение. Совпадение может объясняться общим компьютером или сетью. Период относится к визитам, контакты сверяются по всем профилям.</p>
+            <p class="af-note">Только наблюдение. Совпадение может объясняться общим компьютером или сетью. Период относится к визитам. Контакты и неподтверждённые оплаты проверяются за всё время.</p>
             <div class="af-row"><input type="search" aria-label="Поиск аккаунтов" placeholder="ФИО, почта, телефон, IP или ID" autocomplete="off">
             <button type="button" data-action="reset">Сбросить</button></div>
             <div class="af-result" aria-live="polite"></div>`;
@@ -173,8 +241,24 @@ window.AntiFraud = (() => {
                 (!q || g.key.includes(q) || [...g.members.keys()].some(id => ids.has(id))));
             const filtered = groups.filter(g => state.kind === 'all' || g.kind === state.kind);
             const tab = (k, label, n) => `<button type="button" data-kind="${k}" aria-pressed="${state.kind === k}">${label} · ${n}</button>`;
+            const payments = (data.payments || []).filter(r => (!state.userId || r.user_id === state.userId) &&
+                (!q || ids.has(r.user_id) || [r.email,r.id,r.user_id].some(v => v?.toLowerCase().includes(q))));
             const badges = tab('all','Все группы',groups.length) + Object.keys(kinds).map(k =>
-                tab(k, kinds[k], groups.filter(g => g.kind === k).length)).join('');
+                tab(k, kinds[k], groups.filter(g => g.kind === k).length)).join('') +
+                tab('payments','Неподтверждённые оплаты',data.payments ? payments.length : '—');
+            if (state.kind === 'payments') {
+                const pending = payments.filter(r => r.status === 'requested').length;
+                output.innerHTML = '<div class="af-tabs">' + badges + '</div>' +
+                    (state.userId ? '<button type="button" data-action="reset">Все аккаунты</button>' : '') +
+                    (!data.payments ? '<p role="alert">Заявки недоступны. Нажмите «Обновить».</p>' :
+                    '<p class="af-note">За всё время · Ждут проверки ' + pending + ' · Отклонены ' + (payments.length - pending) +
+                    ' · С авансом ' + payments.filter(r => r.benefit !== 'none').length +
+                    '<br>Сметы считаются один раз за время аванса. PDF, Excel и отправки считаются по действиям. Повторный доступ меняется в карточке пользователя.</p>' +
+                    (payments.slice(0,limit).map(r => paymentRow(r, people.get(r.user_id), person)).join('') ||
+                        '<p class="af-note">Нет неподтверждённых заявок по выбранным условиям.</p>') +
+                    (payments.length > limit ? '<button type="button" data-action="more">Показать ещё</button>' : ''));
+                return;
+            }
             let html = '';
             if (noHits) html += '<p role="alert">Журнал устройств недоступен. Показаны только совпадения контактов.</p>';
             if (noSessions) html += '<p role="alert">Не удалось загрузить визиты для сверки.</p>';
@@ -229,7 +313,7 @@ window.AntiFraud = (() => {
         input.oninput = () => {
             state.query = input.value;
             state.userId = null;
-            state.kind = 'all';
+            if (state.kind !== 'payments') state.kind = 'all';
             limit = 20;
             render();
         };
@@ -252,5 +336,5 @@ window.AntiFraud = (() => {
         };
         reload();
     }
-    return { mount, analyze, load };
+    return { mount, analyze, load, paymentPermission };
 })();

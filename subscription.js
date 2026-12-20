@@ -1944,7 +1944,7 @@ const Subscription = {
     rejectRequest: async function (id) {
         if (!this.canEdit()) return;
         const row = ((this._pay && this._pay.rows) || []).find(r => r.id === id);
-        const graceOn = row && row.grace_until && new Date(row.grace_until) > new Date();
+        const graceOn = row && row.grace_until && !row.grace_ended_at && new Date(row.grace_until) > new Date();
         if (!await app.confirm('Отметить заявку как неоплаченную (отклонить)?' + (graceOn ? ' Профи на 24 часа, включённый по этой заявке, будет снят сразу.' : '') + (row && row.grace_object ? ' Кредит «Один расчёт», выданный авансом, будет снят.' : ''))) return;
         try {
             // Снять 24 часа: вернуть прежний срок, если он ещё идёт, иначе закончить сейчас
@@ -1953,9 +1953,10 @@ const Subscription = {
                 if (u) {
                     const prev = row.grace_prev_ends ? new Date(row.grace_prev_ends) : null;
                     const end = prev && prev > new Date() ? prev : new Date();
-                    const { error: uErr } = await supabaseClient.from('users').update({ demo_ends_at: end.toISOString() }).eq('id', u.id);
+                    const { data: restored, error: uErr } = await supabaseClient.from('users').update({ demo_ends_at: end.toISOString() })
+                        .eq('id', u.id).eq('demo_ends_at', row.grace_until).select('id');
                     if (uErr) throw uErr;
-                    u.demo_ends_at = end.toISOString();
+                    if (restored?.length) u.demo_ends_at = end.toISOString();
                 }
             }
             // «Один расчёт» авансом: свободный кредит убрать, уже открытую смету закрыть
@@ -2463,7 +2464,7 @@ const Subscription = {
 
         const plans = this.settings().plans;
         const rows = this._pay.rows;
-        const graceChip = r => (r.status === 'requested' && r.grace_until) ? `<div style="font-size:11px; color:#059669; margin-top:3px;">${new Date(r.grace_until) > new Date() ? 'Профи на 24 ч до ' + this.fmtDateTime(r.grace_until) : 'Профи на 24 ч закончился ' + this.fmtDateTime(r.grace_until)}</div>` : '';
+        const graceChip = r => (r.status === 'requested' && r.grace_until && !r.grace_ended_at) ? `<div style="font-size:11px; color:#059669; margin-top:3px;">${new Date(r.grace_until) > new Date() ? 'Профи на 24 ч до ' + this.fmtDateTime(r.grace_until) : 'Профи на 24 ч закончился ' + this.fmtDateTime(r.grace_until)}</div>` : '';
         const statusChip = r => (r.status === 'paid' ? this.chip('оплачено', '#10B981') : (r.status === 'rejected' ? this.chip('отклонено', '#64748B') : this.chip('ждёт', '#D97706'))) + graceChip(r);
         const trs = rows.length ? rows.map(r => {
             const u = this.userByEmail(r.email);
