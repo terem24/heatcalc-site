@@ -23389,6 +23389,30 @@ button.pr-count:hover, button.pr-count:focus-visible { background:#488bf02b; tex
     #pr_sales .pr-quote :is(th,td) { font-size:11px; padding:9px 2px; }
     #pr_sales .pr-quote :is(th,td):last-child { display:none; }
 }
+/* На телефоне каждая кнопка получает три показателя с подписями. */
+#pr_sales .pr-return-buttons caption { display:block; text-align:left; font-size:14px; font-weight:650; padding:8px 0 6px; }
+#pr_sales .pr-return-buttons td:last-child { font-weight:650; font-variant-numeric:tabular-nums; }
+@media screen and (min-width:900px) {
+    #pr_sales .pr-return-buttons caption { display:table-caption; }
+    #pr_sales .pr-return-buttons th:first-child { width:40%; }
+    #pr_sales .pr-return-buttons :is(th,td):last-child { display:table-cell; width:23%; }
+}
+@media screen and (max-width:899.98px) {
+    #pr_sales .pr-return-buttons tbody tr {
+        display:grid !important; grid-template-columns:repeat(3,minmax(0,1fr)) !important;
+        padding:10px 8px 6px !important;
+    }
+    #pr_sales .pr-return-buttons tr::after { content:none; }
+    #pr_sales .pr-return-buttons th:first-child {
+        grid-column:1/-1; width:auto; padding:0 2px 8px; font-size:13px;
+    }
+    #pr_sales .pr-return-buttons tr td, #pr_sales .pr-return-buttons tr td:last-child {
+        display:block; text-align:center !important; border:0 !important; font-size:16px;
+    }
+    #pr_sales .pr-return-buttons tr td::before {
+        text-transform:none; letter-spacing:0; font-size:11px; font-weight:500;
+    }
+}
 #pr_drill {
     --prd-border:color-mix(in srgb,var(--text-main) 13%,transparent);
     --prd-surface:color-mix(in srgb,var(--text-main) 4%,var(--surface));

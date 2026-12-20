@@ -451,13 +451,16 @@ const PayReadiness = {
         }
         for (const r of rows) {
             if (r.action !== 'open' || !visits.has(r.visit) || !r.attempt || !r.plan || !['object','sub'].includes(r.group)) continue;
-            opens.set(r.attempt,r);
-            remember(r.id,{kind:'open', group:r.group, plan:r.plan, t:r.t, snapshot:r.snapshot});
+            // Человек может вернуться к разным объектам через разные кнопки.
+            // Сохраняем кнопку конкретного перехода до подтверждения его заявки.
+            const via = visits.get(r.visit).action;
+            opens.set(r.attempt,{...r,via});
+            remember(r.id,{kind:'open', via, group:r.group, plan:r.plan, t:r.t, snapshot:r.snapshot});
         }
         for (const r of rows) {
             const o = opens.get(r.attempt);
             if (!o) continue;
-            if (r.action === 'link') remember(r.id,{kind:'link', group:o.group, plan:o.plan, t:r.t, snapshot:r.snapshot});
+            if (r.action === 'link') remember(r.id,{kind:'link', via:o.via, group:o.group, plan:o.plan, t:r.t, snapshot:r.snapshot});
             if (r.action === 'request' && r.request) requests.set(r.id + '|' + r.request,{...o,recorded:r.t});
         }
         for (const p of payments || []) {
@@ -466,7 +469,7 @@ const PayReadiness = {
             const t = Date.parse(p.created_at), paid = Date.parse(p.paid_at);
             if (!(t >= o.t && t <= o.recorded)) continue;
             const ok = p.status === 'paid' && Number(p.paid_rub) > 0 && day(paid) >= day(o.t) && day(paid) <= day(now);
-            remember(id,{kind:'request', t, group:o.group, plan:o.plan, snapshot:o.snapshot,
+            remember(id,{kind:'request', via:o.via, t, group:o.group, plan:o.plan, snapshot:o.snapshot,
                 amount:ok ? Number(p.paid_rub) : 0, status:ok ? 'paid' : p.status === 'paid' ? 'unknown' : p.status});
         }
         stages.returnActivity = people;
@@ -475,6 +478,10 @@ const PayReadiness = {
         stages.retClosed = select(e => e.kind === 'closed');
         stages.retConverted = select(e => e.kind === 'return' && e.matched);
         stages.retUsers = select(e => e.kind === 'return');
+        for (const [prefix,via] of [['retEdit','edit'],['retView','view']]) {
+            stages[prefix] = select(e => e.kind === 'return' && e.via === via);
+            stages[prefix+'Paid'] = select(e => e.status === 'paid' && e.via === via);
+        }
         stages.retOpen = select(e => e.kind === 'open');
         stages.retLink = select(e => e.kind === 'link');
         stages.retPaid = select(e => e.status === 'paid');
@@ -494,6 +501,13 @@ const PayReadiness = {
         const pct = (value,base) => !base ? '—' : (value && 100*value/base < 0.1 ? '&lt;0,1' :
             (100*value/base).toLocaleString('ru-RU',{maximumFractionDigits:1})) + ' %';
         const ratio = value => n ? pct(value,n) + ' от вернувшихся' : '—';
+        const buttonRow = (key,label) => {
+            const paidKey = key + 'Paid';
+            return `<tr><th scope="row">${label}</th>
+                <td data-l="Нажали">${count(key,'Нажали «'+label+'»')}</td>
+                <td data-l="Оплатили">${payments ? count(paidKey,'Оплатили после «'+label+'»') : '—'}</td>
+                <td data-l="Конверсия">${payments ? pct(s[paidKey].size,s[key].size) : '—'}</td></tr>`;
+        };
         return `<section class="pr-quote" id="pr_returns">
             ${title}
             <div class="pr-legend">Уникальные клиенты за период. Нажмите на число, чтобы увидеть людей и их сметы.</div>
@@ -515,10 +529,16 @@ const PayReadiness = {
                     <span>На проверке <b>${count('retWaiting','Заявки на проверке после возврата')}</b></span>` : ''}
             </div>
             <div class="ad-sub">По QR-коду можно оплатить без нажатия «Оплатить». В оплатах учитываем оба способа.</div>
+            <table class="pr-return-buttons">
+                <caption>Конверсия в оплату по кнопкам карточки</caption>
+                <thead><tr><th scope="col">Кнопка</th><th scope="col">Нажали</th><th scope="col">Оплатили</th><th scope="col">Конверсия</th></tr></thead>
+                <tbody>${buttonRow('retEdit','Продолжить расчёт')}${buttonRow('retView','Получить смету')}</tbody>
+            </table>
+            <div class="ad-sub">Конверсия — доля оплативших среди нажавших кнопку. Клиент может быть в обеих строках. Оплату учитываем по кнопке, с которой он перешёл к этой заявке.</div>
             <details class="pr-info"><summary>Как считаем возвраты</summary>
             <p>С версии 19.98 показ учитывается, когда в открытой вкладке видна хотя бы половина карточки и её центр не перекрыт, либо при нажатии на карточку. Закрытием считаем только нажатие на крестик.</p>
             <p>Доля вернувшихся — процент увидевших карточку, которые нажали одну из её двух кнопок. Для этой доли показ и переход с той же карточки должны попасть в выбранный период. Один человек может закрыть одну карточку и вернуться через другую.</p>
-            <p>С версии 19.97 считаем нажатия «Продолжить расчёт» и «Получить смету» на карточке. Повторные переходы одного человека учитываем один раз на каждом этапе.</p>
+            <p>С версии 19.97 считаем нажатия «Продолжить расчёт» и «Получить смету» на карточке. Повторные нажатия одного человека на одну кнопку считаем один раз. Если разовая покупка недоступна, вторая кнопка называется «Открыть КП». В общем итоге человек учитывается один раз.</p>
             <p>Учитываем переход из этой сметы в оплату в той же вкладке до смены расчёта или перезагрузки, максимум в течение суток. Проверяем аккаунт, расчёт, тариф и номер заявки. Заявка «Я оплатил» попадёт в оплаты после подтверждения положительной суммы.</p>
             <p>Период и магазин задаются выше. Возврат и следующие действия должны попасть в выбранный период. Регистрация могла быть раньше.</p></details>
         </section>`;
@@ -609,6 +629,7 @@ const PayReadiness = {
         for (const e of raw.estimates) add(saved, e.user_id, e);
         for (const p of raw.payments || []) add(payments, users.get(p.user_id)?.id, p);
         const group = key.match(/^(object|sub)/)?.[1];
+        const via = key.startsWith('retEdit') ? 'edit' : key.startsWith('retView') ? 'view' : null;
         const fromReturn = key.startsWith('ret');
         const fromQuote = fromReturn || /^(q[A-Z]|object|sub)/.test(key);
         return [...ids].map(id => {
@@ -616,13 +637,14 @@ const PayReadiness = {
             const name = [u?.first_name,u?.last_name].filter(Boolean).join(' ') || u?.username || (u ? 'Без имени' : 'Профиль недоступен');
             const contact = [u?.email, u?.city || u?.region].filter(Boolean).join(' · ');
             const estimates = (saved.get(uid) || []).sort((a,b) => Date.parse(b.created_at)-Date.parse(a.created_at));
-            const events = ((fromReturn ? stages.returnActivity : stages.activity)?.get(uid) || []).filter(e => !group || e.group === group);
+            const events = ((fromReturn ? stages.returnActivity : stages.activity)?.get(uid) || [])
+                .filter(e => (!group || e.group === group) && (!via || e.via === via));
             const survey = key === 'respondents' || key.startsWith('reason-');
             const actions = survey ? [stages.answers.get(uid)] : events.filter(e => {
                 if (key === 'retShown') return e.kind === 'shown';
                 if (key === 'retClosed') return e.kind === 'closed';
                 if (key === 'retConverted') return e.kind === 'return' && e.matched;
-                if (key === 'retUsers') return e.kind === 'return';
+                if (['retUsers','retEdit','retView'].includes(key)) return e.kind === 'return';
                 if (key === 'retOpen') return e.kind === 'open';
                 if (key === 'retLink' || key === 'retUnpaid') return e.kind === 'link';
                 if (key === 'qLegacy') return e.kind === 'legacy';
