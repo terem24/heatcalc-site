@@ -1,39 +1,39 @@
-/**
- * plan_trace.js - «Обвести по подложке» (этап 6): стены из растра плана без распознавания моделью.
- *
- * Берёт ту же карту тёмных пикселей, что и «зона по клику» (getMask), и ищет в ней стены, идущие по горизонтали
- * и вертикали (так нарисовано почти любое жилое здание):
- *  - залитая стена - полоса тёмных пикселей толщиной 7-65 см;
- *  - стена двойной линией - две тонкие параллельные линии на расстоянии 7-60 см (так её рисуют в САПР).
- * Полосы собираются по строкам (и по столбцам) из длинных прямых отрезков, склеиваются через проёмы,
- * концы подтягиваются к осям встречных стен. Одиночные линии (размерные цепочки, мебель) отбрасываются:
- * стена должна связываться с другими стенами. Разрыв в стене до 3,2 м становится проёмом (дверь или окно по
- * ширине), чтобы контур комнаты замкнулся; тип проёма - догадка, правится рукой.
- *
- * Результат кладётся в f.walls через wallsImport (plan_walls.js), отменяется Ctrl+Z одним шагом.
- * Наклонные стены не ищутся: их дорисовывают руками.
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function (G) {
   'use strict';
 
-  if (!G.wallsEnabled) return;   // только при включённой отрисовке ТП (см. plan_walls.js)
+  if (!G.wallsEnabled) return;   
 
-  var MAXGAP_M = 3.2;        // разрыв, который считаем проёмом
-  var MINGAP_M = 0.5;        // меньше - просто склеиваем (штриховка, обрыв линии, простенок между окнами)
-  var MIN_WALL_M = 0.8;      // короче стену не заводим
-  var T_MIN = 0.07, T_MAX = 0.65;   // толщина залитой полосы, м
-  var PAIR_MIN = 0.09, PAIR_MAX = 0.60;   // расстояние между линиями двойной стены, м
+  var MAXGAP_M = 3.2;        
+  var MINGAP_M = 0.5;        
+  var MIN_WALL_M = 0.8;      
+  var T_MIN = 0.07, T_MAX = 0.65;   
+  var PAIR_MIN = 0.09, PAIR_MAX = 0.60;   
 
-  /**
-   * Кандидаты-стены по одному направлению (горизонтальному: bar - маска W x H, индекс y * W + x).
-   *  1. Оставляем только пиксели из длинных горизонтальных отрезков (>= 45 см): отсекает перпендикулярные
-   *     стены, текст, мебель.
-   *  2. В каждом столбце берём вертикальные отрезки оставшегося и измеряем их толщину. Толщина 7-65 см - тело стены,
-   *     тоньше - линия (для двойной стены).
-   *  3. Соседние столбцы с одинаковыми краями (+-2 px) склеиваем в цепочку. Окно или проём - место, где цепочка
-   *     обрывается: толщина там другая.
-   * Возвращает [{ c: ось (строка), a, b: начало и конец по оси, t: толщина, solid }] в пикселях маски.
-   */
+   
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
   function candidates(bar, W, H, m) {
     var lmin = Math.max(5, Math.round(0.45 * m)), x, y;
     var keep = new Uint8Array(W * H);
@@ -76,11 +76,11 @@
       if (c.n / m < 0.25) return;
       res.push({ c: (c.sy0 + c.sy1) / (2 * c.n) + 0.5, a: c.a, b: c.last, t: (c.sy1 - c.sy0) / c.n + 1, solid: true });
     });
-    // двойная линия: две тонкие цепочки с общим протяжением на расстоянии 9-60 см
+    
     var tl = thin.filter(function (c) { return c.n / m >= MIN_WALL_M; }).map(function (c) {
       return { y: (c.sy0 + c.sy1) / (2 * c.n), a: c.a, b: c.last };
     }).sort(function (p, q) { return p.y - q.y; });
-    // частая решётка параллельных тонких линий (ступени лестницы, штриховка) - не стены
+    
     var dense = tl.map(function (A, i) {
       var cnt = 0;
       tl.forEach(function (B, j) {
@@ -111,10 +111,10 @@
     return res;
   }
 
-  /**
-   * Два параллельных кандидата ближе 0,9 м друг к другу и с общим протяжением - это одна стена и её «тень»
-   * (пара размерных линий рядом со стеной, штриховка): остаётся более толстый.
-   */
+   
+ 
+ 
+ 
   function dedupe(list, m) {
     var drop = [];
     for (var i = 0; i < list.length; i++) for (var j = i + 1; j < list.length; j++) {
@@ -128,7 +128,7 @@
     return list.filter(function (_, k) { return !drop[k]; });
   }
 
-  /** Склейка попавших на одну ось отрезков; разрывы становятся проёмами. */
+   
   function merge(list, m, kindOf) {
     list.sort(function (p, q) { return p.c - q.c; });
     var groups = [];
@@ -158,17 +158,17 @@
     return out;
   }
 
-  /** Одна стена, найденная дважды (тело и более тонкая «тень» внутри него): остаётся более толстая. */
+   
   function dedupeSegs(list, m) {
     var drop = [];
     for (var i = 0; i < list.length; i++) for (var j = 0; j < list.length; j++) {
       if (i === j || drop[i] || drop[j]) continue;
       var p = list[i], q = list[j];
-      if (p.t < q.t || (p.t === q.t && i > j)) continue;          // p - более толстая (или первая при равных)
+      if (p.t < q.t || (p.t === q.t && i > j)) continue;          
       if (Math.abs(p.c - q.c) > Math.max(p.t, q.t) * 0.9 + 2) continue;
       var ov = Math.min(p.b, q.b) - Math.max(p.a, q.a) + 1;
       if (ov >= 0.7 * Math.min(p.b - p.a + 1, q.b - q.a + 1)) {
-        // более толстая забирает протяжение тонкой, чтобы не потерять проём между кусками
+        
         p.a = Math.min(p.a, q.a); p.b = Math.max(p.b, q.b); p.gaps = p.gaps.concat(q.gaps.filter(function (g) { return g[0] > p.a && g[1] < p.b; }));
         drop[j] = 1;
       }
@@ -176,10 +176,10 @@
     return list.filter(function (_, k) { return !drop[k]; });
   }
 
-  /**
-   * Оси параллельных стен ближе 10 см - одна линия (куски одной стены с разной измеренной толщиной).
-   * Ось становится средней, взвешенной по длине: узлы потом сходятся точно.
-   */
+   
+ 
+ 
+ 
   function alignAxes(list, m) {
     var sorted = list.slice().sort(function (p, q) { return p.c - q.c; }), i = 0;
     while (i < sorted.length) {
@@ -191,14 +191,14 @@
     }
   }
 
-  /** Конец отрезка тянем к оси ближайшей встречной стены: углы и Т-узлы сходятся в точку. */
+   
   function snapEnds(A, B, m) {
     var tol = 0.7 * m;
     A.forEach(function (s) {
       ['a', 'b'].forEach(function (e) {
         var best = null, bd = tol;
         B.forEach(function (p) {
-          if (s.c < p.a - 0.3 * m || s.c > p.b + 0.3 * m) return;     // ось s должна попадать в протяжение p
+          if (s.c < p.a - 0.3 * m || s.c > p.b + 0.3 * m) return;     
           var d = Math.abs(p.c - s[e]);
           if (d <= bd) { bd = d; best = p; }
         });
@@ -207,10 +207,10 @@
     });
   }
 
-  /**
-   * Свободный конец стены в пределах 1,6 м от встречной стены тянем до неё: так замыкается угол, где вместо
-   * стены дверной или оконный проём. Разрыв записывается проёмом.
-   */
+   
+ 
+ 
+ 
   function bridgeEnds(A, B, m, kindOf) {
     var tol = 0.25 * m, reach = 1.6 * m;
     A.forEach(function (s) {
@@ -219,7 +219,7 @@
         B.forEach(function (p) {
           if (s.c < p.a - 0.3 * m || s.c > p.b + 0.3 * m) return;
           var d = (p.c - s[e]) * dir;
-          if (Math.abs(p.c - s[e]) <= tol) joined = true;    // угол или Т-узел: дальше не тянем (иначе стена режет комнату насквозь)
+          if (Math.abs(p.c - s[e]) <= tol) joined = true;    
           else if (d > tol && d <= bd) { bd = d; best = p; }
         });
         if (joined || !best) return;
@@ -230,7 +230,7 @@
     });
   }
 
-  /** Стены, не связанные с остальными, и мелкие островки (размерные линии, мебель) отбрасываем. */
+   
   function keepNetwork(H, V, m) {
     var all = H.map(function (s) { return { s: s, h: true }; }).concat(V.map(function (s) { return { s: s, h: false }; }));
     var par = all.map(function (_, i) { return i; });
@@ -248,9 +248,9 @@
     return all.filter(function (p, i) { return total[find(i)] >= 5; });
   }
 
-  /**
-   * Стены плана этажа. Возвращает { segs:[{a,b,t,opens}], ... } в пикселях плана и метрах, или { error }.
-   */
+   
+ 
+ 
   function detect(fi) {
     var f = G.DATA.floors[fi], mask = G.getMask(fi);
     if (!mask) return { error: 'Подложка ещё загружается - повторите через секунду.' };
@@ -259,9 +259,9 @@
     var tr = new Uint8Array(W * H);
     for (y = 0; y < H; y++) for (x = 0; x < W; x++) tr[x * H + y] = bar[y * W + x];
     var H0 = candidates(bar, W, H, m), V0 = candidates(tr, H, W, m);
-    G.__traceDbg = { m: m, k: mask.k, W: W, H: H, H0: H0, V0: V0 };   // для отладки на реальных планах
-    var Hc = merge(dedupe(H0, m), m, windowKind(bar, W, H, m, true, mask));       // горизонтальные: c - строка (y), a..b - по x
-    var Vc = merge(dedupe(V0, m), m, windowKind(tr, H, W, m, false, mask));        // вертикальные: c - столбец (x), a..b - по y
+    G.__traceDbg = { m: m, k: mask.k, W: W, H: H, H0: H0, V0: V0 };   
+    var Hc = merge(dedupe(H0, m), m, windowKind(bar, W, H, m, true, mask));       
+    var Vc = merge(dedupe(V0, m), m, windowKind(tr, H, W, m, false, mask));        
     Hc = dedupeSegs(Hc, m); Vc = dedupeSegs(Vc, m);
     alignAxes(Hc, m); alignAxes(Vc, m);
     snapEnds(Hc, Vc, m); snapEnds(Vc, Hc, m);
@@ -283,11 +283,11 @@
     return { segs: segs, m: m };
   }
 
-  /**
-   * Окно или проём. По вектору PDF: у окна в разрыве стены вдоль неё идут две и больше линии рамы и подоконника, на
-   * всю ширину разрыва (у двери - линии полотна и дуга, вдоль стены их нет). Без вектора (картинка): две и больше строк
-   * почти сплошь тёмные.
-   */
+   
+ 
+ 
+ 
+ 
   function windowKind(bar, W, H, m, hz, mask) {
     if (mask && mask.dl) return vecWindowKind(mask, hz);
     return function (c, t, g0, g1) {
@@ -312,7 +312,7 @@
         if (ov <= 0) return;
         var lv = null;
         levels.forEach(function (v) { if (Math.abs(v.a - l.a) < 0.9) lv = v; });
-        if (!lv) levels.push({ a: l.a, cov: ov }); else lv.cov += ov;     // рама из нескольких кусков на одной линии
+        if (!lv) levels.push({ a: l.a, cov: ov }); else lv.cov += ov;     
       });
       return levels.filter(function (v) { return v.cov >= need; }).length >= 2 ? 'win' : 'door';
     };
@@ -320,8 +320,8 @@
 
   function median(a) { if (!a.length) return 0; a = a.slice().sort(function (p, q) { return p - q; }); return a[Math.floor(a.length / 2)]; }
 
-  /** «Обвести по подложке»: стены из растра в f.walls. */
-  /** Толщины стен по плану (м) - в первый этаж, где их читает plan_walls.js (extT/intT). */
+   
+   
   function keepThick(te, ti) {
     var fl0 = G.DATA && G.DATA.floors && G.DATA.floors[0];
     if (!fl0) return;
@@ -344,9 +344,9 @@
     if (had && !confirm('На этаже уже нарисовано стен: ' + had + '. Заменить их обводкой по подложке?')) return;
     var st = G.wallsImport(res.segs, { replace: !!had });
     var ti = st.thickInt.length ? Math.round(median(st.thickInt) * 100) / 100 : 0, te = st.thickExt.length ? Math.round(median(st.thickExt) * 100) / 100 : 0;
-    // толщины, снятые с подложки, - в данные плана: по ним комнаты считаются по внутренним граням стен. Без этого брались
-    // 0,40 из пирога и 0,15 по умолчанию, и на плане с наружными 0,29 и перегородками 0,10 комнаты выходили на 5-10 % меньше
-    // напечатанных (АБК, 05.12.2026). Толщину перегородок, заданную руками, не перебиваем.
+    
+    
+    
     keepThick(te, ti);
     var fm = function (x) { return String(Math.round(x * 10) / 10).replace('.', ','); };
     G.hint('<span class=ok>Обведено по подложке:</span> стен ' + st.n + ' (наружных ' + fm(st.ext) + ' м, внутренних ' + fm(st.int) + ' м), проёмов ' + st.opens +
@@ -356,21 +356,21 @@
   };
   G.wallsTraceDetect = detect;
 
-  /**
-   * «Найти внутренние стены»: наружный контур уже есть (обведён или нарисован), а перегородки и несущие стены внутри
-   * не нашлись - у них нет связной двойной линии по периметру, и «Обвести по подложке» их отбрасывает как одиночные.
-   * Те же кандидаты (залитая полоса 7-65 см или двойная линия), но:
-   *  - то, что уже совпадает с нарисованной стеной (ось ближе 35 см и общее протяжение), пропускается;
-   *  - берутся только стены, которые после подтяжки концов упираются в нарисованные (прямо или через другие новые);
-   *    одиночные линии - мебель, размеры, ступени - не связаны с контуром и отпадают;
-   *  - разрыв в стене - проём (дверь или окно по рамке), как и при обводке.
-   * Наклонные стены не ищутся.
-   */
-  /**
-   * Полосы заливки в маске: в каждой строке отрезки тёмного длиннее minRun, соседние строки с общим протяжением
-   * склеиваются в полосу; толщина полосы - в пределах thMin..thMax. Проще, чем candidates, и не страдает от соседних
-   * параллельных размерных линий (из-за них candidates считает стену «частой решёткой» и отбрасывает).
-   */
+   
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+   
+ 
+ 
+ 
+ 
   function bandCandidates(bar, W, H, m, thMin, thMax, minRun) {
     var runs = [], y, x;
     for (y = 0; y < H; y++) {
@@ -401,7 +401,7 @@
     return res;
   }
 
-  /** Часть отрезка s, не закрытая нарисованными стенами exist на той же оси (ось ближе 35 см): остаются куски длиннее 0,8 м. */
+   
   function subtractExisting(list, exist, m) {
     var out = [];
     list.forEach(function (s) {
@@ -430,13 +430,13 @@
     var m = f.pxPerM * mask.k, W = mask.w, H = mask.h, bar = mask.bar, k = mask.k, x, y;
     var tr = new Uint8Array(W * H);
     for (y = 0; y < H; y++) for (x = 0; x < W; x++) tr[x * H + y] = bar[y * W + x];
-    // перегородки тоньше 20 см от линий мебели и размеров не отличить: ищем стены толщиной 20-65 см
+    
     var THI = 0.20, MINRUN = Math.round(0.9 * m);
     var Hc = merge(dedupe(bandCandidates(bar, W, H, m, THI, T_MAX, MINRUN), m), m, windowKind(bar, W, H, m, true, mask));
     var Vc = merge(dedupe(bandCandidates(tr, H, W, m, THI, T_MAX, MINRUN), m), m, windowKind(tr, H, W, m, false, mask));
     Hc = dedupeSegs(Hc, m); Vc = dedupeSegs(Vc, m);
     alignAxes(Hc, m); alignAxes(Vc, m);
-    // нарисованные стены в тех же осях (маска), только горизонтальные и вертикальные
+    
     var eH = [], eV = [];
     (f.walls || []).forEach(function (w) {
       var dx = Math.abs(w.b[0] - w.a[0]), dy = Math.abs(w.b[1] - w.a[1]);
@@ -444,11 +444,11 @@
       else if (dy >= dx * 4) eV.push({ c: (w.a[0] + w.b[0]) / 2 * k, a: Math.min(w.a[1], w.b[1]) * k, b: Math.max(w.a[1], w.b[1]) * k, t: 0, gaps: [], ex: true });
     });
     var nH = subtractExisting(Hc, eH, m), nV = subtractExisting(Vc, eV, m);
-    // концы - к осям встречных стен (нарисованных и новых), затем короткие отбрасываем
+    
     snapEnds(nH, eV.concat(nV), m); snapEnds(nV, eH.concat(nH), m);
     nH = nH.filter(function (s) { return (s.b - s.a) / m >= MIN_WALL_M; });
     nV = nV.filter(function (s) { return (s.b - s.a) / m >= MIN_WALL_M; });
-    // связность с нарисованным контуром
+    
     var all = eH.map(function (s) { return { s: s, h: true }; }).concat(eV.map(function (s) { return { s: s, h: false }; }),
       nH.map(function (s) { return { s: s, h: true }; }), nV.map(function (s) { return { s: s, h: false }; }));
     var par = all.map(function (_, i) { return i; });
@@ -492,7 +492,7 @@
       return;
     }
     var st = G.wallsImport(res.segs, { replace: false });
-    // длину считаем по найденным отрезкам: часть из них редактор сразу относит к наружным, и разность «внутренних» вводит в заблуждение
+    
     var added = 0, pm = f.pxPerM, fm = function (x) { return String(Math.round(x * 10) / 10).replace('.', ','); };
     res.segs.forEach(function (sg) { added += Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]) / pm; });
     var ti = st.thickInt.length ? Math.round(median(st.thickInt) * 100) / 100 : 0;

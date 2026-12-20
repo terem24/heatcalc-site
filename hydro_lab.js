@@ -1,32 +1,32 @@
-/* hydro_lab.js — «Гидролаборатория»: расход и напор контуров на принципиальной схеме и график насоса.
- *
- * Зачем. Расход и напор каждого контура уже посчитаны (app.buildHydroCheckData — те же
- * числа, что в карточке «Проверка подбора»), но на самом листе их нет: в печать и PDF
- * схема уходит без них. Здесь три вещи:
- *   1. таблица «Характеристики контуров» на свободном поле листа — попадает в печать,
- *      PDF и полноэкранный режим, потому что они берут схему из DOM;
- *   2. выноска с полкой у контура, на который навели при включённой подсветке;
- *   3. график рабочей точки насоса в раскрытой строке «Проверки подбора» (только экран).
- *
- * Чего здесь НЕТ: своего гидравлического расчёта. Все числа приходят готовыми из
- * app.buildHydroCheckData() и cfg.hyd схемы, поэтому разойтись со сметой не могут.
- * Смету и схему этот файл не меняет — только добавляет поверх листа свои группы.
- *
- * Включение. Включено у всех (с 02.11.2026; до этого было пробой под ?lab=1).
- * ?lab=0 в адресе выключает до конца сессии вкладки — аварийный выключатель на случай,
- * если на каком-то листе вставка мешает; ?lab=1 включает обратно.
- *
- * Глобал: window.hydroLab = { on, afterScheme, onHover, offHover, pumpChartHtml }.
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function (root) {
   'use strict';
 
   var NS = 'http://www.w3.org/2000/svg';
   var KEY = 'hcHydroLab';
-  var SHEET_W = 420, SHEET_H = 297;           // лист А3, мм — viewBox схемы
+  var SHEET_W = 420, SHEET_H = 297;           
   var FONT_TABLE = 2.5, FONT_TITLE = 3.67, FONT_CO = 2.9;
-  var CHAR_W = 0.5;                            // ширина знака ISOCPEUR в долях кегля (с запасом)
-  var GAP = 2.5;                               // зазор от чертежа, мм
+  var CHAR_W = 0.5;                            
+  var GAP = 2.5;                               
 
   function on() {
     try {
@@ -54,14 +54,14 @@
     return (root.projectSheets && root.projectSheets.FONT) || "'ISOCPEUR','GOST type A','Arial Narrow',sans-serif";
   }
 
-  // Текст чертежа: чёрный без обводки — так же, как правило .sheet-a3 text у листа.
+  
   var INK = 'fill:#000;stroke:none';
   var LINE = 'stroke:#000;fill:none;stroke-width:';
 
-  // ── Препятствия: прямоугольники всего, что нарисовано на листе, в мм листа ──
-  // Берём экранные рамки и переводим в координаты viewBox: так не важны вложенные
-  // transform у групп композитора. Подложка листа, невидимые зоны наведения и сами
-  // вставки лаборатории препятствиями не считаются.
+  
+  
+  
+  
   function obstacles(svg) {
     var box = svg.getBoundingClientRect();
     if (!box.width || !box.height) return null;
@@ -73,7 +73,7 @@
       var r = n.getBoundingClientRect();
       if (!r.width && !r.height) continue;
       var x = (r.left - box.left) * kx, y = (r.top - box.top) * ky, w = r.width * kx, h = r.height * ky;
-      if (w > SHEET_W * 0.9 && h > SHEET_H * 0.9) continue;    // подложка листа
+      if (w > SHEET_W * 0.9 && h > SHEET_H * 0.9) continue;    
       out.push([x, y, x + w, y + h]);
     }
     return out;
@@ -88,7 +88,7 @@
     return true;
   }
 
-  // ── 1. Таблица «Характеристики контуров» ─────────────────────────────────
+  
   var MARK = { rad: 'Т1, Т2', ufh: 'Т11, Т21' };
   var NAME = { boiler: 'Котловой контур', rad: 'Радиаторы', ufh: 'Тёплый пол', dhw: 'Загрузка бойлера' };
 
@@ -124,7 +124,7 @@
       g.appendChild(el('text', { x: cx + c[1] / 2, y: head + rowH / 2 + 0.9, 'text-anchor': 'middle', style: INK }, c[0]));
       cx += c[1];
     });
-    // Второй и следующие коллекторы тёплого пола на схеме маркируются Т11.2/Т21.2 и т. д.
+    
     var ufhN = 0;
     rows.forEach(function (r, i) {
       var y = head + rowH * (i + 1);
@@ -144,8 +144,8 @@
     return { g: g, w: W, h: head + H };
   }
 
-  // Первое свободное место, слева направо и сверху вниз: на обычном листе это поле
-  // под таблицей УГО. Места нет — таблицу не рисуем, а не кладём поверх чертежа.
+  
+  
   function placeTable(obs, w, h) {
     for (var x = 25.5; x + w <= SHEET_W - 8; x += 5) {
       for (var y = 12; y + h <= SHEET_H - 8; y += 2) {
@@ -166,9 +166,9 @@
     if (!t) return;
     var obs = obstacles(svg);
     if (!obs) {
-      // Лист ещё не на экране (страница скрыта, пока идёт вход или заставка): мерить
-      // нечего. Ждём, когда у него появится размер, и ставим таблицу тогда — иначе
-      // она не появлялась до следующей перерисовки сметы.
+      
+      
+      
       waitVisible(svg, function () { place(svg, t); });
       return;
     }
@@ -179,7 +179,7 @@
     if (svg.__hydLabWait) return;
     svg.__hydLabWait = true;
     var fire = function () {
-      if (!svg.isConnected) return true;            // схему уже перерисовали — эта не нужна
+      if (!svg.isConnected) return true;            
       var r = svg.getBoundingClientRect();
       if (!r.width || !r.height) return false;
       done();
@@ -201,16 +201,16 @@
     var at = placeTable(obs, t.w, t.h);
     if (!at) { console.info('[hydroLab] на листе нет места под таблицу контуров'); return; }
     t.g.setAttribute('transform', 'translate(' + at.x + ' ' + at.y + ')');
-    // Прямо в <svg>, а не в группу чертежа: приглушение при подсветке гасит детей
-    // группы, а таблица должна оставаться читаемой.
+    
+    
     svg.appendChild(t.g);
   }
 
-  // ── 2. Выноска у контура при подсветке ───────────────────────────────────
+  
   function calloutLines(app, d) {
     var cfg = app._schemeCfgCache || {}, hyd = cfg.hyd || {};
     var rows = {};
-    try { ((app.buildHydroCheckData() || {}).rows || []).forEach(function (r) { rows[r.id] = r; }); } catch (e) { /* без таблицы */ }
+    try { ((app.buildHydroCheckData() || {}).rows || []).forEach(function (r) { rows[r.id] = r; }); } catch (e) {   }
     if (d.kind === 'trunk' && rows.rad) {
       return ['Радиаторы' + (hyd.regime ? ' ' + hyd.regime + ' °C' : ''),
         'G = ' + num(rows.rad.flow, 2) + ' м³/ч, Hтр = ' + num(rows.rad.need, 1) + ' м'];
@@ -231,7 +231,7 @@
     return null;
   }
 
-  // Точка, к которой тянем выноску: середина невидимой зоны наведения контура.
+  
   function anchorOf(svg, d) {
     var sel = 'rect.hyd-zone[data-hyd="' + d.kind + '"]' + (d.mark ? '[data-hyd-mark="' + d.mark + '"]' : '');
     var z = svg.querySelector(sel);
@@ -259,8 +259,8 @@
     if (!a) return;
     var obs = d.svg.__hydLabObs || (d.svg.__hydLabObs = obstacles(d.svg)) || [];
     var textW = Math.max.apply(null, lines.map(function (s) { return s.length; })) * FONT_CO * CHAR_W + 2;
-    // Перебираем полки: влево и вправо от контура, выше и ниже точки. Первая, под
-    // которой нет чертежа, — наша. Свободной нет — берём первую и подкладываем белое.
+    
+    
     var tries = [], dy = [-10, -16, 10, -24, 18, -32, 26];
     dy.forEach(function (v) { tries.push({ dir: -1, dy: v }); tries.push({ dir: 1, dy: v }); });
     var pick = null;
@@ -284,10 +284,10 @@
     d.svg.appendChild(g);
   }
 
-  // ── 3. Рабочая точка насоса в строке карточки «Проверка подбора» ─────────
-  // Кривая насоса — r.headAt (та же, по которой посчитано «Насос даёт»), кривая сети
-  // проходит через расчётную точку: H = Hтр · (G / Gрасч)². Пересечение — расход, который
-  // насос прогонит, если лишний напор ничем не гасить.
+  
+  
+  
+  
   function niceStep(span, maxTicks) {
     var steps = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10];
     for (var i = 0; i < steps.length; i++) if (span / steps[i] <= maxTicks) return steps[i];
@@ -299,8 +299,8 @@
     return Math.abs(x - y) < 1e-6 ? x : (x - y) / Math.log(x / y);
   }
 
-  // Радиаторы при расходе k × расчётного: обратка и отдача (закон 1,3 по логарифмическому
-  // напору, баланс по расходу). Возвращает { tr, p } — обратка, °C, и отдача в долях расчёта.
+  
+  
   function radAt(app, k) {
     var reg = app.radRegime ? app.radRegime() : { dt: 20 };
     var tm = reg.tMean || 70, ts = tm + reg.dt / 2, tr0 = tm - reg.dt / 2, room = 20;
@@ -318,21 +318,21 @@
     var Q = r.flow, Hn = r.need, sys = function (q) { return Hn * (q / Q) * (q / Q); };
     var h0 = H(0);
     if (!(h0 > 0)) return '';
-    // Где кончается кривая насоса
+    
     var qEnd = 0, lim = Math.max(Q * 4, 6);
     for (var q = 0; q <= lim; q += lim / 400) { if (H(q) > 0) qEnd = q; else if (q > Q) break; }
-    // Пересечение с кривой сети
+    
     var lo = 0, hi = Math.max(qEnd, Q);
     for (var i = 0; i < 60; i++) { var m = (lo + hi) / 2; if (H(m) > sys(m)) lo = m; else hi = m; }
     var qF = lo, hF = H(qF), have = H(Q);
 
-    // Ось — до 2,5 рабочих расходов: у длинной кривой (25/80) иначе вся интересная часть
-    // сжималась у левого края. Кривая насоса за краем просто обрезается.
+    
+    
     var xMax = Math.max(Math.min(qEnd, Math.max(qF, Q) * 2.5), qF * 1.2, Q * 1.3), xs = niceStep(xMax, 6); xMax = Math.ceil(xMax / xs) * xs;
     var yMax = Math.max(h0, Hn, have) * 1.12, ys = niceStep(yMax, 6); yMax = Math.ceil(yMax / ys) * ys;
-    // Рисунок — функцией от размера: в карточке он маленький (340×176, растягивается до
-    // 420 px), а в окне «на весь экран» перерисовывается под фактическую область (fitCharts),
-    // чтобы подписи оставались своего кегля, а не раздувались вместе с картинкой.
+    
+    
+    
     var draw = function (W, Ht, f) {
     var big = !!f; f = f || 10;
     var L = Math.round(f * 3), R = 10, T = Math.round(f * 2), B = Math.round(f * 2.6), pr = f * 0.45;
@@ -401,13 +401,13 @@
       '<div style="font-size:11.5px;line-height:1.45;opacity:.85">' + txt + '</div></div>';
   }
 
-  // Рисунки графиков по номеру: fitCharts перерисовывает их под размер окна. Карточка
-  // пересобирается при каждом пересчёте, поэтому старые номера просто вытесняются.
+  
+  
   var charts = {}, chartSeq = 0;
 
-  // Окно «на весь экран»: график раскрытого пункта занимает всё свободное по высоте место
-  // и всю ширину пункта. Сначала сжимаем рисунок до нуля и смотрим, сколько места остаётся
-  // под остальным содержимым, — столько ему и отдаём (не меньше 180 px).
+  
+  
+  
   function fitCharts(scroller) {
     if (!scroller) return;
     var list = scroller.querySelectorAll('details[open] .hc-lab-chart[data-hl]');
@@ -416,13 +416,13 @@
       if (!draw || !svg) continue;
       svg.style.height = '0px'; svg.style.width = '0px';
       var w = Math.floor(box.clientWidth);
-      // Свободное место — высота окна минус высота содержимого со сжатым рисунком.
-      // scrollHeight для этого не годится: он не бывает меньше видимой высоты.
+      
+      
       var cs = root.getComputedStyle(scroller), inner = 0;
       for (var c = scroller.firstElementChild; c; c = c.nextElementSibling) inner += c.getBoundingClientRect().height;
       var free = scroller.clientHeight - inner - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
       var h = Math.max(180, Math.floor(free / list.length) - 4);
-      // Слишком вытянутый в ширину график читается хуже: не шире трёх высот
+      
       w = Math.max(280, Math.min(w, h * 3));
       var f = w < 520 ? 11 : 13;
       svg.outerHTML = draw(w, h, f);

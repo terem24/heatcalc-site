@@ -1,16 +1,16 @@
-/*
- * weather_env.js - «жизнь за окном» для 3D-видов (котельная room_3d.js, дом plan_3d.js).
- *
- * Что даёт:
- *  - время суток: высота солнца по часам браузера и координатам города (дом из расчёта, иначе город визита, иначе пояс браузера);
- *  - погода города: ясно, облачно, туман, дождь, снег, гроза и температура (Open-Meteo, без ключа, ответ держим 30 минут);
- *  - картинку неба за окном (градиент, звёзды, луна, облака, линия горизонта с домами и ёлками), осадки, морозный узор на стекле;
- *  - праздничную гирлянду на окнах с 20 декабря по 11 января.
- *
- * В сеть уходит только название или координаты города (для запроса погоды), больше ничего. Нет сети - небо ясное, осадков нет.
- * Для проверки: адрес ?wx=snow&hour=22&temp=-12&garland=1 или WeatherEnv.force({kind:'rain', hour:7}); WeatherEnv.force(null) - сброс.
- * Выключается переключателем «Погода за окном» в панелях 3D (запоминается в браузере).
- */
+
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function (G) {
   'use strict';
   var KEY_ON = 'hc_wx_on', KEY_WX = 'hc_wx_cache', KEY_GEO = 'hc_wx_geo';
@@ -20,7 +20,7 @@
   var cur = { kind: 'clear', power: 0, cloud: 0.15, temp: null, known: false, key: '', at: 0, pending: false };
   var force = null, listeners = [], geoPending = {}, inited = false;
 
-  // ── вспомогательное ────────────────────────────────────────────────────────────────────────────────────────────
+  
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function sstep(x) { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }
   function rgb(h) { return [(h >> 16) & 255, (h >> 8) & 255, h & 255]; }
@@ -35,7 +35,7 @@
   function enabled() { try { return localStorage.getItem(KEY_ON) !== '0'; } catch (e) { return true; } }
   function setEnabled(v) { try { localStorage.setItem(KEY_ON, v ? '1' : '0'); } catch (e) { } emit(); }
 
-  // ── где мы: дом из расчёта → город визита → пояс браузера ────────────────────────────────────────────────────────
+  
   function cityName() {
     try { var a = G.app; if (a && a.state && a.state.selectedCity && a.state.selectedCity.name) return String(a.state.selectedCity.name); } catch (e) { }
     var s = lsGet('stout_save');
@@ -69,18 +69,18 @@
     return { lat: 55.5, lon: -new Date().getTimezoneOffset() / 4, name: '', src: 'tz' };
   }
 
-  // ── солнце ────────────────────────────────────────────────────────────────────────────────────────────────────
+  
   function dayOfYear(d) { return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 864e5); }
-  /** высота солнца над горизонтом, градусы; solar - солнечное время в часах (если не задано - по часам и долготе) */
+   
   function sunElev(d, loc, solar) {
-    var n = dayOfYear(d), B = 2 * Math.PI * (n - 81) / 364, eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);   // минуты
+    var n = dayOfYear(d), B = 2 * Math.PI * (n - 81) / 364, eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);   
     var dec = 23.44 * Math.PI / 180 * Math.sin(2 * Math.PI * (284 + n) / 365), lat = loc.lat * Math.PI / 180;
     if (solar == null) solar = d.getUTCHours() + d.getUTCMinutes() / 60 + loc.lon / 15 + eot / 60;
     var H = (solar - 12) * 15 * Math.PI / 180;
     return { elev: Math.asin(clamp(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(H), -1, 1)) * 180 / Math.PI, solar: ((solar % 24) + 24) % 24 };
   }
 
-  // ── погода ────────────────────────────────────────────────────────────────────────────────────────────────────
+  
   function mapCode(c, cloud) {
     var k = 'clear', p = 0;
     if (c === 0) { k = 'clear'; }
@@ -103,7 +103,7 @@
     if (cur.pending || typeof fetch !== 'function') return;
     var L = locate(), key = L.lat.toFixed(1) + ',' + L.lon.toFixed(1), c = lsGet(KEY_WX);
     if (c && c.key === key && Date.now() - c.t < WX_TTL) { applyWx(c); cur.key = key; cur.at = c.t; return; }
-    cur.pending = true; cur.at = Date.now();     // при ошибке следующая попытка - через полчаса, а не на каждом кадре
+    cur.pending = true; cur.at = Date.now();     
     var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null, tm = ctl ? setTimeout(function () { ctl.abort(); }, 7000) : 0;
     fetch('https://api.open-meteo.com/v1/forecast?latitude=' + L.lat.toFixed(3) + '&longitude=' + L.lon.toFixed(3) + '&current=temperature_2m,weather_code,cloud_cover&timezone=auto', ctl ? { signal: ctl.signal } : undefined)
       .then(function (r) { return r.json(); })
@@ -125,8 +125,8 @@
     } catch (e) { }
   }
 
-  // гирлянда: ползунок пользователя (хранится в браузере) работает с декабря по февраль; без него горит с 20 декабря по 11 января.
-  // Админ может задать app_settings.garland.mode: 'on' (круглый год) / 'off' (не показывать) / 'auto'.
+  
+  
   function garlandMode() {
     var u = null, a = 'auto'; try { u = localStorage.getItem('hc_wx_garland'); } catch (e) { }
     try { var m = G.app && G.app.appSettings && G.app.appSettings.garland && G.app.appSettings.garland.mode; if (m === 'on' || m === 'off') a = m; } catch (e) { }
@@ -134,7 +134,7 @@
   }
   function setGarland(v) { try { localStorage.setItem('hc_wx_garland', v ? '1' : '0'); } catch (e) { } emit(); }
 
-  // ── сводное состояние ─────────────────────────────────────────────────────────────────────────────────────────
+  
   var memo = null, memoAt = 0;
   function get() {
     var nw = Date.now(); if (memo && !force && nw - memoAt < 1000) return memo;
@@ -160,7 +160,7 @@
     return st;
   }
 
-  // ── цвета неба и света ────────────────────────────────────────────────────────────────────────────────────────
+  
   var SKY = [[-18, 0x04060d, 0x0a0f1e], [-8, 0x0e1433, 0x2b2a55], [-2, 0x23336b, 0xd98a62], [4, 0x3f6db5, 0xf4b97a], [12, 0x4c88d6, 0xcfe3f2], [35, 0x3d82d8, 0xa9d3f0]];
   function cfOf(st) { return clamp(Math.max(st.kind === 'clear' ? 0.05 : 0.6, st.cloud * 0.95), 0, 1); }
   function skyColors(st) {
@@ -174,12 +174,12 @@
     top = mixC(top, grey(top, add), cf); bot = mixC(bot, grey(bot, add + 18 * st.dayK), cf);
     return { top: top, bot: bot, cf: cf };
   }
-  /** градиент для подложки 3D-вида плана: небо заметно, но не кричит - бледнее на 30 % */
+   
   function cssSky(st) {
     var c = skyColors(st), w = [255, 255, 255], k = 0.3 * st.dayK;
     return 'linear-gradient(180deg,' + css(mixC(c.top, w, 0.12 + k)) + ' 0%,' + css(mixC(c.bot, w, 0.2 + k)) + ' 100%)';
   }
-  /** свет: цвет, множитель силы солнца, множитель рассеянного света */
+   
   function lightFor(st) {
     var gold = clamp(1 - Math.abs(st.elev - 3) / 9, 0, 1) * (1 - cfOf(st) * 0.6), c = mixC(rgb(0x8fa8e8), rgb(0xffffff), st.dayK);
     c = mixC(c, rgb(0xffb878), gold * 0.75);
@@ -193,36 +193,36 @@
     return [nm, tm, k].filter(Boolean).join(', ') + '; сейчас ' + ph;
   }
 
-  // ── картинка за окном ─────────────────────────────────────────────────────────────────────────────────────────
+  
   function mk(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
   function blob(g, x, y, r, col) { var gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, col); gr.addColorStop(1, col.replace(/[\d.]+\)$/, '0)')); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); }
   function drawSky(st, W, H, hz) {
     var cv = mk(W, H), g = cv.getContext('2d'), c = skyColors(st), R = rng(7 + Math.round(st.elev / 3) * 13 + (st.kind.length * 31)), hor = H * hz, night = 1 - st.dayK, cf = c.cf, i, j;
     var gr = g.createLinearGradient(0, 0, 0, hor); gr.addColorStop(0, css(c.top)); gr.addColorStop(1, css(c.bot)); g.fillStyle = gr; g.fillRect(0, 0, W, H);
-    if (night > 0.35 && cf < 0.7) {                                                               // звёзды и луна
+    if (night > 0.35 && cf < 0.7) {                                                               
       var sa = (night - 0.35) / 0.65 * (1 - cf);
       for (i = 0; i < 150; i++) { var sx = R() * W, sy = R() * hor * 0.85, sr = 0.6 + R() * 1.1; g.fillStyle = 'rgba(255,255,255,' + (sa * (0.3 + R() * 0.6)).toFixed(2) + ')'; g.beginPath(); g.arc(sx, sy, sr, 0, 6.2832); g.fill(); }
       blob(g, W * 0.74, H * 0.17, 70, 'rgba(190,205,255,' + (0.35 * sa).toFixed(2) + ')');
       g.fillStyle = 'rgba(240,244,255,' + (0.95 * sa).toFixed(2) + ')'; g.beginPath(); g.arc(W * 0.74, H * 0.17, 20, 0, 6.2832); g.fill();
     }
-    if (st.elev > -2 && st.elev < 55 && cf < 0.75) {                                              // солнце
+    if (st.elev > -2 && st.elev < 55 && cf < 0.75) {                                              
       var sy2 = hor - clamp(st.elev / 48, 0, 1) * hor * 0.78, warm = clamp(1 - st.elev / 25, 0, 1);
       blob(g, W * 0.3, sy2, 150, 'rgba(255,' + Math.round(230 - 70 * warm) + ',' + Math.round(180 - 80 * warm) + ',' + (0.55 * (1 - cf)).toFixed(2) + ')');
       g.fillStyle = 'rgba(255,248,225,' + (0.95 * (1 - cf)).toFixed(2) + ')'; g.beginPath(); g.arc(W * 0.3, sy2, 24, 0, 6.2832); g.fill();
     }
-    var nCl = Math.round(cf * 9) + (cf > 0.08 ? 2 : 0);                                           // облака
+    var nCl = Math.round(cf * 9) + (cf > 0.08 ? 2 : 0);                                           
     var cc = st.dayK > 0.6 ? [255, 255, 255] : st.phase === 'night' ? [64, 70, 92] : [244, 176, 150];
     if (cf > 0.75) cc = mixC(cc, st.dayK > 0.3 ? [168, 176, 188] : [40, 44, 58], 0.55);
     for (i = 0; i < nCl; i++) {
       var cx = R() * W, cy = hor * (0.12 + R() * 0.6), s = 40 + R() * 60;
       for (j = 0; j < 7; j++) blob(g, cx + (j - 3) * s * 0.55 + R() * 20, cy + (R() - 0.5) * s * 0.4, s * (0.7 + R() * 0.5), 'rgba(' + Math.round(cc[0]) + ',' + Math.round(cc[1]) + ',' + Math.round(cc[2]) + ',' + (0.55 + 0.3 * cf).toFixed(2) + ')');
     }
-    // земля: снег, зелень или осенняя бурая трава
+    
     var ground = st.snowy ? [226, 235, 246] : (st.month >= 4 && st.month <= 9) ? [92, 138, 78] : [128, 118, 96];
     var gg = g.createLinearGradient(0, hor, 0, H); gg.addColorStop(0, css(mixC(ground, [255, 255, 255], 0.18))); gg.addColorStop(1, css(mixC(ground, [90, 100, 120], 0.2)));
     g.fillStyle = gg; g.fillRect(0, hor - 2, W, H - hor + 2);
-    var dk = function (col) { return css(mixC([8, 10, 22], col, 0.28 + 0.72 * st.dayK)); };      // днём цвет как есть, ночью темнее
-    if (st.kind === 'fog' || (st.kind === 'rain' && st.power > 0.6)) {                           // дымка у горизонта
+    var dk = function (col) { return css(mixC([8, 10, 22], col, 0.28 + 0.72 * st.dayK)); };      
+    if (st.kind === 'fog' || (st.kind === 'rain' && st.power > 0.6)) {                           
       var fg = g.createLinearGradient(0, hor - 160, 0, H); fg.addColorStop(0, 'rgba(200,206,214,0)'); fg.addColorStop(0.5, 'rgba(200,206,214,' + (st.kind === 'fog' ? 0.8 : 0.4) + ')'); fg.addColorStop(1, 'rgba(200,206,214,0.2)');
       g.fillStyle = fg; g.fillRect(0, hor - 160, W, H - hor + 160);
     }
@@ -233,10 +233,10 @@
   function skyTexture(T, st) {
     var key = st.key; if (skyCache.tex && skyCache.key === key) return skyCache.tex;
     var t = new T.CanvasTexture(drawSky(st, 1024, 512, 0.72)); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
-    skyCache.tex = t; skyCache.key = key; return t;          // прежняя текстура живёт у тех, кто её держит, пока они не обновятся
+    skyCache.tex = t; skyCache.key = key; return t;          
   }
 
-  // ── морозный узор на стекле ───────────────────────────────────────────────────────────────────────────────────
+  
   var frostTex = null;
   function frostTexture(T) {
     if (frostTex) return frostTex;
@@ -254,7 +254,7 @@
     frostTex = new T.CanvasTexture(cv); frostTex.colorSpace = T.SRGBColorSpace; return frostTex;
   }
 
-  // ── осадки ────────────────────────────────────────────────────────────────────────────────────────────────────
+  
   var dotTex = null;
   function dotTexture(T) {
     if (dotTex) return dotTex;
@@ -262,7 +262,7 @@
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
     dotTex = new T.CanvasTexture(cv); return dotTex;
   }
-  /** Осадки в объёме: o = { kind: 'snow'|'rain', n, x0, x1, y0, y1, z0, z1, reject(x,z) }; update(dt, cam, t) двигает капли и снежинки по кругу */
+   
   function Precip(T, o) {
     var rain = o.kind === 'rain', n = o.n, i, R = rng(rain ? 5 : 11), sx = o.x1 - o.x0, sy = o.y1 - o.y0, sz = o.z1 - o.z0;
     this.o = o; this.rain = rain; this.n = n;
@@ -297,9 +297,9 @@
     if (!rain && cam) { var m2 = this.obj.material, px = cam.isOrthographicCamera ? (o.px || 3.2) * Math.min(window.devicePixelRatio || 1, 2) : (o.size || 0.07); if (m2.size !== px) m2.size = px; }
   };
 
-  // ── гирлянда ──────────────────────────────────────────────────────────────────────────────────────────────────
+  
   var BULBS = [0xff3b3b, 0xffc83a, 0x3ad0ff, 0x58e06a, 0xff6ad5];
-  /** Гирлянда по ломаной: pts - точки подвеса (T.Vector3), sagDir - куда провисает провод (T.Vector3, единичный); r - радиус лампочки, м */
+   
   function garland(T, segs, r) {
     var g = new T.Group(), bulbs = [], line = [], i, j;
     segs.forEach(function (sg) {
@@ -334,19 +334,19 @@
     return g;
   }
 
-  // ── сборка «окна»: небо, осадки, мороз, гирлянда ──────────────────────────────────────────────────────────────────
-  /**
-   * Для одного окна. Координаты группы: начало - центр окна в середине стены, +z - внутрь помещения, x - вдоль стены.
-   * o: { T, w, h, t (толщина стены), floorY (низ помещения относительно центра окна), sky: нужен ли задний план (для котельной),
-   *      garlandIn / garlandOut: на какой стороне гирлянда, dust: ширина зоны осадков вбок }
-   * Возвращает { group, update(dt, cam, t), dispose() }.
-   */
+  
+   
+ 
+ 
+ 
+ 
+ 
   function windowEnv(o) {
     var T = o.T, g = new T.Group(), self = { group: g }, w = o.w, h = o.h, t = o.t || 0.2, keyNow = '', stNow = null, back = null, pr = null, frost = null, gar = null;
-    var DEPTH = 7, PW = 30, PH = 15, HZ = 0.72, eye = (o.eyeY != null ? o.eyeY : -h / 2 + 1.4);   // eye - высота горизонта относительно центра окна
+    var DEPTH = 7, PW = 30, PH = 15, HZ = 0.72, eye = (o.eyeY != null ? o.eyeY : -h / 2 + 1.4);   
     if (o.sky) {
       back = new T.Mesh(new T.PlaneGeometry(PW, PH), new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false }));
-      // плоскость смотрит на +z - внутрь помещения; снаружи её скрывает update
+      
       back.position.set(0, eye + HZ * PH - PH / 2, -DEPTH); back.raycast = function () { }; back.renderOrder = -2; g.add(back);
     }
     if (o.frost) {
@@ -379,7 +379,7 @@
       var k = st.key + '|' + st.enabled + '|' + st.holiday + '|' + (st.temp === null ? 'x' : Math.round(st.temp));
       if (k !== keyNow) { keyNow = k; rebuild(st); }
       if (!st.enabled) return;
-      if (cam && (back || pr)) {          // снаружи (камера за плоскостью окна) небо и осадки скрыты
+      if (cam && (back || pr)) {          
         var wp = g.getWorldPosition(new T.Vector3()), nz = new T.Vector3(0, 0, 1).transformDirection(g.matrixWorld), out = new T.Vector3().subVectors(cam.position, wp).dot(nz) < 0;
         if (cam.isOrthographicCamera) out = false;
         if (back) back.visible = !out; if (pr) pr.obj.visible = !out;
@@ -394,7 +394,7 @@
     return self;
   }
 
-  /** Осадки и их движение вокруг дома целиком (план): объём вокруг габарита, без осадков внутри самого дома. */
+   
   function houseRain(T, o) {
     var self = { group: new T.Group() }, pr = null, key = '';
     self.update = function (dt, cam, tm) {

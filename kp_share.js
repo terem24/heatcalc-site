@@ -1,16 +1,16 @@
-/*
- * Разделы «Ваш дом» и «Гарантия» для печати и PDF — в том же оформлении, что на странице
- * клиента. Код ниже — копия функций из invoice.html (kpEl … renderKpHouse, kpYears,
- * KPW_ICONS, renderWarranty), только строит не на странице, а в переданных элементах.
- * Правите оформление там — правьте и здесь (и kp_share.css).
- * Грузится лениво (группа kpshare в index.html) перед сборкой печатной копии.
- */
+
+ 
+ 
+ 
+ 
+ 
+ 
 (function () {
 'use strict';
-        /**
-         * Кирпичики листа «Ваш дом» (стили — блок .kp-* в начале страницы).
-         * Данные из базы вставляем только через textContent.
-         */
+         
+ 
+ 
+ 
         function kpEl(tag, cls, txt) {
             const e = document.createElement(tag);
             if (cls) e.className = cls;
@@ -18,15 +18,15 @@
             return e;
         }
 
-        // Число с единицей: единица мельче и серее, между ними неразрывный пробел
+        
         function kpUnit(cell, v, unit) {
             cell.appendChild(document.createTextNode(v));
             cell.appendChild(kpEl('span', 'u', ' ' + unit));
             return cell;
         }
 
-        // Свёрнутый блок: заголовок-кнопка, краткая цифра справа, содержимое по нажатию.
-        // В печати и PDF разворачивается целиком (правила .kp-acc-b в стилях).
+        
+        
         function kpAcc(title, meta, content, open) {
             const acc = kpEl('div', 'kp-acc' + (open ? ' open' : ''));
             const h = kpEl('button', 'kp-acc-h');
@@ -45,7 +45,7 @@
             return acc;
         }
 
-        // Малая таблица для свёрнутых блоков: heads — [[заголовок, класс]], rows — массивы строк, tot — итоговая строка
+        
         function kpTable(heads, rows, tot) {
             const wrap = kpEl('div', 'kp-rooms-wrap'), t = kpEl('table', 'kp-rooms kp-sm');
             const hr = kpEl('tr');
@@ -55,7 +55,7 @@
             const addRow = (cells, cls) => {
                 const tr = kpEl('tr', cls);
                 cells.forEach((c, i) => {
-                    // В числовых колонках единица мельче и серее, как в главной таблице
+                    
                     const u = /\bn\b/.test(heads[i][1]) ? /^(.+?)\s+(м²|м)$/.exec(c) : null;
                     tr.appendChild(u ? kpUnit(kpEl('td', heads[i][1]), u[1], u[2]) : kpEl('td', heads[i][1], c));
                 });
@@ -68,8 +68,8 @@
             return wrap;
         }
 
-        // План крупно: окно во весь экран, листается, закрывается нажатием или Esc.
-        // Картинку берём уже очищенную (sanitizePlanSvg), здесь только копия.
+        
+        
         function kpZoomPlan(svg) {
             const ov = kpEl('div', 'kp-zoom');
             const inner = kpEl('div', 'kp-zoom-in');
@@ -92,11 +92,11 @@
             document.body.appendChild(ov);
         }
 
-        /**
-         * Раздел «Ваш дом» (object_info.kp, собирает app.kpPersonalData): город и
-         * теплопотери, «вы просили — мы учли», комнаты, стоимость отопления.
-         * Данные из базы — всё через textContent, числа через Number.
-         */
+         
+ 
+ 
+ 
+ 
         function renderKpHouse(kp, warranty, secEl, bodyEl) {
             const sec = secEl || document.getElementById('kp_house_section'), body = bodyEl || document.getElementById('kp_house_body');
             if (!sec || !body) return;
@@ -107,7 +107,7 @@
             const money = v => Math.round(num(v)).toLocaleString('ru-RU');
             const box = kpEl('div', 'kp-house');
             const hs = kp.house || {}, c = (kp.cost && typeof kp.cost === 'object' && num(kp.cost.season) > 0) ? kp.cost : null;
-            // Та же раскладка, что в печати (app.kpPersonalHtml): плитки, «вы просили», комнаты, строка норм
+            
             box.appendChild(kpEl('p', 'kp-intro', 'Посчитано для вашего дома, а не по шаблону: теплопотери, котёл и приборы — под ' +
                 (num(hs.area) ? n1(hs.area) + ' м²' : 'ваш дом') + (hs.city ? ' в г. ' + String(hs.city) : '') + '.'));
             const kpis = kpEl('div', 'kp-kpis');
@@ -125,7 +125,7 @@
                 kpi('За сезон', money(c.season) + ' ₽', (num(c.zOt) ? Math.round(num(c.zOt)) + ' дн.' : num(c.months) + ' мес.') + ' · ' +
                     (c.fuel === 'gas' ? (c.lpg ? 'сжиженный газ' : 'газ') : 'электроэнергия') + ' ' + money(c.units) + ' ' + String(c.uName || ''));
             }
-            // Гарантия — преимущество, которое подсвечиваем плиткой; нажатие ведёт к листу гарантии
+            
             if (warranty && num(warranty.maxM) > 0) {
                 const a = kpEl('a', 'kp-kpi kp-kpi-w');
                 a.href = '#kp_warranty_sheet';
@@ -155,7 +155,7 @@
             const rooms = Array.isArray(kp.rooms) ? kp.rooms : [];
             if (rooms.length) {
                 box.appendChild(kpEl('div', 'kp-h', 'Ваш дом по комнатам'));
-                // По этажам: заголовок этажа с его суммой, внутри — комнаты. Один этаж — без заголовка.
+                
                 const groups = [];
                 rooms.forEach(r => {
                     const fl = num(r.floor);
@@ -170,7 +170,7 @@
                 t.appendChild(kpEl('thead')).appendChild(hr);
                 const tb = kpEl('tbody');
                 let sa = 0, sq = 0;
-                // Итог в той же сетке, что и полоски комнат: пустая ячейка под полоску, число справа
+                
                 const sumQ = v => {
                     const tq = kpEl('td', 'n'), qc = kpEl('div', 'kp-q');
                     qc.appendChild(kpEl('span'));
@@ -182,7 +182,7 @@
                 groups.forEach((g, gi) => {
                     const floorRows = [];
                     let fr = null, hint = null;
-                    // Этажей несколько: строка этажа с итогом — кнопка. Все этажи свёрнуты по умолчанию.
+                    
                     const setOpen = open => {
                         fr.classList.toggle('open', open);
                         fr.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -220,7 +220,7 @@
                         qc.appendChild(kpUnit(kpEl('span'), money(r.q), 'Вт'));
                         tq.appendChild(qc);
                         tr.appendChild(tq);
-                        // «радиаторы 2 шт., 2 662 Вт + тёплый пол» — каждый вид отопления своей плашкой
+                        
                         const th = kpEl('td', 'ht'), heat = String(r.heat || '').trim();
                         if (!heat || heat === '—') th.textContent = '—';
                         else heat.split(/\s\+\s/).forEach(p => th.appendChild(kpEl('span', 'kp-chip' + (/пол/i.test(p) ? ' kp-chip-fl' : ''), p)));
@@ -239,7 +239,7 @@
                 wrap.appendChild(t);
                 box.appendChild(wrap);
             }
-            // Нормы и допущения — свёрнуты: заказчику нужны цифры, эксперту — ссылки
+            
             box.appendChild(kpAcc('Как это посчитано', 'нормы и допущения', kpEl('div', 'kp-text',
                 'Теплопотери — СП 50.13330.2024' + (rooms.length ? ' по каждой комнате' : '') + ', климат — СП 131.13330.2020, табл. 3.1' +
                 (c ? '; тариф ' + (num(c.tariff) ? n1(c.tariff) + ' ' + String(c.unit || '') : 'по региону') + (c.fuel === 'gas' ? ', КПД котла 92 %' : '') +
@@ -249,7 +249,7 @@
         }
 
 
-        // Срок гарантии словами: 120 → «10 лет», 18 → «18 мес.» (так же, как Docs.monthsWords в калькуляторе)
+        
         function kpYears(m) {
             m = Math.round(Number(m) || 0);
             if (m > 0 && m % 12 === 0) {
@@ -259,7 +259,7 @@
             return m + ' мес.';
         }
 
-        // Контурные иконки (как в печатном бланке), цвет линий — от темы страницы
+        
         const KPW_ICONS = {
             shield: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M24 4l17 6v14c0 10-7.5 17.5-17 20C14.5 41.5 7 34 7 24V10z"/><rect x="16" y="20" width="16" height="12" fill="#3F9DE1" stroke="none"/><path d="M16 20h16M19 17v3M29 17v3"/></svg>',
             wrench: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M30 6a9 9 0 0 0-8.6 11.7L7 32a3.5 3.5 0 0 0 5 5l14.3-14.4A9 9 0 0 0 38 14l-5.5 5.5-4-4L34 10a9 9 0 0 0-4-4z"/><circle cx="10" cy="38" r="1.6" fill="#3F9DE1" stroke="none"/><path d="M28 30l10 10"/><path d="M31 27l10 10" stroke="#3F9DE1"/></svg>',
@@ -267,13 +267,13 @@
             phone: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M14 6h7l3 8-4 3a22 22 0 0 0 11 11l3-4 8 3v7a4 4 0 0 1-4 4C21 38 10 27 10 10a4 4 0 0 1 4-4z"/><path d="M29 9a10 10 0 0 1 10 10M29 15a4 4 0 0 1 4 4" stroke="#3F9DE1"/></svg>'
         };
 
-        /**
-         * Лист «Гарантия STOUT» (object_info.warranty, собирает app.warrantyLinkData): срок
-         * гарантии завода, гарантия исполнителя на монтаж, страховка, что стоит в доме и
-         * сколько на него гарантии, телефон исполнителя. Адреса и ФИО заказчика здесь нет —
-         * в ссылку они не идут. Данные из базы — через textContent, картинки только по
-         * артикулу из безопасных символов.
-         */
+         
+ 
+ 
+ 
+ 
+ 
+ 
         function renderWarranty(w, mgr, sheetEl) {
             const sheet = sheetEl || document.getElementById('kp_warranty_sheet');
             if (!sheet) return;
@@ -288,7 +288,7 @@
             const dateRu = iso => /^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')) ? String(iso).split('-').reverse().join('.') : '';
             const img = id => {
                 const i = document.createElement('img');
-                // Без loading=lazy: html2pdf снимает страницу целиком и не дожидается картинок вне экрана
+                
                 i.src = 'img/' + id + '.jpg'; i.alt = '';
                 i.onerror = () => { i.style.visibility = 'hidden'; };
                 return i;
@@ -297,7 +297,7 @@
             const ins = (w.ins && typeof w.ins === 'object' && num(w.ins.sum) > 0) ? w.ins : null;
             const hero = tiles[0];
 
-            // Шапка: заголовок с главной цифрой и фото главной позиции
+            
             const head = kpEl('div', 'kpw-hero' + (hero ? '' : ' kpw-hero-solo'));
             const ht = kpEl('div', 'kpw-hero-t');
             const logo = kpEl('span', 'kpw-logo');
@@ -324,11 +324,11 @@
             }
             sheet.appendChild(head);
 
-            // Четыре опоры: завод, исполнитель, страховка, один звонок
+            
             const pils = kpEl('div', 'kpw-pils');
             const pil = (icon, n, t) => {
                 const d = kpEl('div', 'kpw-pil');
-                d.innerHTML = KPW_ICONS[icon];   // константа из этого файла, не данные из базы
+                d.innerHTML = KPW_ICONS[icon];   
                 const b = kpEl('div');
                 b.appendChild(kpEl('div', 'kpw-pn', n));
                 b.appendChild(kpEl('div', 'kpw-pt', t));
@@ -341,7 +341,7 @@
             pil('phone', '1 звонок', 'исполнитель приезжает и сам решает вопрос с заводом');
             sheet.appendChild(pils);
 
-            // Что стоит в доме и сколько на это гарантии
+            
             if (tiles.length) {
                 sheet.appendChild(kpEl('div', 'kp-h', 'Что стоит в вашем доме'));
                 tiles.forEach(t => {
@@ -358,7 +358,7 @@
                     sheet.appendChild(row);
                 });
             }
-            // Остальные виды оборудования строкой: «5 лет — трубы, фитинги · 2 года — насосы»
+            
             const shown = new Set(tiles.map(t => String(t.kind)));
             const more = (Array.isArray(w.groups) ? w.groups : []).map(g => ({
                 m: num(g && g.m), k: (Array.isArray(g && g.k) ? g.k : []).map(String).filter(k => !shown.has(k))
@@ -373,7 +373,7 @@
                 sheet.appendChild(box);
             }
 
-            // Любой вопрос — одним звонком: телефон исполнителя из шапки КП
+            
             const phone = String((mgr && mgr.phone) || '').trim();
             const cta = kpEl('div', 'kpw-cta');
             const cl = kpEl('div');
@@ -447,7 +447,7 @@
                 const fl = parseInt(v.fl, 10) || 1;
                 const panel = kpEl('div', 'kp-fpanel');
                 panel.appendChild(kpEl('div', 'kp-fl-title', fl + '-й этаж'));
-                // План — главное на листе: по нажатию открывается крупно
+                
                 const frame = kpEl('div', 'kp-plan');
                 frame.tabIndex = 0;
                 frame.setAttribute('role', 'button');
@@ -478,7 +478,7 @@
                 panels.push({ fl, el: panel });
                 body.appendChild(panel);
             });
-            // Этажей несколько — вкладки (в печати и PDF показываются все подряд)
+            
             if (panels.length > 1) {
                 body.classList.add('kp-multi');
                 const tabs = kpEl('div', 'kp-tabs');
@@ -507,7 +507,7 @@
             sec.style.display = panels.length ? '' : 'none';
         }
 
-// Раздел с планом отопления дома: заголовок и панели этажей, как на странице клиента
+
 function planBlock(list) {
     const wrap = document.createElement('div');
     wrap.className = 'kp-share';
@@ -524,7 +524,7 @@ function planBlock(list) {
     return wrap;
 }
 
-// Раздел «Ваш дом» отдельным блоком: заголовок и содержимое, как на странице клиента
+
 function houseBlock(kp, warranty, extraTile) {
     const wrap = document.createElement('div');
     wrap.className = 'kp-share';
@@ -545,7 +545,7 @@ function houseBlock(kp, warranty, extraTile) {
     return wrap;
 }
 
-// Лист гарантии: пустой результат — гарантии нет
+
 function warrantyBlock(w, mgr) {
     const sheet = document.createElement('div');
     sheet.className = 'kp-share kp-sheet kpw';
@@ -555,7 +555,7 @@ function warrantyBlock(w, mgr) {
 
 window.KpShare = { house: houseBlock, plan: planBlock, warranty: warrantyBlock, kpYears: kpYears };
 
-// Таблица стилей подключается вместе со скриптом; печатать можно, когда она загружена
+
 window.KpShare.ready = new Promise(function (resolve) {
     var l = document.createElement('link');
     l.rel = 'stylesheet';

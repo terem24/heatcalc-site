@@ -1,31 +1,31 @@
-/* hydro_check.js — сводная проверка гидравлики котельной.
- *
- * Зачем. Расчёты напора в калькуляторе разбросаны по контурам: кольцо радиаторов
- * (radHydraulics), коллекторы тёплого пола (ufhBalance), котловой контур (вердикт в
- * подсказке к трубе), змеевик бойлера (dhwLoadHydraulics). У каждого свой вердикт и
- * свой вид, и ни одного места, где видно все контуры сразу и где слабое звено.
- * Этот файл собирает их в одну таблицу «контур — расход — требуется — даёт насос —
- * запас — вердикт» и говорит, что менять, если не хватает.
- *
- * Чего здесь НЕТ: своего гидравлического расчёта. Числа приходят готовыми из
- * app.buildHydroCheckData() — тех же функций, по которым собрана смета, поэтому
- * сводка разойтись со сметой не может. Здесь только вердикт и совет.
- * Смету этот файл не меняет: первый этап — показать, где слабо. Исправление схемы по
- * результату проверки (добавить ветку, группу, диаметр) — следующий этап.
- *
- * Строка контура:
- *   { id: 'boiler' | 'rad' | 'ufh' | 'dhw', title, flow, need, have, pump,
- *     confirmed (кривая насоса паспортная), hasGroup, branches, noisy, note }
- *   flow — м³/ч, need и have — м вод. ст.; have = null, если напор насоса неизвестен.
- *
- * Глобал: window.hydroCheck = { evaluate, RESERVE }; в Node — module.exports.
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function (root) {
   'use strict';
 
-  // Запас насоса, при котором вердикт «хватает» — тот же, что требуется от насоса
-  // разводки (app.RAD_PUMP_RESERVE). Дублировать число не хочется, поэтому
-  // evaluate берёт его из opts.reserve; это — запасное значение для Node.
+  
+  
+  
   var RESERVE = 1.15;
 
   var VERDICT_RU = { ok: 'хватает', tight: 'впритык', fail: 'не хватает', unknown: 'нет данных' };
@@ -38,9 +38,9 @@
     return 'ok';
   }
 
-  // Что менять. Совет зависит от контура и от того, есть ли у него своя насосная
-  // группа: у кольца радиаторов без группы лекарство — поставить группу, с группой —
-  // диаметр побольше или вторая ветка.
+  
+  
+  
   function adviceFor(r, verdict) {
     if (verdict === 'ok' || verdict === 'unknown') return '';
     var low = verdict === 'fail' ? 'Не хватает напора. ' : 'Запас меньше нормы. ';
@@ -60,16 +60,16 @@
     }
   }
 
-  /**
-   * data: { rows: [строка контура], scheme: { hydro: bool, why: 'текст' } | null }
-   * opts: { reserve }
-   * Возвращает { rows: [..., k, verdict, verdictRu, advice, flags], counts, worst, scheme }.
-   */
+   
+ 
+ 
+ 
+ 
   function evaluate(data, opts) {
     var reserve = (opts && opts.reserve) || RESERVE;
     var rows = ((data && data.rows) || []).map(function (r) {
-      // r.reserve — свой запас контура: у тёплого пола 15 % уже заложены в «нужно» (ufhBalance),
-      // и второй раз их требовать нельзя — работающий контур показался бы «впритык».
+      
+      
       var verdict = verdictOf(r.need, r.have, r.reserve || reserve);
       if (verdict === 'ok' && r.confirmed === false) verdict = 'unknown';
       var flags = [];
@@ -87,7 +87,7 @@
     });
     var counts = { ok: 0, tight: 0, fail: 0, unknown: 0 };
     rows.forEach(function (r) { counts[r.verdict]++; });
-    // Слабое звено — контур с наименьшим запасом среди тех, у кого он известен.
+    
     var worst = null;
     rows.forEach(function (r) {
       if (r.k == null) return;

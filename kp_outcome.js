@@ -1,28 +1,28 @@
-// ═══ Итог КП: «чем закончилось?» ═════════════════════════════════════════
-//
-// Сметы считаются и уходят клиентам, а дальше доска планировщика ничего о них не
-// знает: до «В оплату» карточка доходит, только если счёт запросили внутри
-// калькулятора. Купил клиент у другого продавца, ушёл к другому монтажнику или
-// отказался — карточка навсегда остаётся «на согласовании».
-//
-// Поэтому у КП, ушедшего клиенту (события sent / printed), есть срок ответа —
-// DAYS дней от последней отправки. Срок вышел — при входе всплывает окно со всеми
-// такими КП сразу, у каждого три кнопки:
-//   · «Клиент согласился» (won, meta.where — где покупает);
-//   · «Отказ» (lost, meta.reason — причина из списка, у части причин комментарий
-//     обязателен: это и есть обратная связь для доработки калькулятора);
-//   · «Ещё думает — продлить» (extended) — не больше MAX_EXT раз за жизнь КП.
-//
-// На тарифе без Профи КП, просроченные дольше GRACE_DAYS после окна, блокируют
-// отправку новых, когда их набирается GATE. Закрыть — десять секунд в том же окне.
-// Баллов за ответы нет сознательно: награда за то, что нельзя проверить, накручивается
-// пустыми сметами. Мотивация — снятие блока.
-//
-// Всё считается по журналу invoice_events: отдельной таблицы нет, история КП и
-// доска планировщика читают те же строки.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 const KpOutcome = {
-    // Настройки задаёт админ («Оплата подписки» → «Лимит КП» → «Итог КП»),
-    // без них (страница ещё не прочитала настройки) — эти значения
+    
+    
     FALLBACK: { outcomeOn: true, outcomeAudBase: true, outcomeAudPro: true, outcomeAudMgr: true, outcomeGate: true,
         outcomeDays: 30, outcomeDaysMin: 14, outcomeDaysMax: 60, outcomeExt: 2, outcomeGateN: 2, outcomeGrace: 3,
         outcomeAutoMonths: 6, outcomeHardDays: 14, excludeTerem: true,
@@ -32,9 +32,9 @@ const KpOutcome = {
         return this.FALLBACK;
     },
     get DAYS() { return this.cfg().outcomeDays; },
-    // Исключений нет: сотрудники ТЕРЕМ, менеджеры, админы и Профи отмечают итоги так же, как
-    // все. Тариф меняет только запас времени: у Профи (и сотрудников) больше продлений, они
-    // длиннее, больше КП без итога до блока отправки, льгота и жёсткий порог длиннее
+    
+    
+    
     tier: function () {
         try {
             if (typeof app === 'undefined') return 'base';
@@ -49,24 +49,24 @@ const KpOutcome = {
     get MAX_EXT() { return this.byTier('outcomeExt', 'outcomeProExt', 2); },
     get GATE() { return this.byTier('outcomeGateN', 'outcomeProGateN', 2); },
     get GRACE_DAYS() { return this.byTier('outcomeGrace', 'outcomeProGrace', 3); },
-    // Сколько дней просрочки окно итога нельзя закрыть без отметки (0 — не требовать)
+    
     get HARD_DAYS() { return this.byTier('outcomeHardDays', 'outcomeProHardDays', 14); },
-    // Сколько дней продление «ещё думает» у Профи (у остальных — личный срок ответа)
+    
     get EXT_DAYS() { return this.tier() === 'pro' ? this.byTier('outcomeDays', 'outcomeProExtDays', 45) : 0; },
-    // Через сколько дней без движения неотправленный расчёт закрывается сам (0 — не закрывать)
+    
     get UNSENT_DAYS() { const v = Number(this.cfg().outcomeUnsentDays); return isFinite(v) && v >= 0 ? v : 30; },
-    // Просрочка, после которой КП считается «без ответа»: срок вышел, напоминание ушло
-    // в тот же день, и ещё столько дней тишины. Статус показывается, в базу не пишется
+    
+    
     SILENT_DAYS: 30,
-    // Старые КП, ушедшие задолго до появления окна, получают срок не раньше этого
-    // дня: иначе в первый же вход у всех разом сработал бы блок
+    
+    
     START: '2026-10-23',
 
     SEND_EVENTS: ['sent', 'printed'],
-    // Сделка состоялась: отметка монтажника или запрос/выставление/оплата счёта
+    
     WON_EVENTS: ['won', 'invoice_requested', 'invoice_issued', 'paid'],
-    // События, по которым ясно, что КП дошло до клиента, даже если отправку не записали
-    // won / lost — ручная отметка «Объект реализован?»: ставится и у сметы, которую клиенту не отправляли
+    
+    
     PROOF_EVENTS: ['confirmed', 'needs_revision', 'refresh_requested', 'invoice_requested', 'invoice_issued', 'paid', 'won', 'lost'],
     EVENTS: ['sent', 'printed', 'won', 'lost', 'extended', 'invoice_requested', 'invoice_issued', 'paid',
         'opened', 'confirmed', 'needs_revision', 'refresh_requested'],
@@ -76,7 +76,7 @@ const KpOutcome = {
         { key: 'other_seller', label: 'Купили у другого продавца' },
         { key: 'self', label: 'Клиент купил сам, я монтирую' }
     ],
-    // need — комментарий обязателен; ask — подсказка в поле
+    
     REASONS: [
         { key: 'price_eq', label: 'Дорого: оборудование' },
         { key: 'price_work', label: 'Дорого: монтаж' },
@@ -86,7 +86,7 @@ const KpOutcome = {
         { key: 'postponed', label: 'Стройку отложили' },
         { key: 'calc_error', label: 'В смете ошибка, посчитано не то', need: true, ask: 'Что не так в смете?' },
         { key: 'other', label: 'Другое', need: true, ask: 'Почему отказались?' },
-        // Служебная: ставит система, когда ответа не было слишком долго. В окне итога её нет
+        
         { key: 'timeout', label: 'Нет ответа (авто)', sys: true }
     ],
     MIN_COMMENT: 10,
@@ -98,25 +98,25 @@ const KpOutcome = {
     reasonLabel: function (key) { const r = this.REASONS.find(x => x.key === key); return r ? r.label : (key || ''); },
     whereLabel: function (key) { const r = this.WHERE.find(x => x.key === key); return r ? r.label : (key || ''); },
 
-    /**
-     * Состояние каждого КП по строкам журнала (любой порядок, любые смеси смет).
-     * В расчёт идут только сметы, хоть раз ушедшие клиенту. Владелец КП — автор
-     * первой отправки: «счёт выставлен» пишет менеджер под своим именем.
-     */
-    // Кто смотрит: менеджер/админ/наблюдатель, Профи или Базовый (бесплатный)
+     
+ 
+ 
+ 
+ 
+    
     audience: function () {
         if (typeof app === 'undefined') return 'base';
         if (app.getAdminRole() !== 'base') return 'manager';
         return app.isPro() ? 'pro' : 'base';
     },
-    // Включено ли окно этому человеку: общий выключатель и галочка его аудитории
+    
     enabledForMe: function () {
         const c = this.cfg();
         if (!c.outcomeOn) return false;
         const a = this.audience();
         return a === 'manager' ? c.outcomeAudMgr !== false : (a === 'pro' ? c.outcomeAudPro !== false : c.outcomeAudBase !== false);
     },
-    // Личный срок монтажника («Настройки → КП и счета») внутри границ админа
+    
     myDays: function () {
         const c = this.cfg();
         let v = NaN;
@@ -144,15 +144,15 @@ const KpOutcome = {
             const evs = by[id].slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
             let sends = evs.filter(e => this.SEND_EVENTS.includes(e.event));
             if (!sends.length) {
-                // Отправку не записали (ссылку отдали до журнала или мимо кнопки), но КП точно
-                // дошло до клиента: он его одобрил, просил правки или по нему идёт счёт. Тогда
-                // «отправкой» считаем первое такое событие или открытие ссылки до него.
+                
+                
+                
                 if (!evs.some(e => this.PROOF_EVENTS.includes(e.event))) return;
                 sends = [evs.find(e => this.PROOF_EVENTS.includes(e.event) || e.event === 'opened')];
             }
             const first = sends[0], lastSend = sends[sends.length - 1];
-            // Хозяин КП — автор первой отправки. Если «отправкой» стало событие клиента
-            // (у него автора нет), берём автора из событий самого монтажника
+            
+            
             const owner = ((first.user_id || first.user_email) && this.SEND_EVENTS.includes(first.event)) ? first
                 : (evs.find(e => (e.user_id || e.user_email) && !(e.meta && e.meta.by_staff)
                     && ['saved', 'calculated', 'recognized', 'invoice_requested', 'won', 'lost'].includes(e.event)) || first);
@@ -160,12 +160,12 @@ const KpOutcome = {
             const ext = evs.filter(e => e.event === 'extended');
             const lastExtAt = ext.length ? new Date(ext[ext.length - 1].created_at).getTime() : 0;
             const won = evs.slice().reverse().find(e => this.WON_EVENTS.includes(e.event));
-            // Отказ закрывает КП, пока клиенту не ушла новая версия: вернулся — снова в работе
+            
             const lost = evs.slice().reverse().find(e => e.event === 'lost' && new Date(e.created_at).getTime() >= lastSentAt);
-            // Без ответа слишком долго (по умолчанию 6 месяцев с последней отправки или
-            // продления) — КП само становится «отклонено». В базе то же делает ежедневная
-            // close_stale_kp_outcomes (пишет событие lost, reason timeout); здесь — чтобы
-            // статус был верным и до её запуска. 0 месяцев — выключено.
+            
+            
+            
+            
             const autoM = this.cfg().outcomeAutoMonths;
             let autoLost = false;
             if (!won && !lost && autoM > 0) {
@@ -174,14 +174,14 @@ const KpOutcome = {
                 autoLost = now >= dd.getTime();
             }
             const outcome = won ? 'won' : ((lost || autoLost) ? 'lost' : null);
-            // Продление несёт свою длину (у Профи длиннее); у старых отметок её нет — берём срок ответа
+            
             const lastExt = ext.length ? ext[ext.length - 1] : null;
             const extDays = Number(lastExt && lastExt.meta && lastExt.meta.days) || D;
             const due = Math.max(Math.max(lastSentAt, start - D * this.DAY) + D * this.DAY, lastExtAt ? lastExtAt + extDays * this.DAY : 0);
             const overdue = !outcome && now >= due;
             let kpV = 0;
             evs.forEach(e => { const v = e.meta && Number(e.meta.kp_version); if (v > kpV) kpV = v; });
-            // Для разбора «почему нет итога»: что было с КП после последней отправки
+            
             const after = evs.filter(e => new Date(e.created_at).getTime() >= lastSentAt);
             const has = (name) => after.some(e => e.event === name);
             out.push({
@@ -214,17 +214,17 @@ const KpOutcome = {
         return out.sort((a, b) => a.due - b.due);
     },
 
-    // ── Свои КП ────────────────────────────────────────────────────────────
+    
     myId: function () {
         const tg = (typeof app !== 'undefined' && app.state && app.state.tgUser) || {};
         return tg.id ? String(tg.id) : '';
     },
 
-    // Свои отправленные КП за год и вся их история. Два запроса: в истории есть
-    // строки не от меня («счёт выставлен» пишет менеджер).
-    // noSums — без сумм смет (для значка и подсветки они не нужны); reuse — взять
-    // результат последнего чтения, если ему меньше 30 секунд (вход: значок и окно
-    // читают одно и то же)
+    
+    
+    
+    
+    
     loadMine: async function (noSums, reuse) {
         const me = this.myId();
         if (!me || typeof supabaseClient === 'undefined') return [];
@@ -246,10 +246,10 @@ const KpOutcome = {
             if (e2) throw e2;
             rows.push(...(data || []));
         }
-        // КП, которые я отправлял, но первым их отправил кто-то другой (копия, общий
-        // расчёт), — не мои: отвечать за них должен автор
+        
+        
         const list = this.build(rows, undefined, this.myDays()).filter(k => String(k.userId || '') === me);
-        // Что нового по КП: последнее событие не от меня (клиент, менеджер)
+        
         const news = this.newsMap(rows, me);
         list.forEach(k => { k.news = news[k.calcId] || null; });
         this._mine = list; this._mineAt = Date.now(); this._mineFor = me; this._mineSums = false;
@@ -257,8 +257,8 @@ const KpOutcome = {
         return list;
     },
 
-    // Последнее «новое» событие по каждому КП: ответ клиента, счёт, оплата, отметка
-    // менеджера. То, что сделал сам монтажник, новостью для него не считается.
+    
+    
     newsMap: function (rows, me) {
         const m = {};
         (rows || []).forEach(r => {
@@ -271,12 +271,12 @@ const KpOutcome = {
         return m;
     },
 
-    // ── Значок на «Объектах» и подсветка в списке ─────────────────────────
-    // Что требует внимания монтажника: КП, по которым вышел срок ответа и нет итога
-    // («overdue»), и КП, по которым что-то изменилось с прошлого раза («news»: клиент
-    // одобрил или просит правки, выставлен счёт, менеджер отметил итог). Число таких
-    // КП — на значке иконки «Объекты», как непрочитанные на телефоне. «Новое» гасится,
-    // когда человек увидел список; «нужен итог» — только когда итог отмечен.
+    
+    
+    
+    
+    
+    
     NEWS_EVENTS: ['confirmed', 'needs_revision', 'refresh_requested', 'invoice_issued', 'paid', 'rejected', 'won', 'lost'],
 
     seenKey: function () { return 'kp_seen_' + this.myId(); },
@@ -285,14 +285,14 @@ const KpOutcome = {
     },
     seenSave: function (map) { try { localStorage.setItem(this.seenKey(), JSON.stringify(map)); } catch (e) { } },
 
-    // Что с этим КП: 'overdue' | 'news' | null (по последнему подсчёту)
+    
     attnOf: function (calcId) { return (this._attn && calcId && this._attn.by[String(calcId)]) || null; },
 
-    /**
-     * Пересчитать, что требует внимания, и перекрасить значок. true — набор изменился.
-     * Первый запуск на устройстве «новым» уже случившееся не считает: иначе в первый
-     * же вход значок показал бы всю историю.
-     */
+     
+ 
+ 
+ 
+ 
     refreshAttention: async function () {
         try {
             if (typeof app === 'undefined' || !this.myId()) return false;
@@ -320,7 +320,7 @@ const KpOutcome = {
         }
     },
 
-    // «Новое» увидено: гасим его на значке и в следующих отрисовках списка
+    
     markNewsSeen: function () {
         const a = this._attn;
         if (!a) return;
@@ -332,12 +332,12 @@ const KpOutcome = {
         if (ch) { a.count = Object.keys(a.by).length; this.seenSave(seen); this.paintBadge(); }
     },
 
-    // Значок-счётчик на иконке «Объекты»: в боковом меню и в списке разделов на телефоне
+    
     paintBadge: function (tries) {
         this.injectCss();
         const n = this._attn ? this._attn.count : 0;
         const els = document.querySelectorAll('.lk-rail-item[data-rail="objects"], #profile_nav .lk-nav-item[data-tab="objects"]');
-        // Меню кабинета строится при первом открытии — значок докрасится, когда оно появится
+        
         if (!els.length && n && (tries || 0) < 6) { setTimeout(() => this.paintBadge((tries || 0) + 1), 2000); return; }
         els.forEach(el => {
             if (!el.dataset.kpoTitle) el.dataset.kpoTitle = el.title || '';
@@ -355,8 +355,8 @@ const KpOutcome = {
         });
     },
 
-    // Список «Объектов» нарисован: подсчёт мог устареть — обновляем и перерисовываем;
-    // «новое» гасится через несколько секунд после показа, когда его успели увидеть
+    
+    
     afterListRender: function () {
         this.injectCss();
         clearTimeout(this._seenTimer);
@@ -370,13 +370,13 @@ const KpOutcome = {
         this._seenTimer = setTimeout(() => this.markNewsSeen(), 3500);
     },
 
-    // «Отметить итог» из списка «Объектов»: после записи пересчитать значок и список
+    
     markFromList: function (calcId, info) {
         return this.openForCalc(calcId, () => this.refreshAttention().then(() => { if (typeof app.loadFromCloudList === 'function') app.loadFromCloudList(); }), true, info);
     },
 
-    // ── Результат отметки виден сразу (плашка снизу экрана) ───────────────
-    // Над окнами кабинета и панели (2000000), иначе плашка пряталась бы под ними
+    
+    
     toast: function (text) {
         const old = document.getElementById('kpo_toast');
         if (old) old.remove();
@@ -390,7 +390,7 @@ const KpOutcome = {
         setTimeout(() => { el.style.transition = 'opacity .4s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 450); }, 6000);
     },
 
-    // После отметки: «Записано. Реализовано: N на X ₽» (за всё время, по свежим данным)
+    
     afterMark: async function (k, event, meta) {
         try {
             if (event !== 'won') {
@@ -406,8 +406,8 @@ const KpOutcome = {
         } catch (e) { console.warn('[итог КП] плашка:', e); }
     },
 
-    // События итогов (won / lost / extended) с meta — для «Моих показателей»: общая
-    // выборка истории meta не несёт, а причины и «где покупают» лежат в ней
+    
+    
     fetchOutcomeRows: async function (ids) {
         const out = [];
         for (let i = 0; i < ids.length; i += 80) {
@@ -420,7 +420,7 @@ const KpOutcome = {
         return out;
     },
 
-    // Сумма сметы — для узнавания объекта в окне. Не нашлась — окно и без неё понятно.
+    
     attachSums: async function (list) {
         const ids = list.map(k => k.calcId);
         if (!ids.length) return;
@@ -431,21 +431,21 @@ const KpOutcome = {
             const sum = {};
             (data || []).forEach(r => { if (r.calc_id && sum[r.calc_id] === undefined) sum[r.calc_id] = Number(r.total_sum) || 0; });
             list.forEach(k => { k.sum = sum[k.calcId] || 0; });
-        } catch (e) { /* без сумм */ }
+        } catch (e) {   }
     },
 
-    // Блок отправки касается всех, без исключений: любой тариф, менеджеры, админы, сотрудники
-    // ТЕРЕМ. Сколько КП без итога допустимо — зависит от тарифа (GATE, GRACE_DAYS)
+    
+    
     gateApplies: function () {
         if (typeof app === 'undefined') return false;
         return this.cfg().outcomeGate !== false && this.enabledForMe();
     },
 
-    /**
-     * Перед отправкой КП (из app.sendLimitOk). true — можно продолжать. Набралось
-     * GATE просроченных — показываем окно, и если после него их меньше, пускаем
-     * дальше без второго нажатия. Сбой подсчёта не блокирует.
-     */
+     
+ 
+ 
+ 
+ 
     gateOk: async function () {
         try {
             if (!this.gateApplies()) return true;
@@ -461,18 +461,18 @@ const KpOutcome = {
         }
     },
 
-    // После входа. Не чаще раза в сутки на устройстве, если человек закрыл окно,
-    // ничего не отметив; блок проверяется при отправке независимо от этого.
+    
+    
     afterLogin: function () {
         if (this._loginTimer) return;
-        // Сначала значок на «Объектах», затем окно: оба читают одни и те же события
+        
         this._loginTimer = setTimeout(() => { this._loginTimer = null; this.refreshAttention().then(() => this.check()); }, 5000);
     },
 
     check: async function (force) {
         try {
             if (typeof app === 'undefined' || !this.myId()) return;
-            // Настройки админа (кому показывать, срок) — до проверки, а не после
+            
             try { await app.loadAppSettings(); } catch (e) { }
             if (!this.enabledForMe()) return;
             const day = new Date().toISOString().slice(0, 10);
@@ -480,10 +480,10 @@ const KpOutcome = {
             try { shown = localStorage.getItem('kp_outcome_day') || ''; } catch (e) { }
             const list = (await this.loadMine(false, true)).filter(k => k.overdue);
             if (!list.length) return;
-            // Есть КП, просроченные жёстко, — окно показывается при каждом входе, а не раз в сутки
+            
             const hard = list.some(k => k.hard);
             if (!force && shown === day && !hard) return;
-            // Не поверх другого окна и не посреди обучения: попробуем при следующем входе
+            
             if (!force && (document.querySelector('.calc-dialog-overlay.active, #custom_modal_overlay.active') || document.body.classList.contains('tour-active'))) return;
             try { localStorage.setItem('kp_outcome_day', day); } catch (e) { }
             await this.openDialog(list, { hard: hard });
@@ -492,9 +492,9 @@ const KpOutcome = {
         }
     },
 
-    // ── Запись итога ───────────────────────────────────────────────────────
-    // staff — отметку ставит менеджер/админ за монтажника (из планировщика или
-    // сводки менеджера): meta.by_staff, автором карточки он не становится.
+    
+    
+    
     write: async function (k, event, meta, staff) {
         const tg = (app.state && app.state.tgUser) || {};
         const row = {
@@ -519,12 +519,12 @@ const KpOutcome = {
         await this.write(k, 'extended', { n: k.ext + 1, days: d, until: new Date(until).toISOString(), comment: 'Продлено на ' + d + ' дн., до ' + this.fmtDate(until) }, staff);
     },
 
-    // ── Окно ───────────────────────────────────────────────────────────────
-    /**
-     * Список КП с кнопками итога. opts.gate — открыто блоком отправки (другой
-     * заголовок), opts.staff — отмечает сотрудник за монтажника, opts.onDone —
-     * вызвать после каждой записи. Возвращает промис, который разрешается при закрытии.
-     */
+    
+     
+ 
+ 
+ 
+ 
     openDialog: function (list, opts) {
         opts = opts || {};
         this.injectCss();
@@ -532,13 +532,13 @@ const KpOutcome = {
         return new Promise((resolve) => {
             const overlay = document.createElement('div');
             overlay.className = 'calc-dialog-overlay kpo-overlay';
-            const state = {}; // calcId → { mode: 'won'|'lost', pick, comment }
-            // Жёсткий режим: пока есть КП с просрочкой 14+ дней, окно не закрывается.
-            // Сбой записи (нет связи) тоже выпускает: нельзя запирать человека в окне
+            const state = {}; 
+            
+            
             let writeFailed = false;
             const mustAnswer = () => !!opts.hard && !writeFailed && items.some(x => x.hard);
 
-            // Коротко: почему окно, что даёт, что будет без отметки
+            
             const lead = () => {
                 if (opts.staff) return 'Монтажник увидит отметку в истории сметы.';
                 if (mustAnswer()) return `У ${items.filter(x => x.hard).length} КП срок ответа вышел больше ${this.HARD_DAYS} дней назад. Отметьте по ним итог: «реализован», «нет» или «ещё думает», и окно закроется. Так мы видим, сколько расчётов превращается в сделки, а ошибки в смете можно исправить.`;
@@ -587,7 +587,7 @@ const KpOutcome = {
                 </div>`;
             };
 
-            // На телефоне — по одному КП: отметил, и следующее встаёт на его место
+            
             const one = window.matchMedia && window.matchMedia('(max-width: 480px)').matches;
             const render = () => {
                 if (!items.length) return close(true);
@@ -622,7 +622,7 @@ const KpOutcome = {
                 if (!btn || btn.disabled) return;
                 const act = btn.getAttribute('data-act'), id = btn.getAttribute('data-id');
                 if (act === 'close') return mustAnswer() ? undefined : close(false);
-                // «Следующее» — текущее КП уходит в конец очереди, без отметки
+                
                 if (act === 'next') { items.push(items.shift()); return render(); }
                 const k = items.find(x => x.calcId === id);
                 if (!k) return;
@@ -649,7 +649,7 @@ const KpOutcome = {
                         if (st.mode === 'won' && amount > 0) meta.amount = amount;
                         if (comment) meta.comment = comment;
                         meta.realized = st.mode === 'won';
-                        // Подпись для истории сметы и карточки на доске
+                        
                         if (st.mode === 'lost') meta.label = this.reasonLabel(st.pick);
                         else if (st.pick) meta.label = this.whereLabel(st.pick);
                         await this.write(k, st.mode, meta, !!opts.staff);
@@ -660,7 +660,7 @@ const KpOutcome = {
                     } else return;
                     items.splice(items.indexOf(k), 1);
                     delete state[id];
-                    // Отметили — значок на «Объектах» пересчитывается
+                    
                     if (!opts.staff) this.refreshAttention();
                     if (typeof opts.onDone === 'function') opts.onDone(k);
                     render();
@@ -678,9 +678,9 @@ const KpOutcome = {
         });
     },
 
-    // Отметка итога по одному КП: читаем историю этой сметы целиком. По умолчанию — за
-    // монтажника из планировщика (staff); mine — монтажник отмечает своё КП из «Моих
-    // объектов» («⋯» → «Отметить итог КП») и не ждёт срока в 30 дней
+    
+    
+    
     openForCalc: async function (calcId, onDone, mine, info) {
         try {
             const { data, error } = await supabaseClient.from('invoice_events')
@@ -689,7 +689,7 @@ const KpOutcome = {
             if (error) throw error;
             let k = this.build(data || [], undefined, mine ? this.myDays() : undefined)[0];
             if (!k && mine && info) {
-                // Смета, о которой в журнале ничего нет (клиенту не отправляли, договорились на словах)
+                
                 const t = Date.now();
                 k = { calcId: String(calcId), project: info.project || '', kpVersion: info.kpVersion || 0, sum: info.sum || 0, unsent: true,
                     firstSentAt: t, lastSentAt: t, ext: 0, outcome: null, due: t, days: this.myDays(), overdue: false, blocking: false };
@@ -707,24 +707,24 @@ const KpOutcome = {
         }
     },
 
-    // ── Конверсия КП в сделку (дашборд владельца) ─────────────────────────
-    /**
-     * Чем кончились КП, отправленные клиентам за последние opts.days (90) дней.
-     *
-     * Четыре корзины: согласились (won), отказ (lost), без ответа (срок вышел, итога
-     * нет) и «в срок» (срок ещё идёт — их в конверсию не берём, иначе свежие КП
-     * занижали бы её). Конверсия = согласились / (согласились + отказ + без ответа).
-     * «Согласились» включает КП, по которым запросили/выставили счёт или пришла оплата:
-     * они закрываются сами.
-     *
-     * Считаются только КП, ушедшие с START: до запуска итоги не отмечали, и «без
-     * ответа» у старых КП было бы не ответом клиента, а отсутствием кнопки.
-     *
-     * rows — события invoice_events (достаточно calc_id, event, created_at, user_email,
-     * project_name). opts.userOf(email) → { dist, tariff, region } или null;
-     * opts.keep(k, u) — фильтр (регион). Срок — по умолчанию из настроек, личный срок
-     * монтажника с дашборда не виден.
-     */
+    
+     
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
     stats: function (rows, opts) {
         opts = opts || {};
         const now = opts.now || Date.now();
@@ -750,7 +750,7 @@ const KpOutcome = {
         });
         return out;
     },
-    // Конверсия и доля КП с итогом по корзине; null — считать не из чего
+    
     conv: function (b) {
         const decided = b.won + b.lost + b.silent;
         return {
@@ -760,21 +760,21 @@ const KpOutcome = {
         };
     },
 
-    // ── Виджет «Итоги» на дашборде владельца ──────────────────────────────
+    
     PERIODS: [
         { key: '7', label: '7 дн.', days: 7 }, { key: '30', label: '30 дн.', days: 30 },
         { key: 'q', label: 'Квартал', days: 91 }, { key: 'y', label: 'Год', days: 365 }, { key: 'all', label: 'Все', days: 0 }
     ],
 
-    /**
-     * Данные для виджета: считаются один раз, дальше metric() режет их по периоду.
-     * rows — события invoice_events; users — пользователи (id, email, created_at);
-     * estimates — сметы (user_id). opts.userOf(email) → { region } для фильтра по региону,
-     * opts.region — выбранный регион (иначе все).
-     *
-     * «Расчёт» — смета, которую сохранили или отправили клиенту: черновик, где нажали
-     * только «посчитать», расчётом не считаем. «Счёт» — запрошен или выставлен.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
     prep: function (rows, users, estimates, opts) {
         opts = opts || {};
         const now = opts.now || Date.now();
@@ -803,7 +803,7 @@ const KpOutcome = {
         return { now: now, users: us, cards: cards, kps: kps };
     },
 
-    // Показатель по периоду: n — число, total — с чем сравниваем, ok — сколько успешных
+    
     metric: function (P, kind, days) {
         const since = days ? P.now - days * this.DAY : 0;
         const pct = (a, b) => b ? a / b : null;
@@ -811,7 +811,7 @@ const KpOutcome = {
         if (kind === 'regs') { const s = P.users.filter(u => u.t >= since), ok = s.filter(u => u.ok).length; return { n: s.length, total: s.length, ok: ok, pct: pct(ok, s.length) }; }
         if (kind === 'calcs') { const s = P.cards.filter(c => c.real && c.real >= since), ok = s.filter(c => c.sent).length; return { n: s.length, total: s.length, ok: ok, pct: pct(ok, s.length) }; }
         if (kind === 'invoices') { const s = P.cards.filter(c => c.inv && c.inv >= since), ok = s.filter(c => c.issued).length; return { n: s.length, total: s.length, ok: ok, pct: pct(ok, s.length) }; }
-        // deals: КП, отправленные в период, и чем они кончились
+        
         const s = P.kps.filter(k => k.firstSentAt >= since);
         const b = { won: 0, lost: 0, auto: 0, silent: 0, wait: 0 };
         s.forEach(k => {
@@ -823,7 +823,7 @@ const KpOutcome = {
         return { n: b.won, total: s.length, ok: b.won, pct: pct(b.won, s.length), b: b, list: s };
     },
 
-    // Конечный статус КП: ключ, подпись и пояснение (причина, где покупают, срок)
+    
     statusInfo: function (k, now) {
         now = now || Date.now();
         const m = (k.outcomeEvent && k.outcomeEvent.meta) || {};
@@ -845,9 +845,9 @@ const KpOutcome = {
         return { key: 'wait', label: 'Ждём ответа', detail: 'срок до ' + this.fmtDate(k.due), comment: '' };
     },
 
-    // Почему у КП, чей срок ответа вышел, нет итога. Одна главная причина, по убыванию
-    // «насколько это вина монтажника»: клиент уже дал знак, а итог не отмечен → напоминание
-    // дошло и осталось без ответа → напоминания не было → срок продлевали → тишина с обеих сторон.
+    
+    
+    
     WHY: {
         client_ok:  { label: 'Клиент одобрил КП, итог не отмечен', color: '#10B981' },
         client_rev: { label: 'Клиент просил правки, итог не отмечен', color: '#F59E0B' },
@@ -865,14 +865,14 @@ const KpOutcome = {
         return 'no_remind';
     },
 
-    // ── Срез сделок (админка) ─────────────────────────────────────────────
-    // Все расчёты, а не только ушедшие клиентам: от нажатия «посчитать» до итога.
-    // Расчёты одного монтажника с одним названием — один объект (пересчёты, версии,
-    // «сохранить как»), копии чужих смет в срез не входят. Статус объекта — самый
-    // «живой» из его расчётов: реализовано > в срок > ждём итог > без ответа > черновик
-    // > отказ > закрыто само.
-    // Неотправленный расчёт, к которому не прикасались UNSENT_DAYS дней, закрывается сам:
-    // статус «Не отправлено клиенту (авто)». В базу он не пишется, считается тут.
+    
+    
+    
+    
+    
+    
+    
+    
     TECH_EVENTS: ['offline_link', 'opened', 'kp_reminder_sent', 'extended', 'kp_outcome_reminder', 'kp_autoclose_warning', 'invoice_reminder_sent', 'invoice_reminder_declined'],
     CATS: ['won', 'inwork', 'wait_over', 'silent', 'draft', 'lost', 'lost_auto', 'unsent_closed'],
     CAT_INFO: {
@@ -886,7 +886,7 @@ const KpOutcome = {
         unsent_closed: { label: 'Не отправлено клиенту (авто)', color: '#94A3B8' }
     },
 
-    // Жизненный цикл одного расчёта по его истории
+    
     life: function (history, now) {
         now = now || Date.now();
         const ms = (e) => new Date(e.created_at).getTime();
@@ -908,10 +908,10 @@ const KpOutcome = {
         };
     },
 
-    /**
-     * Срез: cards — [{ id, history, email, name, region, dist, project, sum, copied }].
-     * Возвращает объекты, когорты по месяцу создания, медианы сроков и «кто молчит».
-     */
+     
+ 
+ 
+ 
     sliceBuild: function (cards, now) {
         now = now || Date.now();
         const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -980,7 +980,7 @@ const KpOutcome = {
         return d ? Math.round(r.won / d * 100) + '%' : '—';
     },
 
-    // Разметка блока. distName(id) → название дистрибьютора для CSV
+    
     sliceHtml: function (S, distName) {
         this._slice = S; this._distName = distName || (() => '');
         this.injectCss();
@@ -1022,7 +1022,7 @@ const KpOutcome = {
             </div></details>`;
     },
 
-    // Клик по строке «кто молчит»: на доске остаются его карточки
+    
     sliceShowInstaller: function (i) {
         const q = this._slice && this._slice.quiet[i];
         if (!q || typeof app === 'undefined') return;
@@ -1050,9 +1050,9 @@ const KpOutcome = {
         setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
     },
 
-    // ── Сводка менеджера ──────────────────────────────────────────────────
-    // rows — история смет его монтажников (fetchInvoiceHistoryByEmails), emails —
-    // их почты. Возвращает разметку блока «КП без итога» и число для плитки.
+    
+    
+    
     managerBlock: function (rows, emails) {
         const set = new Set((emails || []).map(e => String(e || '').toLowerCase()));
         const list = this.build(rows).filter(k => set.has(k.userEmail));
@@ -1087,9 +1087,9 @@ const KpOutcome = {
         });
     },
 
-    // ── Отчёт по причинам отказа (планировщик) ───────────────────────────
-    // events — все события доски. Свёрнутый блок над колонками, как «Облако не
-    // ответило»: причины и комментарии с ошибками сметы — для доработки калькулятора.
+    
+    
+    
     reasonsHtml: function (events) {
         const latest = {};
         (events || []).forEach(e => {

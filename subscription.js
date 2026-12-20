@@ -1,56 +1,56 @@
-/**
- * subscription.js — подписка Профи: цены и ссылки на оплату, акции, региональные
- * цены, учёт заявок и оплат, вкладка «Оплата подписки» в панели управления.
- *
- * Настройки лежат в базе, в app_settings под ключом `subscription`
- * (таблица и политика «пишет только администратор» уже есть — те же, что у
- * вкладки «Тарифы»). Пока в базе ничего не записано, работают значения
- * BASE_PLANS. Это единственное место с ценами в коде.
- *
- *   {
- *     v: 1,
- *     plans:   { month: { title, label, months, rub, url, enabled }, year: {…}, <свой id>: {…} },
- *     promos:  [ { id, title, kind: 'percent'|'rub'|'price', value, plans: [id…], regions: [строки], from, to, url, enabled,
- *                  audience: 'all' | 'after_trial' } ],   // after_trial — был пробный Профи и ни одной оплаты
- *     regions: [ { id, title, match: [строки], prices: { <plan>: { rub, url } }, enabled } ],
- *     note:    'текст под QR-кодом в окне оплаты',
- *     benefits: { installer: [строки], seller: [строки] }   // свой текст в окне тарифа, пусто = собирается из таблицы «Тарифы»
- *   }
- *
- * Цена для конкретного человека считается в resolve(): тариф → региональная
- * цена (по полю «регион» анкеты) → лучшая из действующих акций. У каждой
- * цены своя ссылка на перевод: сумма в ссылке Т-Банка зашита, поэтому цена
- * без своей ссылки — ошибка настройки, вкладка её подсвечивает.
- *
- * Учёт: таблица subscription_payments (supabase/migrations/20260927_subscription_payments.sql).
- * Кнопка «Я оплатил» пишет заявку (logRequest), владелец во вкладке отмечает
- * «Оплачено» — тогда же продлевается Профи в карточке пользователя
- * (demo_ends_at и pro_expires_at, как это делает карточка в «Пользователях»).
- *
- * Что из калькулятора сюда ходит: app.openPaymentModal (цена, ссылка, QR,
- * подпись), notifyPayment (заявка), app.showModal('pro') (текст преимуществ и
- * карточки тарифов), app.proPlan (ИИ-помощник).
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 const Subscription = {
     KEY: 'subscription',
     TABLE: 'subscription_payments',
     SQL_FILE: 'supabase/migrations/20260927_subscription_payments.sql',
 
-    // Тарифы по умолчанию — только на случай, когда в базе (app_settings.subscription) ничего нет;
-    // настоящие цены, ссылки и региональные цены (Москва, Санкт-Петербург и области дороже)
-    // живут в настройках и меняются во вкладке «Оплата подписки». Здесь стоят базовые цены,
-    // те же, что в настройках сейчас (23.10.2026): остальные регионы. Других мест с ценами
-    // в коде нет (ни в окне тарифа, ни в app.proPlan).
-    //   object — «Один расчёт»: days > 0, оплата начисляет кредит на одну смету (pro_objects),
-    //            days — окно правок после открытия;
-    //   month, year — подписка на months месяцев.
+    
+    
+    
+    
+    
+    
+    
+    
     BASE_PLANS: {
         object: { title: 'Один расчёт', label: 'Профи: один расчёт', months: 1, days: 30, rub: 499, url: '', enabled: true },
         month: { title: 'Подписка на месяц', label: 'Профи 1 месяц', months: 1, rub: 1950, url: '', enabled: true },
         year: { title: 'Подписка на год', label: 'Профи 1 год', months: 12, rub: 29000, url: '', enabled: false }
     },
 
-    // Как функция таблицы «Тарифы» называется в окне тарифа для монтажника
+    
     BENEFIT_TEXT: {
         rommer: 'ROMMER и аналоги',
         terem: 'расширенный прайс с заменами',
@@ -66,9 +66,9 @@ const Subscription = {
         disc1c: 'скидки в КП'
     },
 
-    // Где в калькуляторе открывается окно тарифа — для раздела «Как выглядит».
-    // Список составлен по вызовам app.showModal('pro') в app.js; добавили
-    // новую точку — допишите строку, иначе раздел будет врать.
+    
+    
+    
     TRIGGERS: [
         { where: 'Кабинет → «Профиль», карточка «Текущий тариф»', when: 'кнопка «Оформить Профи» / «Продлить»' },
         { where: 'Вкладка «Деньги» (маржа)', when: 'учётка без Профи нажимает вкладку или пытается изменить настройку маржи' },
@@ -83,7 +83,7 @@ const Subscription = {
     _saveError: null,
     _qrCache: {},
 
-    // ═══ Настройки ═══════════════════════════════════════════════════════
+    
     raw: function () {
         return (typeof app !== 'undefined' && app.appSettings && app.appSettings[this.KEY]) || {};
     },
@@ -106,9 +106,9 @@ const Subscription = {
         };
     },
 
-    // Продление: у человека Профи сейчас или уже была оплата. Таким показываем
-    // подписку на год (со скидкой), а «Один расчёт» убираем: он нужен тем, кто
-    // пробует, а не тем, кто уже работает в Профи.
+    
+    
+    
     isRenewal: function () {
         try {
             const tg = (app.state && app.state.tgUser) || {};
@@ -117,8 +117,8 @@ const Subscription = {
         } catch (e) { return false; }
     },
 
-    // Тарифы по возрастанию срока. all = вместе с выключенными (для панели).
-    // Без all: год виден только при продлении, «Один расчёт» — только не при продлении.
+    
+    
     planList: function (all) {
         const s = this.settings();
         const renewal = all ? false : this.isRenewal();
@@ -127,7 +127,7 @@ const Subscription = {
             .sort((a, b) => this.planSpan(a) - this.planSpan(b));
     },
 
-    // Срок тарифа в месяцах для сортировки: «Один расчёт» (14 дней) идёт перед месяцем
+    
     planSpan: function (p) {
         const d = Math.round(this.num(p && p.days));
         return d > 0 ? d / 30 : (this.num(p && p.months) || 0);
@@ -142,7 +142,7 @@ const Subscription = {
     newId: function (prefix) { return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); },
     monthsWord: function (n) { n = Math.round(this.num(n)); const m = n % 10, h = n % 100; if (h >= 11 && h <= 14) return n + ' месяцев'; if (m === 1) return n + ' месяц'; if (m >= 2 && m <= 4) return n + ' месяца'; return n + ' месяцев'; },
 
-    // Регион человека: анкета (users.region) → сохранённый профиль
+    
     userRegion: function () {
         if (typeof app === 'undefined') return '';
         const row = app._currentUserRow || {};
@@ -150,7 +150,7 @@ const Subscription = {
         return String(row.region || tg.region || '').trim();
     },
 
-    // Был ли у человека пробный Профи без единой оплаты — для акций «после пробного»
+    
     userAfterTrial: function () {
         try {
             const tg = (app.state && app.state.tgUser) || {};
@@ -161,7 +161,7 @@ const Subscription = {
         } catch (e) { return false; }
     },
 
-    // Учётная запись для текста преимуществ: продавец / монтажник
+    
     userAccount: function () {
         try { const a = app.tariffAccount(); return a === 'seller' ? 'seller' : 'installer'; } catch (e) { return 'installer'; }
     },
@@ -176,7 +176,7 @@ const Subscription = {
         return this.settings().regions.find(r => r.enabled !== false && this.matchRegion(r.match, region)) || null;
     },
 
-    // Действует ли акция в момент at (по местному дню; «до» — включительно)
+    
     promoActive: function (p, at) {
         if (!p || p.enabled === false) return false;
         const day = (at ? new Date(at) : new Date());
@@ -204,10 +204,10 @@ const Subscription = {
         return r;
     },
 
-    /**
-     * Цена тарифа для человека: тариф → региональная цена → лучшая акция.
-     * ctx: { region, account, at } — для предпросмотра в панели; без ctx берётся сам пользователь.
-     */
+     
+ 
+ 
+ 
     resolve: function (planId, ctx) {
         ctx = ctx || {};
         const s = this.settings();
@@ -223,9 +223,9 @@ const Subscription = {
         }
         const baseRub = rub;
         let promo = null, best = rub;
-        // «После пробного»: был пробный Профи (demo_ends_at) и ни одной оплаты (pro_expires_at
-        // пуст). После первой оплаты акция сама перестаёт действовать — отсюда «первый месяц».
-        // В предпросмотре панели (ctx передан без afterTrial) считаем, что условие выполнено.
+        
+        
+        
         const afterTrial = ctx.afterTrial !== undefined ? !!ctx.afterTrial : (Object.keys(ctx).length ? true : this.userAfterTrial());
         s.promos.forEach(pr => {
             if (!this.promoActive(pr, ctx.at)) return;
@@ -249,27 +249,27 @@ const Subscription = {
             promo: promo, rule: rule, region: region,
             perMonth: Math.round(rub / months),
             promoPct: promo && baseRub ? Math.round((1 - rub / baseRub) * 100) : 0,
-            // Скидка за срок относительно помесячной оплаты — как было «-20 %» у года
+            
             termPct: (months > 1 && monthly) ? Math.round((1 - rub / (monthly * months)) * 100) : 0,
             tariffName: (p.label || p.title || planId) + (promo ? ' · акция «' + (promo.title || '') + '»' : '')
         };
     },
 
-    // ═══ Пробный Профи: предложение после сохранения сметы ═══════════════
-    // Настройки лежат там же, в app_settings.subscription.trial. Пока их нет,
-    // предложение включено, сотрудникам ТЕРЕМ не показывается.
+    
+    
+    
     TRIAL_DEFAULTS: { enabled: true, from: '', to: '', days: 14, excludeTerem: true },
 
     trialSettings: function () {
         const t = Object.assign({}, this.TRIAL_DEFAULTS, this.raw().trial || {});
         t.days = Math.min(60, Math.max(1, Math.round(this.num(t.days)) || 14));
-        // Дата с годом до 2000 — след старого поля, где ввод года застревал на «0020»; такой даты не бывает
+        
         if (String(t.from || '') < '2000') t.from = '';
         if (String(t.to || '') < '2000') t.to = '';
         return t;
     },
 
-    // Местный день в виде ГГГГ-ММ-ДД, как у акций (today() считает по UTC)
+    
     localDay: function () {
         const d = new Date();
         return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -283,7 +283,7 @@ const Subscription = {
         return { on: true, label: t.to ? 'идёт до ' + this.fmtDate(t.to) : 'идёт без срока окончания', color: '#10B981' };
     },
 
-    // Показывать ли предложение этому человеку: переключатель и даты, затем сотрудники ТЕРЕМ
+    
     trialOfferAllowed: function () {
         if (!this.trialStatus().on) return false;
         if (this.trialSettings().excludeTerem && typeof app !== 'undefined' && app.isTeremStaff()) return false;
@@ -299,8 +299,8 @@ const Subscription = {
         this.render();
     },
 
-    // Обе даты за один раз: одна запись в базу и одна перерисовка. Раньше у каждой даты было
-    // своё нативное поле, и перерисовка по change стирала ввод посреди года («0020»).
+    
+    
     setTrialRange: function (from, to) {
         const ok = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? String(s) : '';
         from = ok(from); to = ok(to);
@@ -316,12 +316,12 @@ const Subscription = {
         return this.fmtDate(t.from) + ' — ' + this.fmtDate(t.to);
     },
 
-    // ── календарь выбора периода ────────────────────────────────────────
+    
     _cal: null,
     dayStr: function (y, m, d) { return y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0'); },
 
-    // Тот же календарь для одной даты — «Лимит КП → Действует с даты». Нативное поле
-    // даты здесь не годится: change срабатывает на «0002», перерисовка стирает ввод.
+    
+    
     openLimitFrom: function () {
         const t = this.limitSettings();
         const base = t.from || this.localDay();
@@ -349,7 +349,7 @@ const Subscription = {
         this.renderCal();
     },
 
-    // Первый щелчок — начало, второй — конец (раньше начала — меняем местами); третий начинает заново
+    
     calPick: function (day) {
         const c = this._cal; if (!c) return;
         if (c.mode === 'limit') { this.setLimitField('from', day); this.closeCal(); return; }
@@ -372,7 +372,7 @@ const Subscription = {
         if (!el) {
             el = document.createElement('div');
             el.id = 'sub_cal_overlay';
-            // Выше окон-оверлеев админки (у них 9999999+): со 100000 календарь открывался под панелью
+            
             el.style.cssText = 'position:fixed; inset:0; z-index:2147483000; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; padding:16px;';
             el.addEventListener('mousedown', e => { if (e.target === el) this.closeCal(); });
             document.body.appendChild(el);
@@ -380,7 +380,7 @@ const Subscription = {
         const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
         const today = this.localDay();
         const first = new Date(c.y, c.m, 1);
-        const lead = (first.getDay() + 6) % 7;               // неделя с понедельника
+        const lead = (first.getDay() + 6) % 7;               
         const total = new Date(c.y, c.m + 1, 0).getDate();
         const cell = 'width:38px; height:36px; border:0; border-radius:8px; font-size:13px; cursor:pointer; background:transparent; color:var(--text-main);';
         let grid = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map(w => `<div style="width:38px; text-align:center; font-size:11px; color:var(--text-sec); padding-bottom:4px;">${w}</div>`).join('');
@@ -446,9 +446,9 @@ const Subscription = {
             </div>`;
     },
 
-    // Сколько человек начали блок «Первый объект», дошли до каждого шага, пропустили его или
-    // закрыли обучение на нём, и медиана секунд на шаге. Данные — tour_funnel (только админу),
-    // порядок и названия шагов — из Tour.STEPS. Журнал шагов пишется с 02.11.2026.
+    
+    
+    
     loadTourFunnel: async function (days) {
         const box = document.getElementById('tour_funnel_box');
         if (!box) return;
@@ -481,10 +481,10 @@ const Subscription = {
         }
     },
 
-    // ═══ Бонус за обучение: Профи на 10 дней ═════════════════════════════
-    // Выключатель — app_settings.subscription.tourBonus.enabled. Выдаёт бонус функция
-    // mark_tour_done в базе и читает тот же флаг (миграция 20261031_tour_bonus_toggle.sql);
-    // подсказка в обучении показывается только когда флаг включён. По умолчанию включён.
+    
+    
+    
+    
     TOUR_BONUS_DEFAULTS: { enabled: true },
 
     tourBonusSettings: function () {
@@ -499,38 +499,38 @@ const Subscription = {
         this.render();
     },
 
-    // ═══ Лимит КП на бесплатном тарифе ═══════════════════════════════════
-    // Настройки — app_settings.subscription.limit. По умолчанию ВЫКЛЮЧЕН. Считается
-    // число разных КП (по номеру расчёта), которые мастер за календарный месяц отправил
-    // клиенту: PDF, Excel или ссылка (события printed и sent в invoice_events).
-    // Монтажнику: первые perMonth КП месяца идут с работами, следующие perMonthPlain —
-    // только с оборудованием, дальше отправка закрыта (app.sendLimitOk / app.kpWorksLocked).
-    // Продавцу без монтажа — perMonthPlain КП в месяц. Повторная отправка лимит не тратит. Блокирует только на тарифе без
-    // Профи (free и base); пробный и платный Профи, менеджеры, наблюдатели, админы
-    // и (по умолчанию) сотрудники ТЕРЕМ лимит не видят. Любой сбой при подсчёте —
-    // пропускаем: лимит не должен мешать работать.
-    // outcomeGate — блок отправки, пока у двух КП нет итога (kp_outcome.js). Включён по
-    // умолчанию и от «Включить лимит» не зависит; excludeTerem действует на оба.
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
     LIMIT_DEFAULTS: { enabled: false, from: '', perMonth: 1, perMonthPlain: 1, excludeTerem: true, outcomeGate: true,
-        // Окно «Чем закончились КП?» (kp_outcome.js): включено ли, кому показывать,
-        // срок ответа и границы, в которых монтажник сам меняет срок («КП и счета»),
-        // число продлений, порог блока отправки и льгота после срока
+        
+        
+        
         outcomeOn: true, outcomeAudBase: true, outcomeAudPro: true, outcomeAudMgr: true,
         outcomeDays: 30, outcomeDaysMin: 14, outcomeDaysMax: 60, outcomeExt: 2, outcomeGateN: 2, outcomeGrace: 3,
-        // Через сколько месяцев без ответа КП само становится «отклонено» (0 — выключено)
+        
         outcomeAutoMonths: 6,
-        // С какого дня просрочки окно итога нельзя закрыть без отметки (0 — не требовать)
+        
         outcomeHardDays: 14,
-        // То же для Профи, менеджеров, админов и сотрудников ТЕРЕМ: запас времени больше, отмечать итог всё равно обязательно
+        
         outcomeProExt: 4, outcomeProExtDays: 45, outcomeProGateN: 5, outcomeProGrace: 7, outcomeProHardDays: 30,
-        // Через сколько дней без движения неотправленный расчёт закрывается сам (0 — не закрывать)
+        
         outcomeUnsentDays: 30 },
 
     limitSettings: function () {
         const t = Object.assign({}, this.LIMIT_DEFAULTS, this.raw().limit || {});
         t.perMonth = Math.min(100, Math.max(1, Math.round(this.num(t.perMonth)) || 1));
-        // Целое из цифр, иначе значение по умолчанию — как разбирает те же поля база
-        // (send_kp_outcome_reminders: ширина w цифр), чтобы окно и рассылка не расходились
+        
+        
         const cl = (v, lo, hi, d, w) => { const x = String(v == null ? '' : v).trim(); return new RegExp('^\\d{1,' + (w || 3) + '}$').test(x) ? Math.min(hi, Math.max(lo, parseInt(x, 10))) : d; };
         t.perMonthPlain = cl(t.perMonthPlain, 0, 100, 1);
         t.outcomeDaysMin = cl(t.outcomeDaysMin, 7, 90, 14);
@@ -569,7 +569,7 @@ const Subscription = {
         this.render();
     },
 
-    // Касается ли лимит этого человека (без подсчёта отправленных КП)
+    
     limitApplies: function () {
         if (!this.limitStatus().on) return false;
         const tg = (app.state && app.state.tgUser) || {};
@@ -580,8 +580,8 @@ const Subscription = {
         return true;
     },
 
-    // Спрос по журналу событий: сколько бесплатных мастеров сколько КП отправили в
-    // прошлом и текущем месяце. Читает админ, invoice_events и users ему доступны.
+    
+    
     loadLimitDemand: async function () {
         this._demand = { loading: true };
         this.render();
@@ -682,9 +682,9 @@ const Subscription = {
             </div>`;
     },
 
-    // ═══ Окно тарифа: карточки и текст преимуществ ═══════════════════════
+    
 
-    // Функции, которые Профи добавляет этой учётке сверх Базового — по таблице «Тарифы»
+    
     benefitRows: function (account) {
         if (typeof app === 'undefined' || !app.TARIFF_FEATURES) return [];
         return app.TARIFF_FEATURES.filter(f => !f.locked).map(f => ({
@@ -705,11 +705,11 @@ const Subscription = {
         return 'В Профи: ' + items.join(', ') + '.';
     },
 
-    // Блок для окна тарифа: одна ссылка на страницу сравнения. Список функций
-    // здесь не выводим — он на tariffs.html, а окно должно вести к оплате.
-    // Шапка окна тарифа — минимально: одна серая строка и ссылка «Что входит →».
-    // Строка — три главных отличия коротко через точку (монтаж первым, если лимит
-    // действует); если окно открыто замком («Вы хотели…»), строку пишет showModal.
+    
+    
+    
+    
+    
     BENEFIT_SHORT: { rommer: 'ROMMER', terem: 'все марки прайса', analog: '«Бюджетнее»', recognize: 'распознавание смет', design: 'проект', ufhplan: 'раскладка ТП', opcost: 'эксплуатация', branding: 'свой логотип', money: 'маржа объекта', docs: 'договор и акты', disc1c: 'скидки в КП' },
     benefitsHtml: function (account, noLine) {
         const link = '<a class="pro-compare" href="#" onclick="app.closeModal(); app.showProfileModal(false, &quot;subscription&quot;); return false;">Что входит</a>';
@@ -730,9 +730,9 @@ const Subscription = {
 
     cardsHtml: function (ctx, preview) {
         const plans = this.planList(false);
-        // Рекомендуемый тариф — самый длинный из подписок (год, иначе месяц): у него
-        // заливка и метка «Выгоднее», у остальных — кнопка-контур. Две одинаковые синие
-        // кнопки рядом не подсказывали, что выбрать.
+        
+        
+        
         const subs = plans.filter(x => !(Math.round(this.num(x.days)) > 0));
         const bestId = plans.length > 1 && subs.length ? subs[subs.length - 1].id : null;
         return plans.map(p => {
@@ -749,14 +749,14 @@ const Subscription = {
                 ? `<div style="font-size:11px; color:var(--c-warn,#D97706); font-weight:700; margin:2px 0 8px; text-align:center;">🔥 ${this.esc(r.promo.title || 'Акция')}${r.promo.to ? ' до ' + this.fmtDate(r.promo.to) : ''}<span style="color:var(--text-sec); font-weight:500;"> · было ${this.esc(this.fmtRub(r.baseRub))}</span></div>`
                 : '';
             const click = preview ? `Subscription.previewPlan('${p.id}')` : `app.openPaymentModal('${p.id}')`;
-            // Якорь: сколько сэкономит человек против помесячной оплаты
+            
             let saveLine = '';
             if (r.months > 1 && !r.days) {
                 const mp = plans.find(x => !x.days && Math.round(this.num(x.months)) === 1), mr = mp && this.resolve(mp.id, ctx);
                 const save = mr ? Math.round(mr.rub * r.months - r.rub) : 0;
                 if (save > 0) saveLine = `<div style="font-size:11px; color:#10B981; font-weight:700; margin:2px 0 6px; text-align:center;">Выгоднее помесячной оплаты на ${this.esc(this.fmtRub(save))}</div>`;
             } else if (r.months === 1 && !r.days) {
-                // Месяц против «Одного расчёта»: с какого объекта подписка дешевле
+                
                 const op = plans.find(x => x.days > 0), or = op && this.resolve(op.id, ctx);
                 if (or && or.rub > 0 && r.rub > or.rub) {
                     const n = Math.floor(r.rub / or.rub) + 1;
@@ -778,7 +778,7 @@ const Subscription = {
         }).join('');
     },
 
-    // Сумма за весь срок, включая региональную цену и действующие акции.
+    
     syncCards: function (preferred) {
         const box = document.querySelector('#custom_modal_overlay .tariff-cards');
         if (!box) return;
@@ -820,12 +820,12 @@ const Subscription = {
         box.append(submit, note);
     },
 
-    // ═══ Подсказки оплаты ════════════════════════════════════════════════
-    // Мягкие предложения Профи в момент пользы: после отправки КП и когда Профи
-    // закончился (за 2 дня и в последний день напоминает trialEndCheck ниже, он берёт
-    // отсюда текст цены). Настройки — app_settings.subscription.nudges. Показывается
-    // только человеку без Профи, не чаще gapDays и не больше трёх раз на причину; любой
-    // сбой — тишина. Окно с «Не сейчас» — тариф сам не включается и ничего не списывается.
+    
+    
+    
+    
+    
+    
     NUDGE_DEFAULTS: { enabled: true, gapDays: 7, kp: true, kpFrom: 2, expiry: true, lock: true, save: true, trialEnd: true },
     NUDGE_LS: 'hc_pay_nudge',
 
@@ -849,7 +849,7 @@ const Subscription = {
         try { return JSON.parse(localStorage.getItem(this.NUDGE_LS) || '{}') || {}; } catch (e) { return {}; }
     },
 
-    // Запомнить показ: общая пауза между подсказками и счётчик по причине
+    
     nudgeTouch: function (reason) {
         const st = this.nudgeLoad();
         st.t = Date.now();
@@ -862,26 +862,26 @@ const Subscription = {
         const st = this.nudgeLoad(), now = Date.now(), DAY = 86400000;
         if (st.t && now - st.t < this.nudgeSettings().gapDays * DAY) return false;
         if (((st.by && st.by[reason] && st.by[reason].n) || 0) >= cap) return false;
-        // Пробный период только что предлагали — не накладываем второе окно
+        
         try { const tr = JSON.parse(localStorage.getItem('hc_trial_offer') || '{}') || {}; if (tr.t && now - tr.t < DAY) return false; } catch (e) { }
         return true;
     },
 
-    // Подсказки получает только вошедший человек без Профи (free/base), не сотрудник ТЕРЕМ
+    
     nudgeEligible: function () {
         try {
             if (app._inviteGateNeeded || !this.nudgeSettings().enabled) return false;
             const tg = (app.state && app.state.tgUser) || {};
             if (!tg.authUserId && !tg.email && !tg.id) return false;
             const acc = tg.account_type || app.state.accountType || 'base';
-            // 'pro' с истёкшим сроком — тоже адресат: у него isPro() уже ложь
+            
             if (['admin', 'viewer', 'manager'].indexOf(acc) >= 0) return false;
             if (app.isPro() || app.isTeremStaff()) return false;
             return true;
         } catch (e) { return false; }
     },
 
-    // Цена для окна: год как якорь («4 000 ₽ в месяц вместо 5 000») и действующая акция с датой
+    
     priceLine: function () {
         try {
             const plans = this.planList(false).map(p => this.resolve(p.id)).filter(Boolean);
@@ -901,7 +901,7 @@ const Subscription = {
         } catch (e) { return ''; }
     },
 
-    // Сколько разных КП человек отправлял клиентам за всё время
+    
     kpCount: async function () {
         const tg = (app.state && app.state.tgUser) || {};
         if (!tg.id) return 0;
@@ -911,7 +911,7 @@ const Subscription = {
         return new Set((data || []).map(r => String(r.calc_id))).size;
     },
 
-    // Вызывается из app.logInvoiceEvent после отправки КП: ждём, пока закроется окно отправки
+    
     afterKpSent: function () {
         setTimeout(async () => {
             try {
@@ -926,12 +926,12 @@ const Subscription = {
         }, 6000);
     },
 
-    // Профи закончился: один раз при входе, пока человек его не продлил
+    
     afterProExpired: function () {
         setTimeout(async () => {
             try {
                 if (this._nudgeBusy) return;
-                // Кончились 24 часа после «Я оплатил», а оплату ещё не подтвердили
+                
                 const gr = this.graceInfo();
                 if (gr && !gr.active) {
                     try { localStorage.removeItem(this.GRACE_LS); } catch (e) { }
@@ -945,12 +945,12 @@ const Subscription = {
         }, 2500);
     },
 
-    // ── Конец Профи: за 2 дня и в последний день ─────────────────────────
-    // Плашка под шапкой калькулятора (#trial_end_banner), пока до конца Профи 2 дня
-    // и меньше, и окно один раз на стадию: «за 2 дня» (послезавтра/завтра) и «последний
-    // день» (сегодня или осталось меньше суток). Проверяется при входе и раз в 20 минут,
-    // чтобы открытая вкладка тоже узнала о последнем дне. Пробному/промокоду — «оставить
-    // Профи», оплаченному (pro_expires_at) — «продлить». После конца — afterProExpired.
+    
+    
+    
+    
+    
+    
     TE_HIDE_LS: 'hc_trial_end_hide',
     TE_SHOWN_LS: 'hc_trial_end_shown',
 
@@ -961,12 +961,12 @@ const Subscription = {
             if (tg.account_type !== 'pro' || !tg.demo_ends_at) return null;
             if (app.isTeremStaff()) return null;
             const gr = this.graceInfo();
-            if (gr && gr.active) return null;   // 24 часа после «Я оплатил» — свою плашку показывает syncTrialEndBanner
+            if (gr && gr.active) return null;   
             const end = new Date(tg.demo_ends_at), ms = end.getTime() - Date.now();
             if (isNaN(ms) || ms <= 0) return null;
             const d0 = new Date(); d0.setHours(0, 0, 0, 0);
             const d1 = new Date(end); d1.setHours(0, 0, 0, 0);
-            const days = Math.round((d1 - d0) / 86400000);   // 0 — сегодня, 1 — завтра, 2 — послезавтра
+            const days = Math.round((d1 - d0) / 86400000);   
             if (days > 2) return null;
             const time = end.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
             const date = end.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
@@ -979,7 +979,7 @@ const Subscription = {
         } catch (e) { return null; }
     },
 
-    // Что пропадёт без Профи — по таблице «Тарифы» для этой учётки, плюс лимит монтажа в КП
+    
     trialEndLosses: function () {
         const acc = this.userAccount();
         const out = [];
@@ -1018,7 +1018,7 @@ const Subscription = {
                 return;
             }
             const info = this.trialEndInfo();
-            // Пробный уже закончился, а акция «после пробного» действует — плашка с ценой
+            
             if (!info) { const pr = this.afterTrialPromoInfo(); if (pr) { this.renderPromoBanner(host, pr); return; } }
             let hidden = '';
             try { hidden = localStorage.getItem(this.TE_HIDE_LS) || ''; } catch (e) { }
@@ -1037,11 +1037,11 @@ const Subscription = {
         } catch (e) { }
     },
 
-    // ── Плашка «Первый месяц Профи — 990 ₽» тем, у кого кончился пробный ─────
-    // Показывается под шапкой, пока: человек вошёл, Профи у него нет, пробный период был
-    // и закончился, оплат не было, а акция на месяц с условием «после пробного» действует
-    // (resolve сам проверяет и даты, и условие). Крестик прячет на сутки. Нажатие — сразу
-    // окно оплаты месяца по цене акции. После первой оплаты плашка пропадает сама.
+    
+    
+    
+    
+    
     PROMO_HIDE_LS: 'hc_promo_banner_hide',
     afterTrialPromoInfo: function () {
         try {
@@ -1099,7 +1099,7 @@ const Subscription = {
         this.syncTrialEndBanner();
     },
 
-    // Сколько разных КП ушло клиентам за время Профи — для окна «за 2 дня / последний день»
+    
     kpCountSince: async function (since) {
         const tg = (app.state && app.state.tgUser) || {};
         if (!tg.id) return 0;
@@ -1109,14 +1109,14 @@ const Subscription = {
         return new Set((data || []).map(r => String(r.calc_id))).size;
     },
 
-    // Что Профи дал человеку за период — по его же сметам, для окна «Профи заканчивается».
-    //   objects — сколько разных объектов посчитано (сметы, разные calc_id);
-    //   hours   — сэкономленное время: ≈ MIN_SAVED_PER_OBJECT минут на объект против ручного
-    //             расчёта (подбор, спецификация, КП в Excel — около 2,5 ч, в калькуляторе ~20 мин);
-    //   works   — монтаж, заложенный в КП (works_sum последней версии каждого объекта) —
-    //             деньги монтажника, которые Профи помог посчитать и показать клиенту;
-    //   cheaper — экономия «Бюджетнее» по последней смете (offer_savings), если считалась в период;
-    //   kp      — сколько разных КП ушло клиентам.
+    
+    
+    
+    
+    
+    
+    
+    
     MIN_SAVED_PER_OBJECT: 130,
     proResults: async function (since) {
         const tg = (app.state && app.state.tgUser) || {};
@@ -1132,7 +1132,7 @@ const Subscription = {
                 .then(r => r.data || null, () => null)
         ]);
         const byObj = {};
-        est.forEach((e, i) => { byObj[e.calc_id || ('_' + i)] = Number(e.works_sum) || 0; });   // по возрастанию — остаётся последняя версия
+        est.forEach((e, i) => { byObj[e.calc_id || ('_' + i)] = Number(e.works_sum) || 0; });   
         res.objects = Object.keys(byObj).length;
         res.works = Math.round(Object.values(byObj).reduce((a, b) => a + b, 0));
         res.hours = Math.round(res.objects * this.MIN_SAVED_PER_OBJECT / 60);
@@ -1151,7 +1151,7 @@ const Subscription = {
             let shown = {};
             try { shown = JSON.parse(localStorage.getItem(this.TE_SHOWN_LS) || '{}') || {}; } catch (e) { shown = {}; }
             if (shown.end !== info.endKey) shown = { end: info.endKey };
-            // Каждая стадия — одно окно; зашёл впервые уже в последний день — «за 2 дня» не догоняем
+            
             if (shown[info.stage]) return;
             if (document.querySelector('#custom_modal_overlay.active')) return;
             shown[info.stage] = Date.now();
@@ -1159,7 +1159,7 @@ const Subscription = {
             let stats = null;
             try {
                 const span = info.paid ? 30 : (app.trialDays ? app.trialDays() : 14);
-                // Не держим окно дольше 4 секунд из-за подсчёта: без него окно тоже полное
+                
                 stats = await Promise.race([this.proResults(new Date(info.end.getTime() - span * 86400000)), new Promise(r => setTimeout(() => r(null), 4000))]);
             } catch (e) { stats = null; }
             const head = (info.paid ? 'Ваш Профи заканчивается ' : 'Пробный Профи заканчивается ') + info.when + '.';
@@ -1176,7 +1176,7 @@ const Subscription = {
         } catch (e) { console.warn('[конец Профи] напоминание:', e); }
     },
 
-    // Что даёт Профи — коротко, для карточек «Профи включён» и «Профи заканчивается»
+    
     proGains: function (max) {
         let out = [];
         try {
@@ -1188,9 +1188,9 @@ const Subscription = {
         return out.slice(0, max || 4);
     },
 
-    // ── Окно «Профи заканчивается»: коротко, с выгодой и кнопкой оплаты ──
-    // В стиле окна «Профи включён» (celebratePro): иконка, заголовок, галочки, большая кнопка.
-    // Возвращает Promise: 'month' | 'object' | 'all' | null (позже).
+    
+    
+    
     endOfferModal: function (info, stats) {
         return new Promise(resolve => {
             const old = document.getElementById('pro_end_win'); if (old) old.remove();
@@ -1202,7 +1202,7 @@ const Subscription = {
             } catch (e) { }
             this._eoIds = { month: month && month.id, object: one && one.id };
             const st = stats || {};
-            // Цифры «что Профи уже дал»: только ненулевые, максимум три
+            
             const nums = [];
             if (st.hours > 0) nums.push([st.hours + ' ч', 'сэкономлено']);
             if (st.works > 0) nums.push([this.fmtRub(st.works), 'монтажа в КП']);
@@ -1256,10 +1256,10 @@ const Subscription = {
         });
     },
 
-    // ── После сохранения сметы: выгода в рублях ──────────────────────────
-    // Экономию «Бюджетнее» считает app.cheaperSavingForOffer тем же движком, что смету.
-    // Своя пауза (раз в 2 дня, не больше 6 раз на устройстве) — общую паузу подсказок
-    // не трогаем, чтобы не глушить подсказку после отправки КП.
+    
+    
+    
+    
     SAVE_LS: 'hc_save_value',
     saveValueAllowed: function () {
         try {
@@ -1301,7 +1301,7 @@ const Subscription = {
     nudge: async function (reason, ctx) {
         ctx = ctx || {};
         if (document.querySelector('#custom_modal_overlay.active')) return;
-        // Коротко: три главных отличия вместо полного списка — длинный абзац не читали
+        
         const loss = this.trialEndLosses().slice(0, 3);
         const benefits = loss.length ? 'Без Профи: ' + loss.join(', ') + '.' : '';
         const price = this.priceLine().split('\n')[0];
@@ -1314,7 +1314,7 @@ const Subscription = {
             title = 'Профи закончился';
             lead = 'Сметы сохранились. ';
             why = 'Продлите Профи, чтобы вернуть его функции';
-            // Действует акция на месяц (например «после пробного») — она главная мысль окна
+            
             try {
                 const m = this.resolve('month');
                 if (m && m.promo && m.rub < m.baseRub) {
@@ -1358,7 +1358,7 @@ const Subscription = {
             </div>`;
     },
 
-    // ═══ Заявка «Я оплатил» ══════════════════════════════════════════════
+    
     logRequest: async function (info) {
         if (typeof supabaseClient === 'undefined' || !supabaseClient) return;
         try {
@@ -1373,8 +1373,8 @@ const Subscription = {
                 status: 'requested',
                 source: 'site'
             };
-            // Резервный INSERT не возвращает строку по правилам доступа.
-            // Для КП заранее задаём тот же тип UUID, что генерирует база.
+            
+            
             if (info.onRecorded && globalThis.crypto?.randomUUID) row.id = crypto.randomUUID();
             const { error } = await supabaseClient.from(this.TABLE).insert(row);
             if (error) throw error;
@@ -1385,10 +1385,10 @@ const Subscription = {
         }
     },
 
-    // ═══ «Я оплатил» → Профи на 24 часа ════════════════════════════════
-    // pay_request_grace (миграция 20261105) пишет заявку и, если можно, включает Профи
-    // на 24 часа. Гостю и при сбое функции — обычная заявка (logRequest). Возвращает
-    // { granted, until, reason } или null.
+    
+    
+    
+    
     GRACE_LS: 'hc_pay_grace',
     requestWithGrace: async function (info) {
         const accountId = app.state.tgUser?.id;
@@ -1405,11 +1405,11 @@ const Subscription = {
             if (!data || !data.ok) return this.logRequest(info);
             recorded = data;
             if (data.id) info.onRecorded?.(data.id);
-            // Владельцу в бот — заявка с кнопками «Оплачено / Отклонить» (pay-notify → tg-webhook).
-            // Не ушло — notifyPayment пошлёт обычное уведомление, как раньше.
+            
+            
             if (data.id) {
                 try {
-                    // Через тот же прокси, что и остальная база (supabaseProxyFetch в app.js)
+                    
                     const resp = await supabaseProxyFetch(supabaseUrl + '/functions/v1/pay-notify', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', apikey: supabaseKey, Authorization: 'Bearer ' + sess.session.access_token },
@@ -1421,8 +1421,8 @@ const Subscription = {
             }
             if (app.state.tgUser?.id !== accountId) return data;
             if (data.granted && data.object) {
-                // «Один расчёт»: кредит на объект уже лежит в pro_objects, срок аккаунта не трогали —
-                // никаких «Профи заканчивается». Сверка с базой ловит только отказ.
+                
+                
                 try { localStorage.setItem(this.GRACE_LS, JSON.stringify({ accountId, object: true, id: data.id, plan: info.plan || '', at: new Date(Date.now() - 60000).toISOString() })); } catch (e) { }
                 await app.loadProObjects(true);
                 this.graceWatch();
@@ -1440,7 +1440,7 @@ const Subscription = {
             }
             return data;
         } catch (e) {
-            // Сбой обновления интерфейса после успешного RPC не должен создавать вторую заявку.
+            
             if (recorded) return recorded;
             if (app.state.tgUser?.id !== accountId) return null;
             console.warn('[подписка] Профи на 24 часа не включён, пишем обычную заявку:', e.message || e);
@@ -1448,11 +1448,11 @@ const Subscription = {
         }
     },
 
-    // ── Окно тарифа в одном стиле ─────────────────────────────────────────
-    // Общий каркас окон «Профи включён», «Оплата подтверждена», «Оплату не нашли»: без эмодзи,
-    // системный шрифт, тонкий значок в круге, одна главная кнопка (как endOfferModal).
-    // o: { id, glyph: 'check' | 'alert', title, sub, items: [строки с галочкой], note: html,
-    //      primary, secondary, secondaryHref, dismiss } → Promise: 'primary' | 'secondary' | null
+    
+    
+    
+    
+    
     SHEET_FONT: '-apple-system,BlinkMacSystemFont,SF Pro Text,Inter,Segoe UI,Roboto,sans-serif',
     sheet: function (o) {
         return new Promise(resolve => {
@@ -1500,15 +1500,15 @@ const Subscription = {
                 const b = e.target.closest('[data-a]');
                 if (!b) return;
                 const a = b.getAttribute('data-a');
-                if (a === 'secondary' && o.secondaryHref) { setTimeout(() => done('secondary'), 0); return; }   // ссылке дать открыться
+                if (a === 'secondary' && o.secondaryHref) { setTimeout(() => done('secondary'), 0); return; }   
                 done(a === 'dismiss' ? null : a);
             });
         });
     },
 
-    // ── Профи включён / оплата подтверждена ──────────────────────────────
-    // opts: { title, sub, chips: bool, cta, reload } — reload: перезагрузить страницу по кнопке,
-    // чтобы функции Профи включились везде (как после пробного). opts.emoji больше не рисуется.
+    
+    
+    
     celebratePro: function (opts) {
         opts = opts || {};
         return this.sheet({
@@ -1520,7 +1520,7 @@ const Subscription = {
         }).then(() => { if (opts.reload && typeof app.softReload === 'function') app.softReload(200); });
     },
 
-    // Оплату не нашли: спокойное окно без вспышек и звука. Кнопки: оплатить снова или написать нам.
+    
     alarmPro: function () {
         try { app.logPaywall('seen', 'Оплата: не нашли'); } catch (e) { }
         this.sheet({
@@ -1535,10 +1535,10 @@ const Subscription = {
         }).then(v => { if (v === 'primary') app.showModal('pro', { why: 'Оплата не найдена — можно оплатить ещё раз' }); });
     },
 
-    // ── Пока идут 24 часа: сверка с базой ─────────────────────────────────
-    // Решение владельца (кнопки в Telegram или вкладка «Оплата подписки») открытая
-    // страница сама не видит. Сверяемся при возврате на вкладку и раз в 2 минуты:
-    // отклонили — Профи выключаем сразу; подтвердили — праздник «Профи продлён».
+    
+    
+    
+    
     graceWatch: function () {
         if (this._graceTimer) return;
         const gr = this.graceInfo();
@@ -1556,8 +1556,8 @@ const Subscription = {
     },
     graceCheck: async function () {
         try {
-            // «Один расчёт» с кредитом авансом: смотрим на сам кредит (заявки человеку не видны).
-            // Пропал или закрыт — оплату отклонили; granted_by сменился — подтвердили.
+            
+            
             const og = this.objectGraceInfo();
             if (og) {
                 const { data: po, error: poErr } = await supabaseClient.from('pro_objects').select('granted_by, calc_id, expires_at').eq('payment_id', og.id).limit(1);
@@ -1585,7 +1585,7 @@ const Subscription = {
             const end = u.demo_ends_at ? new Date(u.demo_ends_at) : null;
             let g0 = {};
             try { g0 = JSON.parse(localStorage.getItem(this.GRACE_LS) || '{}') || {}; } catch (e) { g0 = {}; }
-            // «Один расчёт» подтвердили: срок не меняется, появляется кредит в pro_objects
+            
             if (g0.plan === 'object' && g0.at) {
                 const { data: po } = await supabaseClient.from('pro_objects').select('id').eq('user_id', uid).gte('granted_at', g0.at).limit(1);
                 if (Array.isArray(po) && po.length) {
@@ -1596,7 +1596,7 @@ const Subscription = {
                 }
             }
             if (!end || end.getTime() <= Date.now()) {
-                // Отклонили (или вышли сутки): Профи выключаем сразу, а не при следующем входе
+                
                 localStorage.removeItem(this.GRACE_LS); this.graceStop();
                 if (tg) { tg.demo_ends_at = u.demo_ends_at; tg.account_type = ['admin', 'viewer', 'manager'].indexOf(u.account_type) >= 0 ? u.account_type : 'base'; }
                 if (['admin', 'viewer', 'manager'].indexOf(u.account_type) < 0) app.state.accountType = 'base';
@@ -1608,7 +1608,7 @@ const Subscription = {
                 return;
             }
             if (u.pro_expires_at && Math.abs(end - gr.until) > 5 * 60000) {
-                // Подтвердили оплату — срок продлён
+                
                 localStorage.removeItem(this.GRACE_LS); this.graceStop();
                 tg.demo_ends_at = u.demo_ends_at; tg.pro_expires_at = u.pro_expires_at;
                 try { app.saveState(); app.syncUI(); } catch (e) { }
@@ -1618,7 +1618,7 @@ const Subscription = {
         } catch (e) { console.warn('[подписка] сверка 24 часов:', e); }
     },
 
-    // «Один расчёт» оплачен через «Я оплатил», кредит выдан авансом, оплату ещё проверяем
+    
     objectGraceInfo: function () {
         try {
             const g = JSON.parse(localStorage.getItem(this.GRACE_LS) || 'null');
@@ -1627,7 +1627,7 @@ const Subscription = {
         } catch (e) { return null; }
     },
 
-    // Профи сейчас держится на 24 часах после «Я оплатил» (на этом устройстве)
+    
     graceInfo: function () {
         try {
             const g = JSON.parse(localStorage.getItem(this.GRACE_LS) || 'null');
@@ -1635,20 +1635,20 @@ const Subscription = {
             const tg = (app.state && app.state.tgUser) || {};
             const until = new Date(g.until);
             const demo = tg.demo_ends_at ? new Date(tg.demo_ends_at) : null;
-            // Срок продлён дальше 24 часов (оплату подтвердили) — отметка больше не нужна
+            
             if (demo && demo - until > 5 * 60000) { localStorage.removeItem(this.GRACE_LS); return null; }
-            // Срок короче 24 часов — заявку отклонили: 24 часа больше не идут, но помним, что
-            // это была оплата — afterProExpired покажет «Оплату не нашли», а не общее окно
+            
+            
             const rejected = !!(demo && until - demo > 5 * 60000);
             return { until: until, active: !rejected && until.getTime() > Date.now(), rejected: rejected };
         } catch (e) { return null; }
     },
 
-    // ═══ Запись настроек ═════════════════════════════════════════════════
+    
     canEdit: function () { return typeof app !== 'undefined' && app.getAdminRole() === 'super_admin'; },
 
-    // Как saveTariffsQueued: перечитать строку, применить патч, записать. Очередь —
-    // чтобы быстрые правки подряд не обгоняли друг друга и не затирали чужие ключи.
+    
+    
     save: function (patch) {
         if (!this.canEdit()) { app.alert('Настройки подписки меняет только владелец.'); return Promise.resolve(); }
         this._chain = (this._chain || Promise.resolve()).then(async () => {
@@ -1678,14 +1678,14 @@ const Subscription = {
         return this._chain;
     },
 
-    // Локально сразу, в базу — очередью
+    
     apply: function (patch) {
         const cur = JSON.parse(JSON.stringify(this.raw()));
         app.appSettings = Object.assign({}, app.appSettings, { [this.KEY]: patch(cur) });
         return this.save(patch);
     },
 
-    // ── тарифы ─────────────────────────────────────────────────────────
+    
     setPlanField: function (id, field, value) {
         if (['title', 'label', 'months', 'days', 'rub', 'url', 'enabled'].indexOf(field) < 0) return;
         if (field === 'months') value = Math.max(1, Math.round(this.num(value)) || 1);
@@ -1722,7 +1722,7 @@ const Subscription = {
         this.apply(v => { v.note = String(text || '').trim(); return v; });
     },
 
-    // ── акции ──────────────────────────────────────────────────────────
+    
     addPromo: function () {
         const id = this.newId('a');
         const to = new Date(); to.setMonth(to.getMonth() + 1);
@@ -1762,7 +1762,7 @@ const Subscription = {
         this.render();
     },
 
-    // ── регионы ────────────────────────────────────────────────────────
+    
     addRegion: function () {
         const id = this.newId('r');
         this.apply(v => { v.regions = v.regions || []; v.regions.push({ id: id, title: 'Казахстан', match: ['Казахстан', 'Алматы', 'Астана'], prices: {}, enabled: false }); return v; });
@@ -1795,7 +1795,7 @@ const Subscription = {
         this.render();
     },
 
-    // ── преимущества ───────────────────────────────────────────────────
+    
     setBenefitsText: function (account, text) {
         const lines = String(text || '').split('\n').map(s => s.trim()).filter(Boolean);
         this.apply(v => { v.benefits = v.benefits || {}; v.benefits[account] = lines; return v; });
@@ -1803,7 +1803,7 @@ const Subscription = {
         if (prev) prev.textContent = this.benefitsText(account);
     },
 
-    // Ячейка таблицы «Тарифы» — та же, что во вкладке «Тарифы» (app.setTariffCell)
+    
     toggleFeature: function (account, plan, featureId) {
         const f = app.TARIFF_FEATURES.find(x => x.id === featureId);
         if (!f || f.locked) return;
@@ -1815,8 +1815,8 @@ const Subscription = {
         this.render();
     },
 
-    // ═══ Учёт оплат ══════════════════════════════════════════════════════
-    _pay: null,          // { rows, users, missing, error }
+    
+    _pay: null,          
     _payLoading: false,
 
     loadPayments: async function (force) {
@@ -1853,17 +1853,17 @@ const Subscription = {
         const d = new Date(from);
         const day = d.getDate();
         d.setMonth(d.getMonth() + months);
-        if (d.getDate() !== day) d.setDate(0);   // 31 января + 1 мес = 28/29 февраля, а не 3 марта
+        if (d.getDate() !== day) d.setDate(0);   
         return d;
     },
 
-    // До какой даты продлить: от текущего срока, если он ещё идёт, иначе от сегодня.
-    // 2099 год — «навсегда» (промокод дистрибьютора): оплата тогда ничего не продлевает.
+    
+    
     proUntilFor: function (u, months, row) {
         const now = new Date();
         let from = now;
-        // Заявка включала Профи на 24 часа: продлеваем от срока, который был до них,
-        // иначе к оплаченному сроку прибавились бы лишние сутки
+        
+        
         const curRaw = row && row.grace_until ? row.grace_prev_ends : (u && u.demo_ends_at);
         if (curRaw) {
             const cur = new Date(curRaw);
@@ -1872,33 +1872,33 @@ const Subscription = {
         return this.addMonths(from, months);
     },
 
-    // Тариф «Один расчёт» (days > 0): оплата даёт кредит на одну смету, а не срок Профи
+    
     isObjectPlan: function (planId) {
         const p = planId && this.settings().plans[planId];
         return !!p && Math.round(this.num(p.days)) > 0;
     },
 
-    // Начислить кредит «Один расчёт» (строка в pro_objects без calc_id); тратит его человек сам
+    
     grantObjectCredit: async function (u, paymentId) {
         const me = (app._currentUserRow && app._currentUserRow.email) || null;
         const { error } = await supabaseClient.from('pro_objects').insert({ user_id: u.id, payment_id: paymentId || null, granted_by: me });
         if (error) throw error;
     },
 
-    // Продлить Профи в карточке: как «Сохранить» в карточке пользователя с
-    // источником «Оплата» (demo_ends_at — срок, pro_expires_at — признак «платный»).
+    
+    
     activatePro: async function (u, until) {
         const upd = { demo_ends_at: until.toISOString(), pro_expires_at: until.toISOString() };
-        // Администратору, наблюдателю и менеджеру тип не трогаем — у них Профи живёт в сроке
+        
         if (['admin', 'viewer', 'manager'].indexOf(u.account_type) < 0) upd.account_type = 'pro';
         const { error } = await supabaseClient.from('users').update(upd).eq('id', u.id);
         if (error) throw error;
         Object.assign(u, upd);
-        // Список «Пользователей» мог быть уже загружен — обновим и его
+        
         try { const au = (app.adminData && app.adminData.users || []).find(x => String(x.id) === String(u.id)); if (au) Object.assign(au, upd); } catch (e) { }
     },
 
-    // Раскрыть строку заявки формой подтверждения
+    
     openConfirm: function (id) {
         this._confirmId = this._confirmId === id ? null : id;
         this._manualOpen = false;
@@ -1921,7 +1921,7 @@ const Subscription = {
         try {
             let until = null;
             if (extend && this.isObjectPlan(row.plan)) {
-                // Кредит мог быть выдан авансом при «Я оплатил» — второй не начисляем
+                
                 const { data: had } = await supabaseClient.from('pro_objects').select('id').eq('payment_id', id).limit(1);
                 if (Array.isArray(had) && had.length) {
                     const me0 = (app._currentUserRow && app._currentUserRow.email) || 'admin';
@@ -1947,7 +1947,7 @@ const Subscription = {
         const graceOn = row && row.grace_until && !row.grace_ended_at && new Date(row.grace_until) > new Date();
         if (!await app.confirm('Отметить заявку как неоплаченную (отклонить)?' + (graceOn ? ' Профи на 24 часа, включённый по этой заявке, будет снят сразу.' : '') + (row && row.grace_object ? ' Кредит «Один расчёт», выданный авансом, будет снят.' : ''))) return;
         try {
-            // Снять 24 часа: вернуть прежний срок, если он ещё идёт, иначе закончить сейчас
+            
             if (graceOn) {
                 const u = (row.user_id && (this._pay.users || []).find(x => String(x.id) === String(row.user_id))) || this.userByEmail(row.email);
                 if (u) {
@@ -1959,7 +1959,7 @@ const Subscription = {
                     if (restored?.length) u.demo_ends_at = end.toISOString();
                 }
             }
-            // «Один расчёт» авансом: свободный кредит убрать, уже открытую смету закрыть
+            
             if (row && row.grace_object) {
                 const { error: dErr } = await supabaseClient.from('pro_objects').delete().eq('payment_id', id).is('calc_id', null);
                 if (dErr) throw dErr;
@@ -2022,7 +2022,7 @@ const Subscription = {
         } catch (e) { app.alert('Не удалось записать оплату: ' + (e.message || e)); }
     },
 
-    // Сводка по подтверждённым оплатам
+    
     stats: function () {
         const rows = (this._pay && this._pay.rows) || [];
         const paid = rows.filter(r => r.status === 'paid');
@@ -2057,7 +2057,7 @@ const Subscription = {
         };
     },
 
-    // ═══ Вкладка ═════════════════════════════════════════════════════════
+    
     VIEWS: [
         { id: 'plans', label: 'Тарифы и QR' },
         { id: 'promos', label: 'Акции' },
@@ -2086,7 +2086,7 @@ const Subscription = {
         else el.innerHTML = '';
     },
 
-    // Общие кусочки вёрстки (те же, что во вкладке «Тарифы»)
+    
     ui: {
         th: 'padding:8px 6px; text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--text-sec); background:var(--surface-light); border-bottom:1px solid var(--border); white-space:nowrap;',
         td: 'padding:8px 6px; text-align:left; border-bottom:1px solid var(--border); vertical-align:middle; font-size:12.5px; color:var(--text-main);',
@@ -2138,7 +2138,7 @@ const Subscription = {
         if (this._view === 'payments' && !this._pay) this.loadPayments();
     },
 
-    // QR-картинки: <img data-qr="ссылка" data-size="120">; рисует qrcode.js через app.qrDataUrl
+    
     fillQrs: async function (root) {
         const imgs = [...(root || document).querySelectorAll('img[data-qr]')];
         for (const img of imgs) {
@@ -2152,7 +2152,7 @@ const Subscription = {
         }
     },
 
-    // ── Тарифы и QR ────────────────────────────────────────────────────
+    
     viewPlans: function (canEdit) {
         const s = this.settings();
         const dis = canEdit ? '' : 'disabled';
@@ -2178,7 +2178,7 @@ const Subscription = {
             </div>`;
     },
 
-    // Тип тарифа в карточке: подписка (months) или «Один объект» (days > 0)
+    
     setPlanKind: function (id, kind) {
         if (kind === 'object') this.setPlanField(id, 'days', 30);
         else this.setPlanField(id, 'days', 0);
@@ -2229,9 +2229,9 @@ const Subscription = {
         </div>`;
     },
 
-    // Цена, которую этот тариф показывает самому открывшему вкладку: в карточке стоит базовая цена («остальные регионы»),
-    // а в окне тарифов, обучении и оплате человек видит региональную цену или акцию — иначе владелец из Московской области
-    // видел 1 950 в карточке и 3 950 в окне и принимал это за расхождение.
+    
+    
+    
     ownPriceHtml: function (p) {
         try {
             const r = this.resolve(p.id);
@@ -2252,7 +2252,7 @@ const Subscription = {
         return `${this.fmtRub(rub)} за ${this.monthsWord(months)}${per ? '<br>' + per : ''}${own}${warn}`;
     },
 
-    // После правки поля — обновить QR и подпись без перерисовки (не терять фокус)
+    
     refreshPlanCard: function (id) {
         const p = this.settings().plans[id];
         const card = document.getElementById('sub_plan_' + id);
@@ -2265,7 +2265,7 @@ const Subscription = {
         if (b) b.textContent = p.label || p.id;
     },
 
-    // ── Акции ──────────────────────────────────────────────────────────
+    
     viewPromos: function (canEdit) {
         const s = this.settings();
         const dis = canEdit ? '' : 'disabled';
@@ -2322,7 +2322,7 @@ const Subscription = {
         </div>`;
     },
 
-    // Что акция даст на каждом тарифе — чтобы не считать в уме
+    
     promoCalcHtml: function (p) {
         const plans = this.planList(true).filter(pl => !Array.isArray(p.plans) || !p.plans.length || p.plans.indexOf(pl.id) >= 0);
         if (!plans.length) return 'Ни один тариф не выбран — акция ничего не меняет.';
@@ -2346,11 +2346,11 @@ const Subscription = {
         if (b) b.textContent = p.title || 'Акция';
     },
 
-    // ── Регионы ────────────────────────────────────────────────────────
+    
     viewRegions: function (canEdit) {
         const s = this.settings();
         const dis = canEdit ? '' : 'disabled';
-        // Какие регионы вообще встречаются в анкетах — подсказка, что писать в «совпадение»
+        
         const users = (this._pay && this._pay.users) || (app.adminData && app.adminData.users) || [];
         const regCount = {};
         users.forEach(u => { const r = String(u.region || '').trim(); if (r) regCount[r] = (regCount[r] || 0) + 1; });
@@ -2423,7 +2423,7 @@ const Subscription = {
         this.fillQrs(row);
     },
 
-    // ── Заявки и оплаты ────────────────────────────────────────────────
+    
     viewPayments: function (canEdit) {
         const dis = canEdit ? '' : 'disabled';
         if (!this._pay) return '<div style="padding:30px; text-align:center; color:var(--text-sec);">Загружаю учёт…</div>';
@@ -2497,7 +2497,7 @@ const Subscription = {
             return html;
         }).join('') : `<tr><td colspan="6" style="${this.ui.td} text-align:center; color:var(--text-sec); padding:24px;">Заявок пока нет. Они появляются, когда человек нажимает «Я оплатил» в окне оплаты.</td></tr>`;
 
-        // Кто оплатил до появления учёта: в карточке источник «Оплата», а строки здесь нет
+        
         const known = new Set(rows.map(r => String(r.email || '').toLowerCase()));
         const legacy = (this._pay.users || []).filter(u => u.pro_expires_at && !known.has(String(u.email || '').toLowerCase()));
         const legacyHtml = legacy.length ? `<div style="${this.ui.card} margin-top:16px;">
@@ -2544,7 +2544,7 @@ const Subscription = {
             ${legacyHtml}`;
     },
 
-    // ── Как выглядит ───────────────────────────────────────────────────
+    
     _pv: { account: 'installer', region: '', plan: null },
 
     setPreview: function (field, value) { this._pv[field] = value; this.render(); },
@@ -2615,7 +2615,7 @@ const Subscription = {
         return controls + `<div style="display:flex; flex-wrap:wrap; gap:14px; align-items:flex-start;">${modalTariff}${modalPay}</div>` + triggers;
     },
 
-    // ── Преимущества Профи ─────────────────────────────────────────────
+    
     viewBenefits: function (canEdit) {
         const s = this.settings();
         const canCells = typeof app !== 'undefined' && app.canEditTariffs && app.canEditTariffs();

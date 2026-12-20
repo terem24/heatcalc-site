@@ -1,24 +1,24 @@
  
-
-
-
-
-
-
-
-
-
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function (root) {
   'use strict';
 
-  // Арматура и условия её появления: те же, что были в таблице условных обозначений главной схемы
+  
   function fittingFlags(cfg) {
     cfg = cfg || {};
     var twoC = !!(cfg.gas && cfg.gas.circuits === 2 && !cfg.indirect && !cfg.elWh);
     var nBoilers = (cfg.gas ? Math.max(1, cfg.gas.count || 1) : 0) + (cfg.el ? Math.max(1, cfg.el.count || 1) : 0);
     var usePump = !!(cfg.tp || cfg.snow || cfg.hydro || cfg.recirc || cfg.loadPump || (cfg.el && cfg.el.polis));
     var useCheck = !!(nBoilers > 1 || cfg.indirect || cfg.elWh || (cfg.tp && (cfg.tpGroups > 0 || cfg.tpCheck !== false)) || cfg.snow || cfg.hydro || cfg.recirc || !!(cfg.feed && cfg.feed.auto));
-    // При автоматике узел ТП ведёт контроллер: смеситель с сервоприводом вместо термостатического
+    
     var mixServo = !!(cfg.mixServo || (cfg.auto && cfg.auto.mixServo));
     return {
       twoC: twoC, nBoilers: nBoilers, usePump: usePump, useCheck: useCheck, mixServo: mixServo,
@@ -36,7 +36,7 @@
     };
   }
 
-  // Обозначения линий (маркировка трубопроводов на схеме)
+  
   function lineMarks(cfg) {
     cfg = cfg || {};
     var F = fittingFlags(cfg);
@@ -60,7 +60,7 @@
     ['filter', 'Фильтр'], ['prio', 'Клапан приоритета бойлера'], ['ntc', 'Датчик температуры NTC (в гильзе)']
   ];
 
-  // Единый перечень: оборудование, потребители, арматура, линии. group: equip | consumer | fit | line
+  
   function positions(cfg) {
     cfg = cfg || {};
     var F = fittingFlags(cfg), out = [];

@@ -1,17 +1,17 @@
-/* Новый дизайн калькулятора. Аудиторию определяет app.syncUi2.
- *
- * Шаги 1–3 пути покупателя: рассказать о доме → проверить, что понято → предварительная смета.
- * Своей логики расчёта здесь нет: параметры уходят в app.applyOprosData (та же функция, что
- * разбирает анкету заказчика), смету считает обычный app.render(), отсюда только читаются
- * app.currentEquipmentList / lastEqSum / lastWorksSum.
- *
- * Песочница: пока открыт новый вид, app.saveState подменён пустышкой, а при выходе state
- * возвращается из снимка — рабочая смета администратора не меняется и в базу ничего не уходит.
- * «Открыть в калькуляторе» — единственный путь, который оставляет новый расчёт (с вопросом).
- *
- * Разбор текста — правилами в браузере (ключевые слова, числа, города из CITIES_DB): прокси к
- * модели сейчас выключен (Beget), поэтому модель здесь не вызывается.
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function () {
   'use strict';
   if (window.UI2) return;
@@ -35,7 +35,7 @@
   }
   function rub(n) { return Math.round(Number(n) || 0).toLocaleString('ru-RU').replace(/,/g, ' ') + ' ₽'; }
 
-  // Каталог: поиск позиции по артикулу (для полки на старте)
+  
   function findItem(id) {
     if (typeof catalog === 'undefined') return null;
     var keys = Object.keys(catalog);
@@ -51,7 +51,7 @@
     return Array.isArray(arr) ? arr.find(function (x) { return x && x.id && x.price; }) : null;
   }
 
-  // В смете и в счёте сохраняем сокращения КП, но уточняем вид изделия.
+  
   function productName(it) {
     var name = window.HcShortName ? window.HcShortName.of(it) : it.name;
     var sku = it.displaySku || it.id || '';
@@ -75,7 +75,7 @@
     return '<span class="u-ph ph0" role="img" aria-label="Нет фотографии">' + ico('tool') + '</span>';
   }
   function imgHtml(it) {
-    // Старые сметы содержат ссылку на один общий шкаф даже у разных размеров.
+    
     var sku = it.displaySku || it.id || '';
     var cabinet = '';
     if (/^SCC-1003-0000(?:13|45)$/.test(sku)) cabinet = sku;
@@ -88,8 +88,8 @@
       return id && id !== 'нет' && !/^(rec|custom|user)_/.test(id);
     });
     if (!ids.length) return noPhoto();
-    // Разделители, кавычки и звёздочки из прайса нельзя использовать в имени JPEG.
-    // Сохраняем исходную ссылку последней для совместимости со старыми файлами.
+    
+    
     var urls = [];
     new Set(ids).forEach(function (id) {
       var name = encodeURIComponent(id);
@@ -103,7 +103,7 @@
       '" alt="" loading="lazy" decoding="async" onerror="UI2.noImg(this)">';
   }
 
-  // ---------- разбор текста ----------
+  
   function parseText(text) {
     var t = ' ' + String(text || '').toLowerCase().replace(/ё/g, 'е') + ' ';
     var p = { area: null, floors: null, city: null, fuel: null, rad: null, tp: null, hw: null, liters: null, flat: false };
@@ -115,8 +115,8 @@
     if (m) { p.floors = Math.min(2, Math.max(1, +m[1])); src.floors = 1; }
     else if (/двух\s*этаж|2\s*этажа/.test(t)) { p.floors = 2; src.floors = 1; }
     else if (/одно\s*этаж/.test(t)) { p.floors = 1; src.floors = 1; }
-    // Газ и электрокотёл можно вместе (газовый + резервный электро). «Газобетон», «газосиликат»,
-    // «без газа», «газа нет» — не газовый котёл
+    
+    
     var t2 = t.replace(/газо(?:бетон|силикат|блок)\S*/g, ' ');
     var noGas = /(?:без|нет)\s+газ|газа?\s+нет/.test(t2);
     var hasGas = !noGas && /газ/.test(t2), hasEl = /электр/.test(t2);
@@ -131,7 +131,7 @@
     m = t.match(/(?:^|[^0-9])(1000|[1-9]\d{1,2})\s*(?:л|литр(?:а|ов)?)(?![а-я])/);
     if (noHw) { p.hw = false; src.hw = 1; }
     else if (m && /бойлер|водонагрев|горяч|гвс/.test(t)) { p.liters = +m[1]; src.hw = 1; p.hw = true; }
-    // Город: Подмосковье — Москва; иначе ищем название из CITIES_DB по основе слова
+    
     if (/подмосков|московск\S* обл/.test(t)) { p.city = 'Москва'; p.cityLabel = 'Московская обл.'; src.city = 1; }
     else if (typeof CITIES_DB !== 'undefined') {
       var best = null;
@@ -148,13 +148,13 @@
     return p;
   }
 
-  // Котёл: 'gas' — газовый, 'el' — электро, 'both' — газовый и резервный электрокотёл
+  
   function fuelsOf(f) { return f === 'both' ? ['gas', 'el'] : f === 'el' ? ['el'] : ['gas']; }
-  // Площадь — в пределах калькулятора (app.MAX_AREA), иначе экран и смета покажут разные дома
+  
   var AREA_MIN = 20;
   function areaMax() { var a = typeof UI2 !== "undefined" && UI2.app; return (a && a.MAX_AREA) || 360; }
   function clampArea(v) { v = Math.round(+v || 0); return v > 0 ? Math.min(areaMax(), Math.max(AREA_MIN, v)) : 0; }
-  // Город — так же, как его ищет applyOprosData: точное имя или начало имени
+  
   function findCity(name) {
     if (typeof CITIES_DB === 'undefined' || !name) return null;
     var key = String(name).trim().toLowerCase();
@@ -164,7 +164,7 @@
   }
   function fuelText(f) { return f === 'both' ? 'газ и электрокотёл' : f === 'el' ? 'электричество' : 'газ'; }
 
-  // ---------- сам модуль ----------
+  
   var UI2 = {
     app: null, step: 1, text: '', p: null, snap: null, saveOrig: null, open: false, result: null, _calcT: null,
 
@@ -192,8 +192,8 @@
         }
       } catch (e) { }
     },
-    // Плашка входа в новый вид: у администратора всегда («Новый дизайн»), у посетителя, который
-    // ушёл в обычный вид, — «Новый вид» (возврат; выбор «обычный» при этом снимается)
+    
+    
     pill: function (offer) {
       var old = document.querySelector('.ui2-pill'); if (old) old.remove();
       var b = document.createElement('button');
@@ -215,8 +215,8 @@
       var b = document.querySelector('.ui2-pill'); if (b) b.remove();
     },
 
-    // Сессия и поставщик могут загрузиться уже после открытия первого экрана.
-    // Пересчёт и выход из нового вида не должны откатывать их к гостевому состоянию.
+    
+    
     restoreCalc: function () {
       var live = this.app.state, saved = JSON.parse(this.snap);
       ['tgUser', 'accountType', 'distributorId', 'distributorInfo'].forEach(function (key) {
@@ -224,7 +224,7 @@
       });
       this.app.state = saved;
     },
-    // Песочница: снимок state и запрет записи
+    
     show: function () {
       var app = this.app; if (!app || this.open) return;
       this.snap = JSON.stringify(app.state);
@@ -243,7 +243,7 @@
       window.addEventListener('resize', this._onResize);
       root.addEventListener('input', this._onResize);
       try { this._mo = new MutationObserver(this._onResize); this._mo.observe(root, { childList: true, subtree: true }); } catch (e) { }
-      // Окно входа, которое сайт открывает гостю при загрузке, у посетителя убираем: оно перекрывало бы новый вид
+      
       if (this.customer) { try { app.closeAuthModal(); } catch (e) { } }
       this.step = 1;
       this.render();
@@ -255,7 +255,7 @@
       if (!keep) {
         try { this.restoreCalc(); } catch (e) { }
       }
-      // Тема, выбранная здесь, остаётся и в обычном виде
+      
       if (this._theme) { try { app.state.themeMode = this._theme; app.applyTheme(); } catch (e) { } }
       app.saveState = this.saveOrig;
       this.open = false;
@@ -271,7 +271,7 @@
       if (ok) { this.track('open_calc'); this.close(true); }
     },
 
-    // Обычный вид: если расчёт уже есть, предлагаем взять его параметры с собой
+    
     toNormal: async function () {
       if (this.customer && this.fin && this.fin.id) {
         try { localStorage.setItem('hc_ui2_final', this.fin.id); } catch (e) { }
@@ -284,18 +284,18 @@
       if (ans === true) { this.rememberClassic(); this.close(true); this.offerBack(); }
       else if (ans === false) { this.rememberClassic(); this.close(false); this.offerBack(); }
     },
-    // После ухода в обычный вид посетитель видит плашку «Новый вид» — путь назад
+    
     offerBack: function () {
       if (!this.customer) return;
       this.customer = false; this.app._ui2Customer = false; this.app._ui2Offer = true;
       this.pill(true);
     },
-    // Посетитель выбрал обычный вид: больше сам не открываем (только у посетителей, у администратора выбор не хранится)
+    
     rememberClassic: function () {
       if (!this.customer) return;
       try { localStorage.setItem(this.app.ui2PrefKey(), 'classic'); } catch (e) { }
     },
-    // Светлая / тёмная: тот же themeMode, что в кабинете; в снимок кладём тоже, чтобы пересчёт не откатил
+    
     toggleTheme: function () {
       var app = this.app, mode = document.body.classList.contains('dark-mode') ? 'light' : 'dark';
       this._theme = mode;
@@ -306,7 +306,7 @@
       this.render();
     },
 
-    // Событие для сравнения со старым видом (app.uiEvent сам решает, писать ли: не админу, не локально)
+    
     track: function (ev, value, lead) {
       try { if (this.app && this.app.uiEvent) this.app.uiEvent(ev, value, this.regionOf(), lead); } catch (e) { }
     },
@@ -338,9 +338,9 @@
       if (this.step === 2 || this.step === 3) this.calc();
       this.fit();
     },
-    // Автоподгонка по высоте: экраны 1, 2, 4, 5 на компьютере и планшете помещаются в окно без прокрутки.
-    // Не помещается — содержимое пропорционально сжимается (не мельче 55 %). Длинные списки (3 и 6) и телефон
-    // не сжимаются: там прокрутка уместна.
+    
+    
+    
     fit: function () {
       var root = document.getElementById('ui2'); if (!root) return;
       var w = root.querySelector('.u-wrap'); if (!w) return;
@@ -357,7 +357,7 @@
       this._fitT = requestAnimationFrame(function () { self._fitT = 0; self.fit(); });
     },
 
-    // ---------- шаг 1 ----------
+    
     viewStart: function () {
       var shelf = [
         ['Газовый котёл', findItem('GE0Q6RE0CRU') || firstOf('boilers_gas')],
@@ -403,7 +403,7 @@
       this.go(2);
       this.track('described');
     },
-    // То, чего нет в тексте, — разумное умолчание, но помечено «уточните»
+    
     withDefaults: function (p) {
       if (p.area) { var a = clampArea(p.area); if (a !== p.area) { p.area = a; if (p.src) delete p.src.area; } }
       if (!p.area) p.area = 120;
@@ -416,7 +416,7 @@
       return p;
     },
 
-    // ---------- шаг 2 ----------
+    
     viewParams: function () {
       var p = this.p, s = p.src || {};
       var ai = function (k) { return s[k] ? ico('spark', 'u-ai') : ''; };
@@ -483,7 +483,7 @@
     accept: function (k) { var p = this.p; p.ok = p.ok || {}; p.ok[k] = 1; this.render(); },
     setSys: function (v) { this.p.rad = v !== 'tp'; this.p.tp = v !== 'rad'; this.p.ok = this.p.ok || {}; this.p.ok.sys = 1; this.render(); },
 
-    // ---------- расчёт: тот же render(), что у калькулятора ----------
+    
     calc: function () {
       var self = this;
       clearTimeout(this._calcT);
@@ -494,7 +494,7 @@
       var app = this.app, p = this.p;
       this.checkMontage();
       try {
-        // Каждый раз от снимка: прошлые пробы и чужие настройки сметы не накапливаются
+        
         this.restoreCalc();
         var s = app.state;
         s.objectType = 'house'; s.detailedRooms = false; s.rooms = []; s.swaps = {}; s.qtyOverrides = {};
@@ -507,7 +507,7 @@
         var items = (app.currentEquipmentList || []).filter(function (i) { return !i.isOpt && !i.custSupply && (i.sum || 0) > 0; });
         var eq = app.lastEqSum || 0, works = app.lastWorksSum || 0;
         this.result = { items: items, eq: eq, works: works, total: eq + works };
-        // Смета показана (шаг 3): сумма — та, что видит покупатель
+        
         if (this._trkEst && this.step === 3) { this._trkEst = false; this.track('estimate', this.montageOn() ? eq + works : eq); }
       } catch (e) {
         console.warn('[новый дизайн] расчёт', e);
@@ -521,7 +521,7 @@
       if (cap) cap.outerHTML = this.capsuleHtml();
     },
 
-    // ---------- шаг 3 ----------
+    
     viewEstimate: function () {
       var p = this.p;
       var city = p.cityLabel || p.city;
@@ -565,10 +565,10 @@
       this._openSec = this._openSec || {}; this._openSec[g.title] = true;
       var est = document.getElementById('ui2-est'); if (est) est.outerHTML = this.estimateBody();
     },
-    // ---------- есть ли кому монтировать ----------
-    // Монтаж предлагаем только там, где он включён (функция базы lead_region_state: режим региона
-    // в админке или достаточно мастеров). Регион — по городу расчёта (CITY_REGION_MAP). Пока ответа
-    // нет или функции ещё нет в базе — монтаж предлагаем, как раньше.
+    
+    
+    
+    
     mt: null,
     regionOf: function () {
       try { return (this.app && this.app.regionByCityName && this.app.regionByCityName(this.p && this.p.city)) || ''; } catch (e) { return ''; }
@@ -593,7 +593,7 @@
         var cap = document.getElementById('ui2-capsule'); if (cap) cap.outerHTML = this.capsuleHtml();
       } else if (this.step === 4) this.render();
     },
-    // Ссылка на этот расчёт для своего мастера: он откроет полную смету в калькуляторе
+    
     shareCalc: function (btn) {
       var url = location.origin + '/?opros=' + this.calcPayload();
       this.track('share');
@@ -603,10 +603,10 @@
       else window.prompt('Скопируйте ссылку:', url);
     },
 
-    // Был ли приложен план дома. Пока в новом виде плана нет, поле p.plan появится вместе с загрузкой плана:
-    // с планом мастер выезжает на замер, без плана проверяет расчёт, цены и наличие.
+    
+    
     hasPlan: function () { return !!(this.p && this.p.plan); },
-    // ---------- шаг 4: заявка ----------
+    
     lead: { name: '', phone: '', place: '', consent: false, err: '', busy: false, id: '' },
     phoneDigits: function (raw) {
       var d = String(raw || '').replace(/\D/g, '');
@@ -638,7 +638,7 @@
       return '<label class="u-rw u-fr" for="ui2-l-' + id + '"><span>' + label + '</span><input class="u-in" id="ui2-l-' + id + '" type="' + type + '" placeholder="' + ph + '" autocomplete="' + auto + '" ' + (extra || '') +
         ' value="' + esc(this.lead[id]) + '" oninput="UI2.onLead(\'' + id + '\', this)"></label>';
     },
-    // Шаг 4 там, где монтировать некому: своему мастеру, в калькулятор, или «сообщите, когда появится мастер»
+    
     viewNoMaster: function () {
       var L = this.lead, rg = (this.mt && this.mt.region) || '';
       var opt = function (title, sub, js) {
@@ -694,7 +694,7 @@
       if (!L.consent) return ['Отметьте согласие: без него заявку не передать', 'consent'];
       return null;
     },
-    // lead_send.js общий с /dom/ (приём заявок в базе); в новый вид подгружается при отправке
+    
     ensureSender: function () {
       return new Promise(function (resolve, reject) {
         if (window.hcSendLead) return resolve();
@@ -704,7 +704,7 @@
         document.head.appendChild(sc);
       });
     },
-    // Ответы в формате опросника для ссылки ?opros=… (имени и телефона в ней нет)
+    
     calcPayload: function () {
       var p = this.p;
       var d = { city: p.city, area: p.area, floors: p.floors, rad: !!p.rad, tp: !!p.tp, fuel: p.fuel === 'el' ? 'el' : 'gas', fuels: fuelsOf(p.fuel), hw: !!p.hw, liters: p.hw ? p.liters : null, from: 'ui2',
@@ -744,9 +744,9 @@
       }, function () { fail('Нет связи. Проверьте интернет и попробуйте ещё раз.'); });
     },
 
-    // ---------- шаг 5: заявка принята ----------
-    // Когда позвонит мастер: медиана по региону (lead_response_hours, не меньше 5 заявок за 90 дней),
-    // иначе — «в рабочий день». Пока ответа нет, показываем «в рабочий день» и перерисовываем.
+    
+    
+    
     rt: null,
     callWhen: function () {
       var self = this, rg = this.regionOf(), rt = this.rt;
@@ -793,9 +793,9 @@
     },
 
 
-    // ---------- шаг 6: итоговая смета после замера ----------
-    // Мастер отправляет обычную «Ссылку для клиента» (shared_invoices); к ней дописывается ?ui2=1&final=<номер>.
-    // Смета читается той же функцией базы, что и invoice.html, согласие пишется той же set_shared_invoice_status.
+    
+    
+    
     fin: { id: '', st: 'load', data: null, status: '', busy: false, err: '' },
     openFinal: function (id) {
       var self = this, F = this.fin;
@@ -884,8 +884,8 @@
       F.busy = false; this.render();
     },
 
-    // Сообщить мастеру о согласии: так же, как делает старая страница сметы.
-    // Статус уже сохранён; ошибки здесь заказчику не показываем.
+    
+    
     tellMaster: function (sb) {
       var F = this.fin, d = F.data || {}, oi = d.object_info || {}, mi = d.manager_info || {};
       var U = 'https://ahanbwugsmcyvrwbmtlx.supabase.co/functions/v1/';

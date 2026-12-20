@@ -1,14 +1,14 @@
-/**
- * plan_walk.js - режим «Прогулка» в 3D плана: вид от первого лица, как в шутере.
- *
- * Ходьба WASD (стрелки), мышь - взгляд (Pointer Lock; без него - перетаскивание, на телефоне - стик и свайп),
- * Shift - бег. E - открыть/закрыть дверь или окно. Клик или F - взять предмет мебели, ещё раз - поставить;
- * R или колесо - повернуть, Del - убрать, Z - отменить, правая кнопка - вернуть на место, Esc - выйти.
- * Куда нельзя ставить, решает PlanFit.whyNot (стены, двери, радиаторы, другие предметы): предмет туда не встанет.
- * Положение мебели пишется в DATA.floors[i].furnOvr и сохраняется вместе с планом.
- *
- * Данные сцены берутся у plan_3d.js через G.plan3dScene(); своих библиотек нет, работает везде, где работает 3D.
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function (G) {
   'use strict';
 
@@ -43,8 +43,8 @@
     document.head.appendChild(st);
   }
 
-  // ── геометрия ───────────────────────────────────────────────────────
-  function poleOf(P) {   // точка внутри контура с наибольшим запасом до его сторон
+  
+  function poleOf(P) {   
     var xs = P.map(function (p) { return p[0]; }), zs = P.map(function (p) { return p[1]; }), best = null, x, z, i;
     var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), z0 = Math.min.apply(null, zs), z1 = Math.max.apply(null, zs);
     for (x = x0; x <= x1; x += 0.15) for (z = z0; z <= z1; z += 0.15) {
@@ -61,7 +61,7 @@
   }
   function areaOf(P) { var a = 0, i; for (i = 0; i < P.length; i++) { var p = P[i], q = P[(i + 1) % P.length]; a += p[0] * q[1] - q[0] * p[1]; } return Math.abs(a / 2); }
 
-  /** Круг радиуса r с центром p выталкивается из выпуклого многоугольника poly (p меняется на месте). */
+   
   function pushOut(p, poly, r) {
     var best = 1e9, q = null, i, nx, nz, l;
     for (i = 0; i < poly.length; i++) {
@@ -75,7 +75,7 @@
     else { nx = p[0] - q[0]; nz = p[1] - q[1]; l = Math.hypot(nx, nz) || 1; p[0] = q[0] + nx / l * r; p[1] = q[1] + nz / l * r; }
   }
 
-  /** Тела стен этажа четырёхугольниками; дверные проёмы вырезаны (закрытая дверь добавляется отдельно), окна и ворота - стена. */
+   
   function wallPolys(fl) {
     var polys = [];
     (fl.walls || []).forEach(function (w) {
@@ -100,7 +100,7 @@
     return [[A[0] + n[0] * h, A[1] + n[1] * h], [B[0] + n[0] * h, B[1] + n[1] * h], [B[0] - n[0] * h, B[1] - n[1] * h], [A[0] - n[0] * h, A[1] - n[1] * h]];
   }
 
-  // ── сохранение положения мебели ────────────────────────────────────
+  
   function applyItem(it) {
     it.rect = it.hide ? it.rect0 : G.PlanFit.moveRect(it.rect0, it.dx, it.dz, it.rot);
     it.outer.position.set(it.c[0] + it.dx, 0, it.c[1] + it.dz); it.outer.rotation.y = it.rot; it.outer.visible = !it.hide;
@@ -118,7 +118,7 @@
     W.saveT = setTimeout(function () { try { if (G.saveAll) G.saveAll(); } catch (e) { console.warn('[plan_walk] сохранение:', e); } }, 1800);
   }
 
-  // ── запуск ──────────────────────────────────────────────────────────
+  
   function start(opts) {
     if (W) return;
     var ctx = G.plan3dScene && G.plan3dScene();
@@ -131,7 +131,7 @@
     W = { ctx: ctx, S: S, T: T, box: box, el: el, cam: cam, fi: 0, x: 0, z: 0, yaw: 0, pitch: 0, keys: {}, held: null, hov: null, locked: false, drag: false, undo: [], last: performance.now(), hovT: 0, mapT: 0,
       stick: null, lookId: null, saveT: 0, ray: new T.Raycaster(), poly: [], extras: [], hudBoxes: null };
     W.ray.far = 12;
-    // потолки: без них в доме видно небо; потолок виден только снизу и тени не отбрасывает
+    
     ctx.floors.forEach(function (f) {
       var x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
       f.fl.walls.forEach(function (w) { [w.a, w.b].forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }); });
@@ -140,12 +140,12 @@
       m.rotation.x = Math.PI / 2; m.position.set((x0 + x1) / 2, f.elev + f.h - 0.005, (z0 + z1) / 2);
       S.scene.add(m); W.extras.push(m);
     });
-    W.sprites = [];   // подписи комнат висят поверх всего: в прогулке они мешают
+    W.sprites = [];   
     S.scene.traverse(function (o) { if (o.isSprite && o.visible) { o.visible = false; W.sprites.push(o); } });
     S.scene.background = new T.Color(0xd5e4f7);
     S.ctl.enabled = false;
     ctx.doors.forEach(function (d) { d.piv.userData.door = d; });
-    // подсветка предмета под прицелом и «след» предмета в руке (зелёный - можно ставить, красный - нельзя)
+    
     W.hi = new T.BoxHelper(new T.Object3D(), 0x2f6fed); W.hi.visible = false; S.scene.add(W.hi); W.extras.push(W.hi);
     var gg = new T.BufferGeometry(); gg.setAttribute('position', new T.BufferAttribute(new Float32Array(12), 3)); gg.setIndex([0, 1, 2, 0, 2, 3]);
     W.ghost = new T.Mesh(gg, new T.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.5, depthWrite: false, side: T.DoubleSide })); W.ghost.visible = false; W.ghost.renderOrder = 5; W.ghost.frustumCulled = false;
@@ -155,7 +155,7 @@
     var panel = box.querySelector('.p3d-panel'); if (panel) { W.panel = panel; panel.style.display = 'none'; }
     box.classList.add('p3w-on');
     try { initBoiler(); } catch (e) { console.warn('[plan_walk] котельная:', e); }
-    // старт: самая большая комната первого этажа, лучше всего - гостиная
+    
     var f0 = ctx.floors[0];
     var kp = opts && opts.pos;
     setFloor(kp ? kp.fi : 0, true);
@@ -168,7 +168,7 @@
     toast(W.boilerNote || (ri ? 'Трассы труб: ' + ri + ' замеч., K - показать на плане' : 'Кликните по виду, чтобы управлять мышью'), !!W.boilerNote || ri > 0);
   }
 
-  // ── проверка трасс труб (plan_routes.js): предупреждение, не запрет. K - показать места красными метками на этаже.
+  
   function routeIssues(fi) {
     var f = W.ctx.floors[fi]; if (!f || !G.PlanRoutes || !f.ly) return [];
     if (f.routeIs) return f.routeIs;
@@ -211,7 +211,7 @@
     W.pitch = -0.05;
   }
 
-  // ── интерфейс ───────────────────────────────────────────────────────
+  
   function buildHud() {
     var h = document.createElement('div'); h.className = 'p3w-hud';
     var fl = W.ctx.floors, i, top = '<div class="p3w-top">';
@@ -246,7 +246,7 @@
     clearTimeout(W.toastT); W.toastT = setTimeout(function () { if (W) W.toastEl.className = 'p3w-toast'; }, 2400);
   }
 
-  // ── управление ─────────────────────────────────────────────────────
+  
   var GAME = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, ShiftLeft: 1, ShiftRight: 1, KeyE: 1, KeyF: 1, KeyR: 1, KeyZ: 1, Delete: 1, Backspace: 1, KeyX: 1, Space: 1, KeyT: 1, KeyG: 1, KeyV: 1, KeyB: 1, KeyK: 1 };
   function isField(t) { return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); }
 
@@ -309,7 +309,7 @@
   }
   function look(dx, dy) { W.yaw -= dx * 0.0022; W.pitch = Math.max(-1.45, Math.min(1.45, W.pitch - dy * 0.0022)); }
 
-  // сенсорный ввод: левая половина - стик ходьбы, правая - взгляд; короткое касание справа - действие
+  
   function touchDown(e) {
     var r = W.el.getBoundingClientRect(), left = e.clientX - r.left < r.width / 2;
     if (left && !W.stick) { W.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, vx: 0, vy: 0 }; W.stickEl.style.display = 'block'; W.stickEl.style.left = (e.clientX - r.left - 55) + 'px'; W.stickEl.style.top = (e.clientY - r.top - 55) + 'px'; W.stickEl.style.bottom = 'auto'; }
@@ -324,7 +324,7 @@
     else if (e.pointerId === W.lookId) { if (W.lm < 8) useAny(); W.lookId = null; }
   }
 
-  // ── действия ────────────────────────────────────────────────────────
+  
   function others(excl) { return W.ctx.furn.filter(function (q) { return q.fi === W.ctx.floors[W.fi].i && !q.hide && q !== excl; }).map(function (q) { return q.rect; }); }
   function flNow() { return W.ctx.floors[W.fi]; }
 
@@ -353,7 +353,7 @@
     if (why) { toast('Сюда нельзя: ' + why, true); return; }
     W.undo.push({ it: h.it, p: h.prev }); applyItem(h.it); W.held = null; W.ghost.visible = false; saveFurn(); toast('Поставлено, положение сохранено', false);
   }
-  // ── перенос радиаторов: ведём к стене, ставим; положение пишется в план (DATA.floors[i].rads), трассы пересчитываются заново
+  
   function radRec(r) { var d = G.DATA && G.DATA.floors[r.fi]; return d && d.rads && d.rads[r.k]; }
   function setRadData(fi, k, p) {
     var d = G.DATA.floors[fi], rd = d && d.rads && d.rads[k]; if (!rd) return;
@@ -392,7 +392,7 @@
     W.heldR = null; W.ghost.visible = false;
     reopen('Радиатор перенесён, трассы пересчитаны');
   }
-  /** Пересобрать 3D (трассы и этаж считаются заново по плану) и вернуть игрока на то же место. */
+   
   function reopen(msg) {
     var keep = { fi: W.fi, x: W.x, z: W.z, yaw: W.yaw, pitch: W.pitch };
     saveFurn();
@@ -440,7 +440,7 @@
   function itemName(it) { return NAMES[it.name] || it.name; }
   function moved(it) { return G.PlanFit.moveRect(it.rect0, it.dx, it.dz, it.rot); }
 
-  // ── кадр ───────────────────────────────────────────────────────────
+  
   function tick() {
     if (!W) return;
     var now = performance.now(), dt = Math.min(0.05, (now - W.last) / 1000); W.last = now;
@@ -455,12 +455,12 @@
       var mx = (-sy * fz + cy * fx) * sp, mz = (-cy * fz - sy * fx) * sp, steps = Math.max(1, Math.ceil(Math.hypot(mx, mz) / 0.08)), s;
       for (s = 0; s < steps; s++) { W.x += mx / steps; W.z += mz / steps; collide(); }
     }
-    // двери и окна плавно поворачиваются
+    
     W.ctx.doors.forEach(function (d) {
       if (Math.abs(d.target - d.open) < 0.002) return;
       d.open += (d.target - d.open) * Math.min(1, dt * 7); d.piv.rotation.y = d.rotY + d.open;
     });
-    // предмет в руке идёт за прицелом по полу
+    
     if (W.held) holdUpdate(f);
     if (W.heldB) holdBlock(f);
     if (W.heldR) holdRad(f);
@@ -502,7 +502,7 @@
         if (o.userData && o.userData.blk) { if (hit.distance <= REACH_F) found = { blk: o.userData.blk, obj: o }; break; }
         o = o.parent;
       }
-      if (!found) break;   // первой оказалась стена или другой предмет: сквозь неё не достать
+      if (!found) break;   
     }
     W.hov = found;
     var txt = '';
@@ -562,18 +562,18 @@
       g.fillStyle = 'rgba(249,115,22,.55)';
       g.beginPath(); blockRect(b, b.x).forEach(function (p, k) { if (k) g.lineTo(X(p[0]), Z(p[1])); else g.moveTo(X(p[0]), Z(p[1])); }); g.closePath(); g.fill();
     });
-    // игрок: стрелка по направлению взгляда
+    
     var px = X(W.x), pz = Z(W.z), fxv = -Math.sin(W.yaw), fzv = -Math.cos(W.yaw);
     g.fillStyle = '#ef4444'; g.beginPath();
     g.moveTo(px + fxv * 11, pz + fzv * 11); g.lineTo(px - fxv * 6 - fzv * 6, pz - fzv * 6 + fxv * 6); g.lineTo(px - fxv * 6 + fzv * 6, pz - fzv * 6 - fxv * 6); g.closePath(); g.fill();
   }
   function resize(w, h) { if (!W) return; W.cam.aspect = w / h; W.cam.updateProjectionMatrix(); }
 
-  // ── оборудование котельной на стене ────────────────────────────────
-  // Раскладку считает boiler_wall.js, тот же файл, по которому смета берёт длину подводок от котла к узлу и к бойлеру.
-  // Здесь оборудование стоит у самой длинной стены зоны «Котельная» в натуральную величину и передвигается вдоль стены:
-  // сдвиги уходят в калькулятор (app.setBoilerWallOvr), смета пересчитывается. Модели - условные тела по габаритам; настоящие
-  // модели общего вида (room_3d.js) в этот вид пока не встроены.
+  
+  
+  
+  
+  
   function hostApp() {
     try { if (window.parent && window.parent !== window && window.parent.app) return window.parent.app; } catch (e) { }
     try { if (window.opener && !window.opener.closed && window.opener.app) return window.opener.app; } catch (e) { }
@@ -590,7 +590,7 @@
     var fi = -1, zone = null;
     W.ctx.floors.forEach(function (f, k) { if (zone) return; (f.fl.zones || []).forEach(function (z) { if (!zone && z.type === 'boiler' && z.pts.length > 2) { zone = z; fi = k; } }); });
     if (!zone) return;
-    // стена для оборудования: самая длинная, но лучше без дверей и ворот (за ними оборудование перекрыло бы проход)
+    
     var fwalls = W.ctx.floors[fi].fl.walls || [];
     function hasDoor(e) {
       return fwalls.some(function (w) {
@@ -608,7 +608,7 @@
     var grp = new W.T.Group();
     W.B = { app: app, ctx: ctx, zone: zone, fi: fi, a: ed.a, u: ed.u, n: ed.n, L: ed.l * 1000, items: [], mesh: {}, ovr: clone(ctx.ovr) || {}, grp: grp, th: Math.atan2(ed.n[0], ed.n[1]) };
     W.S.scene.add(grp); W.extras.push(grp);
-    // условные коробки котла и бака из plan_3d: здесь вместо них настоящая раскладка
+    
     W.stubs = []; W.S.scene.traverse(function (o) { if (o.userData && o.userData.boilerStub && o.visible) { o.visible = false; W.stubs.push(o); } });
     layoutBlocks();
     var need = BW.plan(curCtx()).W;
@@ -630,7 +630,7 @@
     }
     mesh.castShadow = true; g.add(mesh);
     ed = new T.LineSegments(new T.EdgesGeometry(mesh.geometry), new T.LineBasicMaterial({ color: 0x8fa3bf, transparent: true, opacity: 0.8 })); g.add(ed);
-    if (b.kind === 'gas' || b.kind === 'el') {   // панель управления на лицевой стороне
+    if (b.kind === 'gas' || b.kind === 'el') {   
       var pn = new T.Mesh(new T.BoxGeometry(b.w / 1000 * 0.5, 0.09, 0.012), new T.MeshStandardMaterial({ color: 0x2f6fed, roughness: 0.3 }));
       pn.position.set(0, b.h / 2000 - 0.12, b.d / 2000 + 0.006); g.add(pn);
     }
@@ -639,13 +639,13 @@
       cp.position.y = b.h / 2000; g.add(cp);
     }
     g.rotation.y = W.B.th;
-    g.userData.plain = g.children.slice();      // условное тело: убирается, когда загрузится настоящая модель
+    g.userData.plain = g.children.slice();      
     attachModel(b, g);
     return g;
   }
 
-  // ── настоящие 3D-модели оборудования (те же GLB, что в общем виде котельной, room_3d.js). Ключ расшифровки только у тарифа «Профи»;
-  //    нет ключа, сети или кадра сметы - остаются условные тела. Размеры и проверка пересечений от этого не меняются.
+  
+  
   var MODEL_STUB = /^(труба|лежак|транзит|подающая труба|медная труба|выпуск)/;
   function hostWin() {
     try { if (window.parent && window.parent !== window && window.parent.Room3D && window.parent.RoomView) return window.parent; } catch (e) { }
@@ -667,7 +667,7 @@
     try { ls = H.RoomView.wallLayers(W.B && W.B.app); } catch (e) { }
     if (ls) return cb(ls);
     if (tries <= 0 || !W) return cb(null);
-    setTimeout(function () { modelLayers(H, tries - 1, cb); }, 1500);   // кадр сметы собирается не сразу
+    setTimeout(function () { modelLayers(H, tries - 1, cb); }, 1500);   
   }
   function attachModel(b, g) {
     var H = hostWin();
@@ -688,7 +688,7 @@
           o.updateMatrixWorld(true);
           o.traverse(function (m) { if (m.isMesh && m.visible) box.expandByObject(m); });
           if (box.isEmpty()) return;
-          // модель стоит по центру места вдоль стены, низом на своей высоте, задом к стене (в кадре модели ось z от стены)
+          
           var c = box.getCenter(new T.Vector3());
           o.position.set(-c.x, -b.h / 2000 - box.min.y, -b.d / 2000 - box.min.z);
           (g.userData.plain || []).forEach(function (m) { g.remove(m); });
@@ -742,7 +742,7 @@
     pos.needsUpdate = true; W.ghost.visible = true; W.ghost.material.color.setHex(h.bad ? 0xef4444 : 0x22c55e);
     W.hi.visible = false;
   }
-  /** Глубина (мм от стены) и высота (мм) удерживаемого прибора. Напольные по высоте не двигаются; предел глубины 600 мм, высоты - потолок. */
+   
   function tuneBlock(dDepth, dLift) {
     var h = W.heldB; if (!h) return;
     var it = h.it, hmax = Math.max(it.z0 || 0, 2300 - it.h);
@@ -753,11 +753,11 @@
     }
     toast('От стены ' + Math.round(h.y) + ' мм, низ на высоте ' + Math.round(h.z) + ' мм', false);
   }
-  /** Все углы основания внутри контура котельной (PlanFit.inPoly), с запасом 3 см от стен не проверяется: стены пересекает только глубина. */
+   
   function blockInRoom(b) {
     var B = W.B, P = B.zone.pts;
     var rc = blockRect(b, b.x), cx = (rc[0][0] + rc[2][0]) / 2, cz = (rc[0][1] + rc[2][1]) / 2;
-    return rc.every(function (p) {      // углы чуть внутрь: при глубине 0 основание лежит ровно на стене
+    return rc.every(function (p) {      
       var d = Math.hypot(cx - p[0], cz - p[1]) || 1;
       return G.PlanFit.inPoly([p[0] + (cx - p[0]) / d * 0.02, p[1] + (cz - p[1]) / d * 0.02], P);
     });
@@ -778,7 +778,7 @@
     var h = W.heldB; if (!h) return;
     placeMesh(W.B.mesh[h.it.id], h.it, h.prevX); W.heldB = null; W.ghost.visible = false;
   }
-  /** Записать сдвиги в калькулятор, пересчитать смету и обновить вид; msg - первая часть сообщения. */
+   
   function setBoilerOvr(ovr, msg) {
     var B = W.B, BW = window.boilerWall, before = pipeInfo();
     var nz = function (q) { return !!q && Object.keys(q).some(function (k) { return !!q[k]; }); };
@@ -796,7 +796,7 @@
     toast(msg + (after.length ? '. Смета пересчитана: ' + after.join(', ') + (before.join() !== after.join() ? ' (было: ' + before.join(', ') + ')' : '') : '. Смета пересчитана'), false);
   }
 
-  // ── выход ───────────────────────────────────────────────────────────
+  
   function exit(silent) {
     if (!W) return;
     var w = W, S = w.S, L = w.l;

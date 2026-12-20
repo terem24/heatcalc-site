@@ -1,38 +1,38 @@
-/* house_core.js — ядро модели дома: стены отрезками, проёмы, помещения, теплопотери по геометрии.
- *
- * Одна модель — источник всего: из стен выводятся помещения (замкнутые контуры), площади, периметры, соседство
- * комнат, а из них теплопотери, 3D-вид и длины труб. Пока ядро автономное (ни state, ни render() калькулятора не
- * трогает) и работает так же в браузере (window.HouseCore), как и в Node (bench/house_core.js).
- *
- * Системы координат. План: X вправо, Y вверх (Y — на север при north = 0), метры. Стена — отрезок a→b; слева по ходу
- * стены у контура помещения — внутренность комнаты (обход против часовой).
- *
- * Нормативная база (формат ссылок — как в norms.js):
- *   R ограждения и коэффициенты αв = 8,7 / αн = 23 (Rsi 0,115, Rse 0,043): СП 50.13330.2024;
- *   расчётная температура наружного воздуха: СП 131.13330.2020, табл. 3.1;
- *   пол по грунту по зонам I-IV, полосы по 2 м (R 2,1 / 4,3 / 8,6 / 14,2): СНиП 2.04.05-91*, прил. 9 (Сканави «Отопление»);
- *   надбавка на ориентацию: Староверов, СНиП 2.04.05-91*, прил. 9 — те же коэффициенты, что app.ORIENT_K;
- *   вентиляция Q = V·n·0,34·ΔT, n = 0,35 1/ч: СП 50.13330.2012, прил. Г, п. Г.3б (редакцию 2024 г. не сверяли);
- *   температуры помещений: ГОСТ 30494-2011, табл. 1.
- * Что «по практике проектирования» (не норма): R окна 0,51, R двери 0,7, R перекрытия над подвалом по умолчанию,
- * надбавка на ориентацию как таковая — это сделано как у калькулятора, чтобы результаты сравнивались.
- *
- * Публичный API: create, addFloor, addWall, addOpening, detectRooms, heatLoss, wallR, sampleHouse, DEFAULTS.
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function (root) {
   'use strict';
 
   var DEFAULTS = {
-    Rsi: 0.115, Rse: 0.043,           // 1/αв, 1/αн
-    R_glz: 0.51, R_door: 0.7,         // окно и наружная дверь — практика проектирования
-    R_roof: 3.95, R_floorConstr: 2.8, // кровля / конструкция пола по грунту — как в getRoomHeatLoss
-    R_wallDefault: 3.0,               // стена без пирога
-    n_vent: 0.35, c_air: 0.34,        // кратность и Вт·ч/(м³·К)
-    tv: 20,                           // температура комнаты по умолчанию
+    Rsi: 0.115, Rse: 0.043,           
+    R_glz: 0.51, R_door: 0.7,         
+    R_roof: 3.95, R_floorConstr: 2.8, 
+    R_wallDefault: 3.0,               
+    n_vent: 0.35, c_air: 0.34,        
+    tv: 20,                           
     wallThick: 0.40, h: 2.7, tol: 0.02,
     ORIENT_K: { N: 1.10, NE: 1.10, E: 1.10, NW: 1.10, SE: 1.05, W: 1.05, S: 1.0, SW: 1.0 },
     R_ZONES: [2.1, 4.3, 8.6, 14.2],
-    // λ материалов — как WALL_MATERIALS_DB каталога; ядро не зависит от catalog.js, поэтому копия для тестов и 3D
+    
     LAMBDA: { gkl: 0.21, brick_clay: 0.70, brick_hollow: 0.44, gas_d400: 0.117, gas_d500: 0.141, gas_d600: 0.163, ceramic_block: 0.16,
               wood_pine: 0.15, concrete: 2.04, polystyrene: 0.041, minwool: 0.042, xps: 0.032, plaster_cement: 0.93 }
   };
@@ -41,7 +41,7 @@
   function nid(p) { return (p || 'id') + (++ids); }
   function dist(a, b) { return Math.hypot(b[0] - a[0], b[1] - a[1]); }
 
-  // ── модель ─────────────────────────────────────────────────────────────
+  
   function create(opts) {
     opts = opts || {};
     return { floors: [], walls: [], openings: [], Tn: opts.Tn !== undefined ? opts.Tn : -25, north: opts.north || 0,
@@ -55,7 +55,7 @@
     return f;
   }
 
-  // layers: [{ mat: 'gas_d400', thick: 400 }, ...] (мм) или R — готовое сопротивление
+  
   function addWall(m, w) {
     w = Object.assign({ id: nid('w'), floor: m.floors.length ? m.floors[0].id : null, thick: m.settings.wallThick, layers: null, R: null }, w);
     m.walls.push(w);
@@ -75,7 +75,7 @@
     m.openings = m.openings.filter(function (o) { return o.wall !== id; });
   }
 
-  // Сопротивление теплопередаче стены: Rsi + Σ d/λ + Rse (наружная) или + Rsi (внутренняя, обе стороны в воздухе)
+  
   function wallR(m, w, external) {
     var s = m.settings;
     if (w.R) return w.R;
@@ -90,15 +90,15 @@
     return s.R_wallDefault;
   }
 
-  // ── смещение контуров ───────────────────────────────────────────────────
+  
   function polyArea(P) {
     var A = 0;
     for (var i = 0; i < P.length; i++) { var p = P[i], q = P[(i + 1) % P.length]; A += p[0] * q[1] - q[0] * p[1]; }
     return A / 2;
   }
 
-  // Сдвиг каждого ребра контура против часовой на d[i] (вдоль правой нормали: наружу — плюс, внутрь — минус);
-  // вершина — пересечение сдвинутых соседних рёбер. Острые углы ограничиваем, чтобы вершина не улетала.
+  
+  
   function shiftEdges(P, d) {
     var n = P.length, out = [];
     var N = P.map(function (p, i) {
@@ -109,7 +109,7 @@
       var a = N[(i - 1 + n) % n], b = N[i], da = d[(i - 1 + n) % n], db = d[i], p = P[i];
       var det = a[0] * b[1] - a[1] * b[0];
       if (Math.abs(det) < 0.15) { out.push([p[0] + (a[0] * da + b[0] * db) / 2, p[1] + (a[1] * da + b[1] * db) / 2]); continue; }
-      // решаем a·x = a·p + da, b·x = b·p + db
+      
       var ca = a[0] * p[0] + a[1] * p[1] + da, cb = b[0] * p[0] + b[1] * p[1] + db;
       var x = (ca * b[1] - cb * a[1]) / det, y = (a[0] * cb - b[0] * ca) / det;
       var lim = 3 * Math.max(Math.abs(da), Math.abs(db), 1e-6);
@@ -124,7 +124,7 @@
     return shiftEdges(Q, Q.map(function () { return d; }));
   }
 
-  // Толщина стен между комнатами по зазорам между параллельными рёбрами разных контуров, м (медиана) или null
+  
   function estimateGap(polys) {
     var edges = [];
     polys.forEach(function (pl, pi) {
@@ -152,7 +152,7 @@
     return gaps[Math.floor(gaps.length / 2)];
   }
 
-  // ── планарный граф: разбиение стен в местах примыканий и обход граней ───────────────
+  
   function splitWalls(m, floorId) {
     var tol = m.settings.tol;
     var ws = m.walls.filter(function (w) { return w.floor === floorId; });
@@ -183,7 +183,7 @@
 
   function key(p, tol) { return Math.round(p[0] / tol) + ',' + Math.round(p[1] / tol); }
 
-  // Помещения этажа: замкнутые контуры, обход против часовой. Возвращает [{ id, poly, area, perimeter, edges }]
+  
   function detectRooms(m, floorId) {
     if (m.fixedRooms && m.fixedRooms[floorId] && m.fixedRooms[floorId].length) return hydrateFixed(m, floorId);
     var tol = m.settings.tol * 2;
@@ -202,7 +202,7 @@
     Object.keys(nodes).forEach(function (k) { nodes[k].out.sort(function (a, b) { return a.ang - b.ang; }); });
     half.forEach(function (h) {
       var out = nodes[h.to].out, i = out.indexOf(h.twin);
-      h.next = out[(i - 1 + out.length) % out.length];        // следующий по часовой от обратной стороны: внутренность слева
+      h.next = out[(i - 1 + out.length) % out.length];        
     });
     var faces = [], used = new Set();
     half.forEach(function (h0) {
@@ -216,12 +216,12 @@
       A /= 2;
       faces.push({ loop: loop, poly: poly, area: A });
     });
-    var rooms = faces.filter(function (f) { return f.area > 0.5; });          // отрицательный — внешняя грань
+    var rooms = faces.filter(function (f) { return f.area > 0.5; });          
     var faceOf = new Map();
     rooms.forEach(function (f) {
       var cx = 0, cy = 0;
       f.poly.forEach(function (p) { cx += p[0] / f.poly.length; cy += p[1] / f.poly.length; });
-      f.id = floorId + '_r' + Math.round(cx * 10) + '_' + Math.round(cy * 10);       // по центру: правка соседних стен имя не сбрасывает
+      f.id = floorId + '_r' + Math.round(cx * 10) + '_' + Math.round(cy * 10);       
       f.loop.forEach(function (h) { faceOf.set(h, f); });
     });
     rooms.forEach(function (f) {
@@ -232,21 +232,21 @@
                  neighbor: n ? n.id : null, dirAlong: h.dir };
       });
       f.perimeter = f.edges.reduce(function (s, e) { return s + e.len; }, 0);
-      f.areaGross = f.area;                                        // по осям стен
+      f.areaGross = f.area;                                        
       var th = f.edges.map(function (e) { return -((e.wall.thick !== undefined ? e.wall.thick : m.settings.wallThick) / 2); });
       var inner = shiftEdges(f.poly, th);
-      f.area = Math.max(polyArea(inner), 0);                      // чистая площадь: для пола, потолка и объёма воздуха
+      f.area = Math.max(polyArea(inner), 0);                      
       var o = m.roomOv[f.id] || {};
       f.name = o.name; f.tv = o.tv; f.kind = o.kind || 'room';
     });
-    // имена по умолчанию: «Комната N» сверху вниз, слева направо (имя, заданное пользователем, главнее)
+    
     var cen = function (r) { var c = [0, 0]; r.poly.forEach(function (p) { c[0] += p[0] / r.poly.length; c[1] += p[1] / r.poly.length; }); return c; };
     rooms.slice().sort(function (a, b) { var ca = cen(a), cb = cen(b); return (cb[1] - ca[1]) || (ca[0] - cb[0]); })
       .forEach(function (r, i) { if (!r.name) r.name = 'Комната ' + (i + 1); });
     return rooms;
   }
 
-  // Проёмы, лежащие на куске стены (по центру проёма)
+  
   function openingsOn(m, piece) {
     var out = [];
     m.openings.forEach(function (o) {
@@ -258,14 +258,14 @@
   }
 
   function compass(m, nx, ny) {
-    // азимут наружной нормали: 0 = север (+Y), по часовой; north — поворот плана
+    
     var a = (Math.atan2(nx, ny) * 180 / Math.PI + m.north + 360) % 360;
     var names = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
     return names[Math.round(a / 45) % 8];
   }
 
-  // ── теплопотери ────────────────────────────────────────────────────────
-  // Возвращает { total, rooms: [{ id, name, tv, area, Q, parts: [{ what, A, R, dT, k, Q, note }] }] }
+  
+  
   function heatLoss(m, opts) {
     opts = opts || {};
     var s = m.settings, Tn = m.Tn;
@@ -288,7 +288,7 @@
         opn.forEach(function (o) { openA += o.width * o.height; });
         if (ext) {
           extLen += e.len;
-          var nx = (e.b[1] - e.a[1]) / e.len, ny = -(e.b[0] - e.a[0]) / e.len;       // правая нормаль = наружу при обходе против часовой
+          var nx = (e.b[1] - e.a[1]) / e.len, ny = -(e.b[0] - e.a[0]) / e.len;       
           var side = compass(m, nx, ny), k = s.ORIENT_K[side] || 1.0, dT = tv - Tn;
           add('стена ' + side, Math.max(wl - openA, 0), wallR(m, e.piece.wall, true), dT, k, e.piece.wall.id);
           opn.forEach(function (o) {
@@ -297,18 +297,18 @@
           });
         } else {
           var nb = byId[e.neighbor], tvn = nb && nb.tv !== undefined ? nb.tv : s.tv, dTi = tv - tvn;
-          // стена между комнатами считается один раз: со стороны более тёплой, у холодной dTi < 0 и потери нет
+          
           if (dTi > 0) add('внутренняя стена к «' + (nb ? nb.name : '?') + '»', Math.max(wl - openA, 0), wallR(m, e.piece.wall, false), dTi, 1.0, e.piece.wall.id);
         }
       });
-      // углы наружных стен — для зон пола
+      
       var n = r.edges.length;
       for (var i = 0; i < n; i++) {
         var e0 = r.edges[i], e1 = r.edges[(i + 1) % n];
         if (!e0.neighbor && !e1.neighbor) corners++;
       }
       var dTe = tv - Tn;
-      // пол: первый этаж — по грунту, зоны I-IV; выше — над отапливаемым (потерь нет)
+      
       if (r.fl.level === 0) {
         var z = s.R_ZONES, A = r.area, rem = A;
         var z1 = Math.min(rem, extLen * 2 + corners * 4); rem -= z1;
@@ -317,9 +317,9 @@
         var z4 = rem;
         [z1, z2, z3, z4].forEach(function (a, i) { add('пол, зона ' + (i + 1), a, z[i] + s.R_floorConstr, dTe, 1.0, 'по грунту'); });
       }
-      // потолок: последний этаж — кровля
+      
       if (r.fl.level === top) add('кровля', r.area, s.R_roof, dTe, 1.0, 'последний этаж');
-      // вентиляция
+      
       var V = r.area * h;
       parts.push({ what: 'вентиляция', A: V, R: 0, dT: dTe, k: s.n_vent, Q: V * s.n_vent * s.c_air * dTe, note: 'V·n·0,34·ΔT, n=' + s.n_vent });
       var Q = parts.reduce(function (t, p) { return t + p.Q; }, 0);
@@ -329,9 +329,9 @@
     return result;
   }
 
-  // ── импорт: контуры комнат (метры) -> стены ────────────────────────────────────────
-  // polys: [{ pts: [[x, y], ...], name, tv }]. Общие стены соседних комнат склеиваются в одну, концы стен, лежащие на
-  // чужой стене, режут её (Т-примыкание). Стены, у которых хоть с одной стороны нет комнаты, получают пирог ext, остальные int.
+  
+  
+  
   function simplifyPoly(poly, eps) {
     var P = poly.slice(), changed = true;
     while (changed && P.length > 3) {
@@ -346,7 +346,7 @@
     return P;
   }
 
-  // ── чистка зон перед импортом ───────────────────────────────────────────
+  
   function segSegDist(a, b, c, d) {
     var seg = function (p, q, r) {
       var dx = q[0] - p[0], dy = q[1] - p[1], L2 = dx * dx + dy * dy, t = L2 ? ((r[0] - p[0]) * dx + (r[1] - p[1]) * dy) / L2 : 0;
@@ -357,7 +357,7 @@
       var d1 = (q[0] - p[0]) * (t[1] - r[1]) - (q[1] - p[1]) * (t[0] - r[0]);
       return d1;
     };
-    // пересекаются — расстояние 0
+    
     var o1 = cross(a, b, a, c), o2 = cross(a, b, a, d), o3 = cross(c, d, c, a), o4 = cross(c, d, c, b);
     if (((o1 > 0) !== (o2 > 0)) && ((o3 > 0) !== (o4 > 0))) return 0;
     return Math.min(seg(a, b, c), seg(a, b, d), seg(c, d, a), seg(c, d, b));
@@ -375,8 +375,8 @@
     return best;
   }
 
-  // Кластеры зон, связанных между собой (зазор не больше link, м). Главный — с наибольшей суммарной площадью.
-  // Легенда, таблицы и штамп листа распознаются как «комнаты» вне здания: они образуют свои кластеры.
+  
+  
   function clusterZones(polys, link) {
     var n = polys.length, parent = polys.map(function (_, i) { return i; });
     var find = function (x) { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
@@ -391,8 +391,8 @@
     }).sort(function (a, b) { return b.area - a.area; });
   }
 
-  // Выпрямление контура: рёбра, близкие к осям (с учётом общего поворота плана), становятся строго горизонтальными и
-  // вертикальными, цепочки коротких «ступенек» и параллельных кусков сливаются. Косые рёбра остаются как есть.
+  
+  
   function orthoPoly(P, tolDeg, minEdge) {
     var Q = P.slice(), changed = true, n;
     while (changed && Q.length > 4) {
@@ -412,7 +412,7 @@
       sx += w * Math.cos(4 * ang); sy += w * Math.sin(4 * ang);
     }
     var th = Math.atan2(sy, sx) / 4;
-    if (Math.abs(th) < 3 * Math.PI / 180) th = 0;               // план почти ровный — не крутим, оси остаются осями
+    if (Math.abs(th) < 3 * Math.PI / 180) th = 0;               
     var c = Math.cos(-th), sn = Math.sin(-th);
     var R = Q.map(function (p) { return [p[0] * c - p[1] * sn, p[0] * sn + p[1] * c]; });
     var tg = Math.tan(tolDeg * Math.PI / 180);
@@ -420,7 +420,7 @@
       var q = R[(i + 1) % n], dx = Math.abs(q[0] - p[0]), dy = Math.abs(q[1] - p[1]);
       return dy <= tg * dx ? 'H' : (dx <= tg * dy ? 'V' : 'D');
     });
-    // начинаем с ребра, перед которым тип другой
+    
     var st = 0;
     for (var s0 = 0; s0 < n; s0++) if (type[s0] !== type[(s0 - 1 + n) % n] || type[s0] === 'D') { st = s0; break; }
     var runs = [], cur = null;
@@ -451,10 +451,10 @@
     var c2 = Math.cos(th), s2 = Math.sin(th);
     var res = out.map(function (p) { return [p[0] * c2 - p[1] * s2, p[0] * s2 + p[1] * c2]; });
     var a0 = Math.abs(polyArea(P)), a1 = Math.abs(polyArea(res));
-    return a0 > 0 && Math.abs(a1 - a0) / a0 < 0.1 && res.length >= 3 ? res : P;     // площадь не должна уехать больше чем на 10 %
+    return a0 > 0 && Math.abs(a1 - a0) / a0 < 0.1 && res.length >= 3 ? res : P;     
   }
 
-  // Чистка зон: отбрасываем кластеры вне здания и выпрямляем контуры. Возвращает { polys, dropped, straightened }
+  
   function cleanZones(polys, opts) {
     var link = opts.link || 1.2, keep = opts.keepRatio !== undefined ? opts.keepRatio : 0.5, info = { dropped: [], straightened: 0 };
     if (polys.length > 2) {
@@ -476,19 +476,19 @@
 
   function fromPolygons(m, floorId, polys, opts) {
     opts = opts || {};
-    var fixed = opts.fixed !== false;             // комнаты = ваши контуры; false — искать комнаты по замкнутым стенам
+    var fixed = opts.fixed !== false;             
     var snapTol = opts.snap || 0.12, eps = opts.simplify || 0.08;
     var cleanInfo = { dropped: [], straightened: 0 };
     if (opts.clean !== false) { cleanInfo = cleanZones(polys, opts); polys = cleanInfo.polys; }
-    // Чистим контуры: лишние вершины, обход против часовой, исходная (чистая) площадь
+    
     polys = polys.map(function (pl) {
       var P = simplifyPoly(pl.pts, eps);
       if (polyArea(P) < 0) P = P.slice().reverse();
       return Object.assign({}, pl, { pts: P, inner: Math.abs(polyArea(P)) });
     }).filter(function (pl) { return pl.pts.length >= 3 && pl.inner > 0.3; });
-    // Контуры комнат на плане — по внутренним граням: между соседними остаётся зазор в толщину стены. Сдвигаем каждый
-    // наружу на полтолщины — тогда соседи встают на общую ось и склеиваются. Толщина: opts.gap (м), 'auto' — по
-    // зазорам между параллельными рёбрами, иначе по толщине наружной стены.
+    
+    
+    
     var gapUsed = null;
     if (opts.gap) {
       var g = opts.gap === 'auto' ? estimateGap(polys) : opts.gap;
@@ -497,7 +497,7 @@
       polys = polys.map(function (pl) { return Object.assign({}, pl, { pts: offsetPoly(pl.pts, half) }); });
     }
     var ext = opts.ext || { layers: null, thick: m.settings.wallThick }, itn = opts.int || { layers: null, thick: 0.15 };
-    var V = [];                                           // уникальные вершины
+    var V = [];                                           
     var vid = function (p) {
       for (var i = 0; i < V.length; i++) if (dist(V[i], p) < snapTol) return i;
       V.push(p.slice()); return V.length - 1;
@@ -515,7 +515,7 @@
       for (var i = 0; i < L.length; i++) {
         var a = L[i], b = L[(i + 1) % L.length];
         if (a === b) continue;
-        // вершины других комнат, лежащие на этом ребре, режут его
+        
         var ux = V[b][0] - V[a][0], uy = V[b][1] - V[a][1], len = Math.hypot(ux, uy);
         var cuts = [{ t: 0, id: a }, { t: len, id: b }];
         for (var k = 0; k < V.length; k++) {
@@ -543,7 +543,7 @@
     var setExt = function (w) { w.thick = gapUsed || ext.thick; w.layers = ext.layers ? ext.layers.map(function (l) { return Object.assign({}, l); }) : null; };
 
     if (fixed) {
-      // комнаты — сами контуры; стены — по их рёбрам, соседство — по общим кускам рёбер
+      
       var rooms = [];
       polys.forEach(function (pl, li) {
         if (!loops[li]) return;
@@ -570,7 +570,7 @@
       r.edges.forEach(function (e) { if (!e.neighbor && !e.wall._ext) { e.wall._ext = true; setExt(e.wall); } });
     });
     created.forEach(function (w) { delete w._ext; });
-    // имена и температуры — по контуру, в который попал центр найденной комнаты
+    
     var inside = function (pt, P) {
       var ins = false;
       for (var i = 0, j = P.length - 1; i < P.length; j = i++) {
@@ -586,7 +586,7 @@
     return { walls: created.length, rooms: found.length, gap: gapUsed, fixed: false, dropped: cleanInfo.dropped, straightened: cleanInfo.straightened };
   }
 
-  // Комнаты заданы контурами (импорт) — пока стены не правили; после правки стен вернуться к поиску по замкнутым контурам
+  
   function hasFixed(m) { return !!(m.fixedRooms && Object.keys(m.fixedRooms).some(function (k) { return m.fixedRooms[k] && m.fixedRooms[k].length; })); }
   function dropFixed(m) { m.fixedRooms = {}; }
 
@@ -611,7 +611,7 @@
     return out;
   }
 
-  // Проёмы по точкам плана: [{ x, y, w, kind, h?, sill? }] — ставятся на ближайшую стену этажа не дальше maxD
+  
   function addOpeningsAt(m, floorId, list, maxD) {
     maxD = maxD || 0.5;
     var n = 0;
@@ -634,9 +634,9 @@
     return n;
   }
 
-  // Окна по оценке: в жилые комнаты с наружной стеной, где окон нет или их мало, добавляем окна так, чтобы площадь остекления
-  // была ratio от площади комнаты (по умолчанию 1:8). Это оценка по практике проектирования, а не норма калькулятора:
-  // нужна, когда с плана окна не определились. Подсобные помещения (по названию) пропускаются. Окна помечены est.
+  
+  
+  
   function estimateWindows(m, floorId, opts) {
     opts = opts || {};
     var ratio = opts.ratio || 0.125, ww = opts.width || 1.5, hh = opts.height || 1.5, sill = opts.sill !== undefined ? opts.sill : 0.9;
@@ -672,7 +672,7 @@
     return { added: added, rooms: touched };
   }
 
-  // ── пример для проверки и 3D: одноэтажный дом 10 x 8 м, три комнаты, окна и дверь ──────
+  
   function sampleHouse() {
     var m = create({ Tn: -25 });
     var f = addFloor(m, { level: 0 });
@@ -681,8 +681,8 @@
     var P = [[0, 0], [10, 0], [10, 8], [0, 8]];
     var w = [];
     for (var i = 0; i < 4; i++) w.push(addWall(m, Object.assign({ floor: f.id, a: P[i], b: P[(i + 1) % 4] }, ext)));
-    var w5 = addWall(m, Object.assign({ floor: f.id, a: [6, 0], b: [6, 8] }, itn));   // делит дом на гостиную и правую часть
-    var w6 = addWall(m, Object.assign({ floor: f.id, a: [6, 4], b: [10, 4] }, itn));  // правую часть — на две комнаты
+    var w5 = addWall(m, Object.assign({ floor: f.id, a: [6, 0], b: [6, 8] }, itn));   
+    var w6 = addWall(m, Object.assign({ floor: f.id, a: [6, 4], b: [10, 4] }, itn));  
     addOpening(m, { wall: w[0].id, offset: 1.5, width: 1.8, height: 1.5, sill: 0.9 });
     addOpening(m, { wall: w[0].id, offset: 4.2, width: 0.9, height: 2.1, kind: 'door' });
     addOpening(m, { wall: w[1].id, offset: 1.0, width: 1.5, height: 1.5 });

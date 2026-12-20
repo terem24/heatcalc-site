@@ -1,4 +1,4 @@
-/** Чтение растровой экспликации и поиск номерных марок в стенах плана. */
+ 
 (function () {
   function rangeRuns(values, active, gap) {
     var out = [], first = -1, last = -1;
@@ -55,7 +55,7 @@
       .map(function (r) { return x0 + Math.floor((r[0] + r[1] - 1) / 2); });
   }
 
-  /** Бланк с общей площадью, вспомогательными колонками и отдельной строкой итога. */
+   
   function findSchedules(raster, rules) {
     var candidates = [];
     rules.forEach(function (top, i) {
@@ -121,7 +121,7 @@
     var x0 = w, y0 = h, x1 = -1, y1 = -1;
     for (var cy = 0; cy < h; cy++) {
       for (var cx = 0; cx < w; cx++) {
-        // Остатки границ таблицы удаляем по заполненности строки и столбца.
+        
         if (rows[cy] > w * 0.60 || cols[cx] > h * 0.82) cell[cy * w + cx] = 255;
         if (cell[cy * w + cx] >= 211) continue;
         x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy);
@@ -149,7 +149,7 @@
 
   function canonicalName(s) {
     var lower = s.toLowerCase();
-    // В типовых бланках слово «изолированная» часто сокращено или обрезано.
+    
     if (/^[а-яё]илая\s+и[а-яё]{5,}/.test(lower)) return 'Жилая изолированная комната';
     if (/^с[ао][нм]?у[зс][её]л\s+сов[а-яё.]+/.test(lower)) return 'Совмещённый санузел';
     var key = lower.replace(/[^а-яё]/g, '');
@@ -161,7 +161,7 @@
     var rows = rowBounds(raster, table), result = [];
     if (rows.length < 2 || rows.length > 50) return null;
     var read = async function (xs, ys, numbers, mode) {
-      // На фотографии размерные линии иногда похожи на таблицу, но после отступов ячейка пуста.
+      
       if (xs[1] - xs[0] <= (numbers ? 3 : 0) || ys[1] <= ys[0]) return '';
       var picked = { text: '', confidence: -1 };
       var samples = [
@@ -203,7 +203,7 @@
       var name = (await read([table.name[0] + 2, table.name[1] - 2], y, false)).replace(/\s+/g, ' ');
       if (/[а-яё]{3}/i.test(name)) result.push({ no: /^\d{1,3}$/.test(number) ? +number : null, name: canonicalName(name), m2: area });
     }
-    // В непрерывной нумерации одна плохо прочитанная цифра восстанавливается по двум соседям.
+    
     var missing = result.map(function (r, i) { return r.no === null ? i : -1; }).filter(function (i) { return i >= 0; });
     if (missing.length === 1) {
       var at = missing[0];
@@ -308,7 +308,7 @@
         glyphInk[y0 * w + x0] = raster.data[(frame.y + y0) * raster.w + frame.x + x0] < 184 ? 1 : 0;
       }
     }
-    // Убираем подчёркивания и стены в слое OCR, сохраняя исходные контуры для заливки.
+    
     for (var y1 = 0; y1 < h; y1++) {
       var line = glyphInk.subarray(y1 * w, (y1 + 1) * w);
       rangeRuns(line, Boolean, 0).forEach(function (r) {
@@ -383,8 +383,8 @@
       if (found.some(function (q) { return best.score - q.score < 9 && Math.hypot(q.x - best.x, q.y - best.y) > 5; })) return null;
       marks.push(best);
     }
-    // Марку можно прочитать в одном варианте очистки, а её полный контур — в другом.
-    // Принимаем вариант, где все марки попали в разные замкнутые области.
+    
+    
     var bestPlan = null, bestError = Infinity;
     for (var a of attempts) {
       var placed = marks.map(function (m) {
@@ -405,7 +405,7 @@
     return bestPlan;
   }
 
-  /** Проектная экспликация с тремя колонками и отдельными строками «Всего». */
+   
   function dottedGrid(raster, rules) {
     var possible = [];
     for (var i = 0; i < rules.length; i++) {
@@ -645,7 +645,7 @@
       digits: numbered.map(function (cell, i) { return matches(cell, lead.floor, i) ? cell.row : null; }) };
   }
 
-  /** Круглые марки ищем по кольцу, даже когда его пересекает размерная линия. */
+   
   function dottedCircles(raster, grid) {
     var w = raster.w, h = raster.h, gray = raster.data, candidates = [];
     var rowHeight = grid.rows[0][1] - grid.rows[0][0];
@@ -700,8 +700,8 @@
     return crop(inner, [0, w], [0, h], 8, 'contrast(1.4)');
   }
 
-  /** У длинных номеров префикс соприкасается с окружностью. Положение вертикального
-   * штриха «1» отделяет однозначный суффикс от двузначного без чтения префикса у рамки. */
+   
+ 
   function markLayout(raster, mark) {
     var columns = [];
     for (var x = -5; x <= 1; x++) {
@@ -759,7 +759,7 @@
     return out;
   }
 
-  /** Эталон цифры берём из уже сверенной строки этой же экспликации. */
+   
   function digitTemplates(raster, schedule) {
     var out = Array.from({ length: 10 }, function () { return []; });
     var col = schedule.numberCol;
@@ -1029,7 +1029,7 @@
     var west = exteriorLimit(ink, w, h, Math.max(1, Math.round(minX - side)), -1, longFace, side);
     var east = exteriorLimit(ink, w, h, Math.min(w - 2, Math.round(maxX + side)), 1, longFace, side);
     var options = anchors.map(function () { return []; });
-    // Варьируем длину участка стены и ширину проёма: часть стен на скане показана двумя линиями.
+    
     var variants = [
       [22, 16, 70, true], [22, 16, 42, true], [22, 16, 55, true], [28, 16, 58, true],
       [33, 25, 66, true], [45, 0, 42, true], [40, 0, 52, true], [32, 16, 55, false],
@@ -1100,7 +1100,7 @@
           }
         }
         if (!filled[seed]) continue;
-        // Обводим только связную часть, содержащую марку. Соседние обрывки в контур не попадают.
+        
         var region = [seed], done = new Uint8Array(w * h), first = seed;
         done[seed] = 1;
         for (var t = 0; t < region.length; t++) {
@@ -1145,8 +1145,8 @@
             if (read) attempts.push(read);
           }
           if (!attempts.length) continue;
-          // Мебель или ванна может разделить комнату длинным штрихом в одном направлении.
-          // Проверяем более длинные линии по каждой оси отдельно и используем уже прочитанные марки.
+          
+          
           var w = frame.x1 - frame.x, h = frame.y1 - frame.y;
           for (var fractions of [[0.28, 0.24], [0.24, 0.28]]) {
             var wall = wallPixels(raster, frame, fractions[0], fractions[1]);

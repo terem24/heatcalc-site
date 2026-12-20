@@ -1,18 +1,18 @@
-/**
- * Скрытый расчёт «могла бы стоить дешевле» для предложения «Профи».
- *
- * Открывается только как index.html?probe=1 — внутри iframe админки (pay_readiness.js).
- * Localstorage в этом режиме заменён памятью (см. скрипт в <head> index.html), поэтому
- * смета пользователя нигде не сохраняется и не перезаписывает состояние владельца.
- *
- * Протокол (postMessage, только same-origin):
- *   iframe → родитель: { type: 'probe-ready' }      — приложение поднялось
- *   родитель → iframe: { type: 'probe', id, state } — состояние сметы (calc_data)
- *   iframe → родитель: { type: 'probe-result', id, base, cheap, error }
- *
- * base — смета в STOUT без аналогов, cheap — та же смета в режиме «Бюджетнее».
- * Считает сама программа (computeCheapBaseline и render), а не отдельная формула.
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function () {
     if (!/[?&]probe=1(&|$)/.test(location.search)) return;
 
@@ -29,7 +29,7 @@
 
     function calc(id, state) {
         try {
-            // Умолчания программы + сохранённая смета поверх; меняем только в этом iframe
+            
             if (!defaults) defaults = JSON.parse(JSON.stringify(app.state));
             var s = Object.assign(JSON.parse(JSON.stringify(defaults)), JSON.parse(JSON.stringify(state || {})));
             s.brandMode = 'rommer';

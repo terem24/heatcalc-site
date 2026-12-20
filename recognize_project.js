@@ -1,20 +1,20 @@
-/**
- * Комплект листов проекта: листы инженерных систем.
- *
- * Дизайн-проект или рабочий проект приходит одним PDF на десятки листов
- * (RecognizeFiles.projectSheets разбирает его по названиям в штампах).
- * Помещения читаются с плана по правилам RecognizePlan, а здесь — то, что
- * на плане помещений не нарисовано:
- *   - лист отопления: где тёплый пол, какие приборы у окон, полотенцесушители;
- *   - лист сантехники: какие приборы в каком помещении.
- *
- * Каждый лист — один запрос: картинка, текст листа (подписи площадей,
- * спецификации — они в PDF набраны, и читать их с картинки незачем) и
- * список уже прочитанных помещений, к которым модель привязывает найденное.
- * Результат ложится в строки экрана проверки (row.eng) и при переносе в
- * расчёт — в системы комнат, окна-конвекторы, «Водоснабжение» по санузлам
- * и полотенцесушители (RecognizePlan.toCalcRoom / apply).
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 
 const RecognizeProject = {
 
@@ -23,7 +23,7 @@ const RecognizeProject = {
         toilet: 'унитаз', toiletHot: 'из них унитаз-биде (ГВС)', basin: 'раковина', bath: 'ванна', shower: 'душ',
         drain: 'трап', bidet: 'биде', wash: 'стиральная машина', dish: 'посудомоечная машина',
     },
-    // Приборы с горячей водой — по ним включается бойлер.
+    
     HOT_KEYS: ['toiletHot', 'basin', 'bath', 'shower', 'bidet'],
     HEATER_NAMES: {
         floor_convector: 'конвектор в полу',
@@ -46,16 +46,16 @@ const RecognizeProject = {
         return (Math.round(n * 100) / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
     },
 
-    /**
-     * Прочитать листы инженерных систем и разложить по помещениям.
-     * rows — строки RecognizePlan (мутируются: row.eng), project — набор из
-     * RecognizeFiles.fromProjectSet. Возвращает { summary, warnings }.
-     * Упавший лист не отменяет помещения: они уже прочитаны.
-     */
+     
+ 
+ 
+ 
+ 
+ 
     async read(rows, project, onStatus) {
         const ui = RecognizeUI;
         const summary = [], warnings = [];
-        let modelOff = false;       // лимит кончился — дальше только по чертежу
+        let modelOff = false;       
         const posHint = 'Координаты подписей помещений взяты с листа планировки того же этажа: листы нарисованы в одном масштабе ' +
             'и положении, x — % ширины слева, y — % высоты сверху. Помещение, в котором стоит прибор или зона, — то, ' +
             'в чьих границах на этом листе оказывается её точка; ориентируйся по стенам на картинке и по этим координатам.\n\n';
@@ -63,10 +63,10 @@ const RecognizeProject = {
         for (const sh of (project && project.eng) || []) {
             const what = this.SHEET_WHAT[sh.kind] || 'инженерных систем';
 
-            // Помещения этого листа. Лист системы сведён с листом помещений
-            // своего этажа (RecognizeFiles.pairRoomSheet) — тогда только его
-            // комнаты: список второго этажа на плане первого сбивал бы модель.
-            // Не сведён — весь дом, как прежде, и без мест подписей.
+            
+            
+            
+            
             const scope = this.sheetScope(rows, sh);
             const words = sh.roomSheet !== null && sh.roomSheet !== undefined && project.roomWords
                 ? project.roomWords[sh.roomSheet] : null;
@@ -79,8 +79,8 @@ const RecognizeProject = {
             }).join('\n');
             const scopeRows = scope.map(n => rows[n]);
 
-            // Тип вентиляции часто назван в тексте листа прямо — тогда модель
-            // не нужна, и запрос из лимита не тратится.
+            
+            
             if (sh.kind === 'vent') {
                 const byText = this.ventFromText(sh.text);
                 if (byText) {
@@ -93,16 +93,16 @@ const RecognizeProject = {
 
             if (onStatus) onStatus(`Читаю лист ${sh.num} — ${what}…`);
 
-            // Марки приборов набраны в PDF — их число известно точно. Говорим
-            // его модели прямо: по картинке она на «Хвойной 3» насчитала шесть
-            // приборов при пяти марках и поставила лишний в кабинет.
+            
+            
+            
             const marks = sh.kind === 'heat' ? this.heaterMarks(sh.text) : [];
             const marksHint = marks.length
                 ? `На листе ровно ${marks.length} ${RecognizeUI.plural(marks.length, 'прибор', 'прибора', 'приборов')} отопления: ` +
                   `${marks.join(', ')}. Найди на картинке, где стоит каждая марка, и отнеси её к помещению; ` +
                   `сумма heaters по всем помещениям должна быть ровно ${marks.length}, в heaterMarks перечисли марки помещения.\n\n`
                 : '';
-            // Точное положение марок и подписей зон — из PDF, а не с картинки.
+            
             const labels = (sh.labels || []);
             const zoneSum = labels.filter(l => !l.mark && !l.loop)
                 .reduce((a, l) => a + (this.num(String(l.s).replace(/^S=/i, '').replace(/м.*$/i, '')) || 0), 0);
@@ -125,11 +125,11 @@ const RecognizeProject = {
                   '. Марка прибора стоит у окна своего помещения — обычно ближе всего к подписи площади зоны тёплого пола ' +
                   'этого же помещения; помещение каждой марки определяй по этим координатам, а не по картинке.\n\n'
                 : '';
-            // Раскладка по карте помещений модели не требует: если модель не
-            // ответила (лимит, сбой), зоны, приборы и сантехника по маркам всё
-            // равно встанут по комнатам. На «Хвойной 3» 26.09 часовой лимит
-            // оборвал лист сантехники — и вместе с моделью пропала и точная
-            // раскладка по чертежу, которой модель не нужна.
+            
+            
+            
+            
+            
             const map = sh.kind === 'vent' ? null : this.geoMap(rows, project, sh.roomSheet);
             const canGeo = !!map && (sh.kind === 'heat' ? (sh.labels || []).length > 0 : !!(sh.fixtures && sh.fixtures.marks && sh.fixtures.marks.length));
             let parsed = null, fail = null;
@@ -154,18 +154,18 @@ const RecognizeProject = {
                 }
             }
             if (!parsed && !canGeo) continue;
-            // Без модели — пустой ответ: остаётся только то, что взято из чертежа.
+            
             if (!parsed) parsed = sh.kind === 'heat' ? { rooms: [], ufhTotal: this.ufhTotalOf(sh.text), towelRails: this.towelsOf(sh.text) } : { rooms: [] };
             if (sh.kind === 'heat' && !(this.num(parsed.ufhTotal) > 0)) parsed.ufhTotal = this.ufhTotalOf(sh.text);
             const res = sh.kind === 'heat' ? this.takeHeat(parsed, rows, sh, scopeRows)
                 : sh.kind === 'vent' ? this.takeVent(parsed, sh)
                 : this.takeWater(parsed, rows, sh, scopeRows);
-            // Поверх модели — раскладка по карте помещений, где она есть.
+            
             const geo = !canGeo ? null : sh.kind === 'heat' ? this.geoHeat(sh, scopeRows, map) : this.geoWater(sh, scopeRows, map);
             if (geo && geo.summary.length) {
                 res.summary = res.summary.replace(/\.$/, '') + `; по чертежу: ${geo.summary.join(', ')}.`;
-                // Предупреждения модели о числе марок и приборов после
-                // раскладки по чертежу уже не про то.
+                
+                
                 if (sh.kind === 'heat') res.warnings = res.warnings.filter(w => !/марок приборов на листе/.test(w));
             }
             if (fail && geo && geo.summary.length) res.summary = `Лист ${sh.num} «${sh.title}»: по чертежу — ${geo.summary.join(', ')} (картинка листа не прочитана).`;
@@ -175,12 +175,12 @@ const RecognizeProject = {
         return { summary, warnings };
     },
 
-    /**
-     * Номера строк (индексы в rows), к которым относится лист системы. Лист
-     * сведён с листом помещений k — строки, прочитанные с него (row._sheet —
-     * номер снимка, а снимки идут в порядке set.rooms). Не сведён или с того
-     * листа строк нет (дочитанный руками этаж) — весь дом.
-     */
+     
+ 
+ 
+ 
+ 
+ 
     sheetScope(rows, sh) {
         const all = rows.map((r, n) => n);
         if (sh.kind === 'vent' || sh.roomSheet === null || sh.roomSheet === undefined) return all;
@@ -188,13 +188,13 @@ const RecognizeProject = {
         return own.length ? own : all;
     },
 
-    /**
-     * Место подписи каждой комнаты на листе помещений: [{x, y} | null] по
-     * строкам. Та же надпись есть и в таблице экспликации — там названия
-     * стоят столбиком (три и больше с одним x), такие отбрасываем. Две
-     * комнаты с одним названием («Санузел» и «Санузел») — место не указываем:
-     * какая из подписей чья, по тексту не понять.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
     roomPositions(rows, words) {
         if (!Array.isArray(words) || !words.length) return rows.map(() => null);
         const norm = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
@@ -204,8 +204,8 @@ const RecognizeProject = {
         const onPlan = cand.filter(w => !column(w));
         const dup = {};
         rows.forEach(r => { const k = norm(r.name); dup[k] = (dup[k] || 0) + 1; });
-        // Середина надписи точнее её левого края: длинное «Кухня-гостиная»
-        // начинается у самой стены.
+        
+        
         const at = w => ({ x: w.cx !== undefined ? w.cx : w.x, y: w.cy !== undefined ? w.cy : w.y });
         const out = rows.map(r => {
             const k = norm(r.name);
@@ -213,9 +213,9 @@ const RecognizeProject = {
             const hits = onPlan.filter(w => norm(w.s) === k);
             return hits.length === 1 ? at(hits[0]) : null;
         });
-        // Название на плане не подписано (или подписано иначе) — ищем по
-        // площади «3,02 м²» под номером комнаты. В экспликации площади без
-        // «м²», их regex не берёт.
+        
+        
+        
         rows.forEach((r, i) => {
             if (out[i] || !(r.area > 0)) return;
             const a = (Math.round(r.area * 100) / 100).toFixed(2);
@@ -226,17 +226,17 @@ const RecognizeProject = {
         return out;
     },
 
-    // ------------------------------------------------------------------
-    // Карта помещений (RecognizeGeo)
-    //
-    // Где стоит окно, прибор или зона тёплого пола — вопрос геометрии, а не
-    // зрения: стены листа помещений лежат в PDF заливкой, подписи комнат,
-    // марки и концы выносок — текстом и линиями с координатами. Модель по
-    // картинке путала соседние комнаты (коридор без окон, три окна в
-    // кабинете, раковина «лишняя»). Всё, что карта разложила, ставится
-    // поверх ответа модели и помечается r.eng.src[поле] = 'pdf' — на экране
-    // проверки такие ячейки зелёные, их можно не перепроверять.
-    // ------------------------------------------------------------------
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     _maps: null,
 
@@ -246,10 +246,10 @@ const RecognizeProject = {
         if (k === null || !project.roomWalls[k]) return null;
         const scope = project.roomWalls.length === 1 ? rows : rows.filter(r => r._sheet === k);
         const key = k + '|' + scope.map(r => r.name + ':' + r.area).join('|');
-        // Карта строится раз на лист, а строки у разных шагов — разные
-        // объекты с теми же названиями (помещения из PDF собираются до
-        // того, как появятся строки экрана проверки). Храним номера подписей
-        // в списке и привязываем карту к строкам того, кто спросил.
+        
+        
+        
+        
         this._maps = this._maps || new Map();
         const bind = got => got && got.map ? Object.assign({}, got.map, { rows: got.idx.map(i => scope[i]) }) : null;
         if (this._maps.has(key)) return bind(this._maps.get(key));
@@ -260,11 +260,11 @@ const RecognizeProject = {
         if (seeds.length >= 2) {
             try { map = RecognizeGeo.buildFromWalls(project.roomWalls[k], seeds); } catch (e) { console.warn('Карта помещений:', e); map = null; }
         }
-        // Масштаб в штампе («1:100») у выгруженного PDF бывает неверным: лист
-        // «Хвойной 3» выведен примерно в 1:79 — проём 1550 мм на листе
-        // выходил 1972 мм, окна в теплопотерях — на четверть шире. Сверяем
-        // по экспликации: площадь каждой комнаты на карте против площади в
-        // таблице; медиана отношений — поправка к длинам (корень из неё).
+        
+        
+        
+        
+        
         if (map) {
             const ratios = [];
             idx.forEach((i, n) => {
@@ -285,13 +285,13 @@ const RecognizeProject = {
         return i >= 0 ? map.rows[i] : null;
     },
 
-    /**
-     * Названия и площади — дословно из экспликации PDF
-     * (RecognizeFiles.pageExplication). Строки модели сверяются с таблицей
-     * по названию, затем по площади; чего модель не прочитала — добавляется,
-     * лишнее остаётся неотмеченным с пометкой. Порядок — как в таблице.
-     * Вызывать до окон и инженерных листов: они ссылаются на строки.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
     fitExplication(res, project) {
         const tabs = project && project.roomTables;
         if (!Array.isArray(tabs) || !tabs.some(Boolean) || !res || !Array.isArray(res.rows)) return [];
@@ -340,18 +340,18 @@ const RecognizeProject = {
         return warnings;
     },
 
-    /**
-     * Помещения листов проекта — без модели. Названия и площади — из
-     * экспликации, наружные стены — по карте помещений, окна — дальше по
-     * обмерному плану (readWindows). Для каждого листа помещений — ответ в
-     * том же виде, что у модели плана (RecognizePlan.normalizeSheet его
-     * примет), или null — этот лист читает модель, как прежде.
-     *
-     * Модель на этом листе шла 2–4 минуты и была самым долгим шагом, а всё,
-     * что она отсюда брала, в PDF лежит точно. Условие — есть экспликация,
-     * стены заливкой и обмерный план с подписями окон: без него окна
-     * считать не по чему, и лист остаётся модели.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
     HEATED_NOT_RE: /террас|балкон|лоджи|крыльц|веранд|навес|патио/i,
 
     plansFromPdf(project) {
@@ -388,24 +388,24 @@ const RecognizeProject = {
         return out.some(Boolean) ? out : null;
     },
 
-    /**
-     * Помещения рабочего проекта — из экспликации листов, без модели и без
-     * карты стен.
-     *
-     * В проекте по ГОСТ 21.101 экспликация напечатана на самом листе плана:
-     * «2.5 Душевая, С/у 3.98 м² 190 Вт». Названия, площади и этаж там точные,
-     * а итог таблицы сходится — проверять их моделью незачем. Окна остаются
-     * неизвестными (windows: null): на этих листах их никто не подписывает,
-     * монтажник заполнит сам или их добавит разбор листа отопления.
-     *
-     * Условие жёсткое: таблица должна прочитаться на КАЖДОМ листе помещений.
-     * Прочитана на одном этаже из двух — отдаём листы модели целиком, иначе
-     * половина дома уедет в расчёт, а половина нет.
-     *
-     * Четвёртый столбец — теплопотери, посчитанные проектировщиком. Мы их не
-     * подменяем своим расчётом: они едут рядом (heatPdf) и показывают,
-     * расходимся ли мы с проектом.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
     plansFromTables(project) {
         const tabs = project.roomTables || [];
         if (!tabs.length || !tabs.every(t => t && t.rows && t.rows.length)) return null;
@@ -433,19 +433,19 @@ const RecognizeProject = {
         r.eng.src[field] = v;
     },
 
-    /**
-     * Зоны тёплого пола и приборы отопления — по карте. Подписи «S=…» и
-     * марки «РД-N» стоят внутри своих комнат. Перекладываем, только если
-     * своя комната нашлась у каждой подписи (у зон) и у каждой марки (у
-     * приборов): частичная раскладка хуже модели целиком.
-     */
+     
+ 
+ 
+ 
+ 
+ 
     geoHeat(sh, scope, map) {
         if (!map || !(sh.labels || []).length) return null;
         const zones = new Map(), marks = new Map(), pts = new Map();
         const lostZ = [], lostM = [];
         for (const l of sh.labels) {
-            // Подпись петли стоит на выноске за планом — её место о помещении
-            // не говорит; петли к помещениям относит модель (takeHeat, ufhLoops).
+            
+            
             if (l.loop) continue;
             const r = this.rowAt(map, l.cx !== undefined ? l.cx : l.x, l.cy !== undefined ? l.cy : l.y, 600);
             if (!r || !scope.includes(r)) { (l.mark ? lostM : lostZ).push(l.s); continue; }
@@ -453,10 +453,10 @@ const RecognizeProject = {
                 if (!marks.has(r)) marks.set(r, []);
                 if (!marks.get(r).includes(l.s)) {
                     marks.get(r).push(l.s);
-                    // Где стоит прибор — чтобы отдать его ближайшему окну (fitRoom).
+                    
                     if (!pts.has(r)) pts.set(r, []);
                     const pt = { x: l.cx !== undefined ? l.cx : l.x, y: l.cy !== undefined ? l.cy : l.y };
-                    // Ширина прибора по проекту — длина его символа рядом с маркой.
+                    
                     const sym = (sh.symbols || []).map(q => ({ q, d: Math.hypot(q.cx - pt.x, (q.cy - pt.y) * map.h / map.w) }))
                         .filter(o => o.d < 3).sort((a, b) => a.d - b.d)[0];
                     if (sym) pt.wMm = Math.round(sym.q.longPt * 25.4 / 72 * (sh.scale || 100) * (map.lenK || 1));
@@ -478,13 +478,13 @@ const RecognizeProject = {
                     labeled += e.ufhArea;
                     this.setSrc(r, 'ufh', 'pdf');
                 } else if (e.ufhAreaSrc === 'label') {
-                    // Модель отдала сюда подписанную зону чужой комнаты.
+                    
                     e.ufh = false; e.ufhArea = null; e.ufhAreaSrc = null;
                     this.setSrc(r, 'ufh', 'pdf');
                 } else if (e.ufh) unl.push(r);
             });
-            // Зоны без подписи (гардеробные) — остаток спецификации заново:
-            // сумма подписанных после раскладки могла измениться.
+            
+            
             const total = sh._ufhTotal;
             if (unl.length && total > labeled + 0.2) {
                 const wt = r => r.eng.ufhArea > 0 ? r.eng.ufhArea : (r.area > 0 ? r.area : 1);
@@ -520,22 +520,22 @@ const RecognizeProject = {
         return { summary: out, warnings };
     },
 
-    // ------------------------------------------------------------------
-    // Сколько это заняло бы руками
-    //
-    // Прежний счётчик считал 40 с на помещение: за проект на 92 листа — «~8
-    // мин», что обесценивает работу. Честная оценка по шагам, которые
-    // монтажник делает сам, по нижней границе. Норма на позицию сметы — та
-    // же, что у распознавания смет (40 с: найти в прайсе, артикул, цена,
-    // количество).
-    // ------------------------------------------------------------------
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     MANUAL_SEC: { page: 10, room: 90, window: 60, zone: 60, fixture: 40, note: 120, city: 180, bill: 40 },
 
-    /**
-     * { min, parts: [{ label, min }] } — разбор проекта руками. bill — число
-     * позиций готовой сметы (оборудование и работы), если она уже посчитана.
-     */
+     
+ 
+ 
+ 
     manualEstimate(project, rows, bill) {
         const S = this.MANUAL_SEC, parts = [];
         const add = (label, n, sec) => { if (n > 0) parts.push({ label: label(n), min: n * sec / 60 }); };
@@ -557,22 +557,22 @@ const RecognizeProject = {
         return { min, parts };
     },
 
-    /**
-     * Полотенцесушители из спецификации приборов текстом: «Полотенцесушитель
-     * электро». По строке на прибор — сколько строк, столько и штук.
-     */
+     
+ 
+ 
+ 
     towelsOf(text) {
         const hits = String(text || '').match(/полотенцесушител\S*\s*(электр\S*|водян\S*)/gi) || [];
         if (!hits.length) return null;
         return { count: hits.length, type: hits.every(h => /водян/i.test(h)) ? 'water' : 'electric' };
     },
 
-    /**
-     * Сколько позиций будет в смете — пока распознавание идёт, её ещё нет.
-     * Оценка по составу проекта: котельная и общие материалы (~80), плюс на
-     * помещение, прибор отопления, марку сантехники и зону тёплого пола.
-     * На «Хвойной 3» даёт ~240 при 243 в готовом КП № 415033-1.
-     */
+     
+ 
+ 
+ 
+ 
+ 
     billGuess(project) {
         const p = project || {};
         const rooms = (p.roomTables || []).reduce((a, t) => a + (t ? t.rows.length : 0), 0);
@@ -583,17 +583,17 @@ const RecognizeProject = {
         return Math.round((80 + rooms * 3 + marks * 6 + fx * 5 + zones * 2) / 10) * 10;
     },
 
-    /** «≈4,5 ч» — итог крупно: полчаса точности здесь достаточно. */
+     
     roughTime(min) {
         if (min < 90) return `${Math.round(min / 5) * 5} мин`;
         const h = Math.round(min / 30) / 2;
         return `${String(h).replace('.', ',')} ч`;
     },
 
-    /**
-     * Что показывать про ручную работу: итог и строки «из чего» по очереди.
-     * bill — число позиций готовой сметы; не передано — оценка billGuess.
-     */
+     
+ 
+ 
+ 
     savingPlan(project, rows, bill) {
         const guessed = !(bill > 0);
         const n = guessed ? this.billGuess(project) : bill;
@@ -606,31 +606,31 @@ const RecognizeProject = {
             totalLine: `разбор ${RecognizeUI.handTime(est.min)} + смета ${RecognizeUI.handTime(billMin)} = <b>≈${this.roughTime(total)} руками</b>` };
     },
 
-    /**
-     * Площадь зоны по петле: длина × шаг. В длину петли входит и подводка
-     * от коллектора (туда и обратно), поэтому takeHeat ограничивает сумму
-     * петель площадью помещения. Подписей S= рядом с петлями в корпусе нет
-     * ни у одного из 152 проектов — сверить поправку на подводку не с чем.
-     */
+     
+ 
+ 
+ 
+ 
+ 
     loopArea(len, step) {
         return len > 0 && step > 0 ? len * step / 1000 : 0;
     },
 
-    /** Итог спецификации тёплого пола из текста листа: «Водяной тёплый пол … 121,95». */
+     
     ufhTotalOf(text) {
-        // Число отдельной строкой после заголовка таблицы — не «S=4,22м2» с плана.
+        
         const m = String(text || '').match(/спецификаци\S*\s+т[её]пл\S*\s+пол[\s\S]{0,200}?\n\s*(\d{1,4}[.,]\d{1,2})\s*(\n|$)/i);
         const v = m ? this.num(m[1]) : null;
         return v > 0 ? v : null;
     },
 
-    /**
-     * Тип прибора по марке. РД / Р — радиатор: так их и обозначают, и на
-     * «Хвойной 3» РД-1…РД-5 — узкие радиаторы в простенках между окнами в
-     * пол, а модель по окнам в пол назвала их конвекторами в полу, и в КП
-     * ушли три внутрипольных конвектора с вентилятором по 62 тыс. КВ —
-     * конвектор внутрипольный. Прочие марки — как решила модель.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
     heaterTypeOfMark(mark) {
         const p = String(mark || '').toUpperCase().replace(/-.*$/, '');
         if (p === 'РД' || p === 'Р') return 'radiator';
@@ -638,11 +638,11 @@ const RecognizeProject = {
         return null;
     },
 
-    /**
-     * Тип прибора по строке спецификации сантехники. Смеситель и сам прибор
-     * — две марки одного прибора: считаем по большему из двух (раковина и
-     * смеситель к ней — одна раковина). Гигиенический душ — не душ.
-     */
+     
+ 
+ 
+ 
+ 
     fixKind(t) {
         const s = String(t || '').toLowerCase().replace(/ё/g, 'е');
         if (/гигиен/.test(s)) return null;
@@ -660,11 +660,11 @@ const RecognizeProject = {
         return null;
     },
 
-    /**
-     * Сантехника по маркам плана и спецификации — поверх модели. Стиральные,
-     * посудомоечные и трапы на «Хвойной 3» подписаны выносками за стенами
-     * дома, без марок, — их оставляем модели, если в спецификации их нет.
-     */
+     
+ 
+ 
+ 
+ 
     geoWater(sh, scope, map) {
         const fx = sh.fixtures;
         if (!map || !fx || !fx.marks || !fx.marks.length) return null;
@@ -698,15 +698,15 @@ const RecognizeProject = {
         return { summary: [`сантехника — по маркам спецификации и стенам листа (${fx.marks.length} ${RecognizeUI.plural(fx.marks.length, 'марка', 'марки', 'марок')})`], warnings: [] };
     },
 
-    // ------------------------------------------------------------------
-    // Требования из примечаний проекта
-    //
-    // Примечания собирает RecognizeFiles.collectNotes со всех листов, без
-    // модели. Модель одним текстовым запросом (без картинки — дёшево)
-    // оставляет то, что касается наших систем, и говорит, что с этим делать.
-    // Монтажник отмечает нужное на экране проверки, отмеченное уходит в
-    // state.projectReqs и висит плашкой в шапке сметы (app.projectReqsNote).
-    // ------------------------------------------------------------------
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     REQ_TOPICS: {
         heat: 'Отопление', ufh: 'Тёплый пол', water: 'Водоснабжение', sewer: 'Канализация',
@@ -726,7 +726,7 @@ const RecognizeProject = {
         if (onStatus) onStatus('Читаю примечания проекта…');
         const body = notes.map(n => `### Лист ${n.sheets.join(', ')} «${n.title}»\n${n.text}`).join('\n\n');
         const sheetsAll = new Set(notes.flatMap(n => n.sheets));
-        // Ответ не в том виде бывает разовым — второй запрос обычно проходит.
+        
         let parsed = null, lastErr = null;
         for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
             try {
@@ -736,8 +736,8 @@ const RecognizeProject = {
                 const text = cand?.content?.parts?.[0]?.text;
                 if (!text) throw new Error('пустой ответ');
                 const p = ui.parseModelJson(text, cand.finishReason);
-                // Починка ответа по позициям ищет «items», а не «reqs»: такой ответ —
-                // тоже неудача, иначе список требований молча оказывался пустым.
+                
+                
                 if (!p || !Array.isArray(p.reqs)) throw new Error('в ответе нет списка требований');
                 parsed = p;
             } catch (e) {
@@ -746,8 +746,8 @@ const RecognizeProject = {
             }
         }
         if (!parsed) {
-            // Примечания не теряем: пункты как есть, раздел — по словам.
-            // Причина — в лог, монтажнику она ничего не даёт.
+            
+            
             console.warn('Примечания проекта: разбор не удался, показаны пункты как есть —', lastErr && lastErr.message);
             this.reqs = this.rawReqs(notes);
             return { warnings: [] };
@@ -775,10 +775,10 @@ const RecognizeProject = {
         }
     },
 
-    /**
-     * Примечания без модели: каждый нумерованный пункт — требование «учесть
-     * при монтаже», раздел — по словам пункта, иначе по названию листа.
-     */
+     
+ 
+ 
+ 
     rawReqs(notes) {
         const topicOf = s => /т[её]пл\S*\s+пол|напольн\S*\s+отоплен|контур\S*\s+т/i.test(s) ? 'ufh'
             : /канализ|трап|выпуск/i.test(s) ? 'sewer'
@@ -805,7 +805,7 @@ const RecognizeProject = {
 
     setReq(i, v) { if (this.reqs && this.reqs[i]) this.reqs[i]._sel = !!v; },
 
-    /** Блок на экране проверки: требования с галочками, по разделам. */
+     
     reqsBlock() {
         const reqs = this.reqs || [];
         if (!reqs.length) return '';
@@ -827,7 +827,7 @@ const RecognizeProject = {
             ${rows}</details>`;
     },
 
-    /** Отмеченные требования — в состояние расчёта. */
+     
     applyReqs(st) {
         const sel = (this.reqs || []).filter(r => r._sel)
             .map(({ sheet, topic, action, text, quote }) => ({ sheet, topic, action, text, quote }));
@@ -836,17 +836,17 @@ const RecognizeProject = {
         return sel.length;
     },
 
-    // ------------------------------------------------------------------
-    // Город расчёта по адресу объекта
-    // ------------------------------------------------------------------
+    
+    
+    
 
-    /**
-     * Город из CITIES_DB по адресу из штампа или обложки. Сперва — город,
-     * названный в адресе словом («г. Истра»). Нет — по области
-     * (CITY_REGION_MAP): её центр, если он есть в справочнике
-     * (Калининград для «Калининградской обл.»), иначе первый её город.
-     * Возвращает { city, index, by } или null.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
     cityFromAddress(addr) {
         if (!addr || typeof CITIES_DB === 'undefined') return null;
         const norm = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
@@ -868,7 +868,7 @@ const RecognizeProject = {
         return { city: center.city, index: center.index, by: 'область' };
     },
 
-    /** Город проекта: найти и запомнить для экрана проверки. */
+     
     readCity(project) {
         const hit = this.cityFromAddress(project && project.address);
         this.city = hit ? Object.assign(hit, { address: project.address, use: true }) : null;
@@ -891,30 +891,30 @@ const RecognizeProject = {
         const c = this.city;
         if (!c || !c.use) return '';
         st.selectedCity = c.city;
-        // Та же формула, что в app.selectCity: K = (20 − T_нар) / 45.
+        
         st.region = Math.round(((20 - c.city.temp) / 45) * 100);
         return `${c.city.name} (${c.city.temp} °C)`;
     },
 
-    // ------------------------------------------------------------------
-    // Окна по обмерному плану
-    //
-    // На плане мебели окно в пол не отличить от обычного, и модель путала:
-    // на «Хвойной 3» насчитала 11 окон, в одном прогоне с 2 панорамными в
-    // кухне, в другом без них. На обмерном плане у каждого окна подпись:
-    // «Окна в пол (2 створки) hокна=2 400мм hот пола=0мм» — 17 окон, 12 в
-    // пол. Подписи стоят на выносках за контуром дома, поэтому к комнате
-    // окно относит модель по картинке, а высоты берутся из текста PDF.
-    // ------------------------------------------------------------------
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     async readWindows(rows, project, onStatus) {
         const ws = project && project.winSheet;
         if (!ws || !ws.labels || !ws.labels.length) return { summary: [], warnings: [] };
         const ui = RecognizeUI;
 
-        // Сперва по карте помещений: конец выноски каждого окна — в стене
-        // своей комнаты. Все окна нашли комнату — модель не нужна (и запрос
-        // из лимита не тратится); часть — модель читает остальные.
+        
+        
+        
         const map = this.geoMap(rows, project, 0);
         const geo = [];
         if (map) {
@@ -922,10 +922,10 @@ const RecognizeProject = {
                 const r = l.wx !== undefined ? this.rowAt(map, l.wx, l.wy, 900) : null;
                 if (r) geo.push({ l, r, width: RecognizeGeo.gapWidth(map, l.wx, l.wy) });
             });
-            // Два окна в одном проёме (мастер-санузел «Хвойной 3»: две створки
-            // в проёме 2,4 м) — ширина проёма на обоих. Концы выносок одной
-            // комнаты ближе друг к другу, чем ширина проёма, и ширина та же —
-            // это один проём, делим его поровну.
+            
+            
+            
+            
             const pctToM = d => d / 100 * map.w * map.mmPx * (map.lenK || 1) / 1000;
             const seen = new Set();
             geo.forEach(g => {
@@ -945,7 +945,7 @@ const RecognizeProject = {
             });
             const taken = new Set(geo.map(g => g.l.n));
             const rooms = [...byRow].map(([r, windows]) => ({ n: rows.indexOf(r) + 1, windows }));
-            // Окна, которые разложила модель, — только из тех, что карта не нашла.
+            
             ((extra && extra.rooms) || []).forEach(x => {
                 const ws2 = (x.windows || []).filter(w => !taken.has(Math.round(this.num(w && w.label))));
                 if (!ws2.length) return;
@@ -959,14 +959,14 @@ const RecognizeProject = {
             rows.forEach(r => {
                 const mine = geo.filter(g => g.r === r).length;
                 if (mine && mine === (r.windows || 0)) this.setSrc(r, 'windows', 'pdf');
-                // Все окна листа нашли комнату (по чертежу или моделью), а у
-                // этой их нет — значит, окон у неё и правда нет. Иначе
-                // оставалась цифра с первого чтения плана: у гардеробной
-                // «Хвойной 3» — окно, которого в проекте нет.
+                
+                
+                
+                
                 const hasSpec = r.eng && r.eng.winSpec && r.eng.winSpec.length;
-                // Помещения собраны из PDF без модели (windows === null) —
-                // окна знает только обмерный план: нет своих подписей — 0,
-                // а не «1 по умолчанию» у каждой кладовой.
+                
+                
+                
                 if ((!res.lost || r.windows === null) && !hasSpec) {
                     r.windows = 0; r.panoramic = 0;
                     if (allGeo) this.setSrc(r, 'windows', 'pdf');
@@ -986,12 +986,12 @@ const RecognizeProject = {
         const labels = ws.labels.map(l => `${l.n}. «${l.s}», высота ${this.fmt(l.h)} м, от пола ${
             l.sill === null ? '—' : this.fmt(l.sill) + ' м'} — подпись в точке (${l.x}%, ${l.y}%)` +
             (l.wx !== undefined ? `; само окно (конец выноски, из PDF точно) — в точке (${l.wx}%, ${l.wy}%)` : '')).join('\n');
-        // Крупный кадр дома с метками: красные «№» у подписей окон, синие
-        // «номер. Название» в помещениях. Не вышло — лист целиком, как прежде.
+        
+        
         let img = ws.img, marked = false, imgRooms = null;
         if (ws.crop) {
             try { img = await this.markWindowsImage(ws, rows, pos); marked = true; } catch (e) { img = ws.img; }
-            // Второй кадр — та же рамка с листа помещений (после перепланировки).
+            
             if (marked && ws.cropRooms) {
                 try { imgRooms = await this.markWindowsImage(ws, rows, pos, ws.cropRooms, true); } catch (e) { imgRooms = null; }
             }
@@ -1018,7 +1018,7 @@ const RecognizeProject = {
             const parsed = ui.parseModelJson(text, cand.finishReason);
             return geo.length ? markGeo(this.takeWindows(geoParsed(parsed), rows, ws)) : this.takeWindows(parsed, rows, ws);
         } catch (e) {
-            // Модель не ответила — то, что разложено по чертежу, всё равно в деле.
+            
             if (geo.length) {
                 const res = markGeo(this.takeWindows(geoParsed(null), rows, ws));
                 res.warnings.push(e.quota ? e.message : `лист ${ws.num}: окна без выноски не прочитаны — ${ui.cleanError(e.message).split('\n')[0]}`);
@@ -1029,13 +1029,13 @@ const RecognizeProject = {
         }
     },
 
-    /**
-     * Кадр обмерного плана с метками для модели. Координаты подписей окон
-     * и помещений — в процентах листа, кадр — рамка ws.crop.box в тех же
-     * процентах: пересчёт линейный. Метки полупрозрачные, чтобы не закрыть
-     * выноски, и стоят чуть в стороне от точки подписи — сама подпись
-     * остаётся читаемой.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
     async markWindowsImage(ws, rows, pos, src, atWindow) {
         const box = ws.crop.box;
         const b64 = src || ws.crop.b64;
@@ -1062,8 +1062,8 @@ const RecognizeProject = {
         ws.labels.forEach(l => {
             const t = `№${l.n}`;
             g.font = `bold ${fs}px Arial, sans-serif`;
-            // На плане после перепланировки выносок нет — метка ставится в
-            // само окно (конец выноски, найденный в PDF): красная точка и номер.
+            
+            
             if (atWindow && l.wx !== undefined) {
                 const cx = X(l.wx), cy = Y(l.wy);
                 g.globalAlpha = 0.9; g.fillStyle = '#dc2626';
@@ -1072,7 +1072,7 @@ const RecognizeProject = {
                 tag(t, cx + fs * 0.6, cy - fs * 0.9, '#dc2626');
                 return;
             }
-            if (atWindow) return;       // точки нет — на втором кадре не гадаем
+            if (atWindow) return;       
             tag(t, X(l.x) - g.measureText(t).width - fs * 1.2, Y(l.y) - fs * 0.4, '#dc2626');
         });
         rows.forEach((r, k) => { if (pos[k]) tag(`${k + 1}. ${r.name}`, X(pos[k].x), Y(pos[k].y) + fs * 1.3, '#1d4ed8'); });
@@ -1101,7 +1101,7 @@ const RecognizeProject = {
             r.eng = r.eng || {};
             r.eng.winSpec = spec;
             r.eng.winSheet = ws.num;
-            // Таблица проверки показывает то же, что уйдёт в расчёт.
+            
             r.windows = spec.length;
             r.panoramic = spec.filter(s => s.floor).length;
             nWin += spec.length;
@@ -1119,7 +1119,7 @@ const RecognizeProject = {
         };
     },
 
-    /** Пояснение модели строкой: бывает текстом, бывает объектом {label, reason}. */
+     
     unclearText(u) {
         if (typeof u === 'string') return u;
         if (u && typeof u === 'object') {
@@ -1129,12 +1129,12 @@ const RecognizeProject = {
         return String(u);
     },
 
-    /**
-     * Окна строки поправили руками на экране проверки — подгоняем список
-     * окон с обмерного плана, а не выбрасываем: высоты и подоконники с
-     * листа остаются. Лишние окна срезаются с конца, недостающие повторяют
-     * последнее обычное; «из них панорамных» — первые N окон в пол.
-     */
+     
+ 
+ 
+ 
+ 
+ 
     resizeWinSpec(r) {
         const spec = r.eng && r.eng.winSpec;
         if (!spec) return;
@@ -1153,7 +1153,7 @@ const RecognizeProject = {
         r.eng.winSpec = next;
     },
 
-    /** Окна комнаты расчёта по обмерному плану — вместо окон по умолчанию. */
+     
     fitWindows(room, r) {
         const spec = r.eng && r.eng.winSpec;
         if (!spec || !spec.length) return;
@@ -1185,15 +1185,15 @@ const RecognizeProject = {
         vent: 'вентиляция и кондиционирование',
     },
 
-    // ------------------------------------------------------------------
-    // Вентиляция
-    //
-    // В расчёте это одна настройка на дом (app.state.ventilationType): от неё
-    // кратность в нагреве приточного воздуха — 0,35 / 1,0 / 0,25 ч⁻¹. Ошибка
-    // дорогая: «принудительная» втрое поднимает вентиляционную долю потерь и
-    // с ней котёл. Поэтому настройку меняем, только когда тип назван ясно, и
-    // показываем на экране проверки, по какому признаку решили.
-    // ------------------------------------------------------------------
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     VENT_NAMES: {
         natural: 'естественная',
@@ -1203,10 +1203,10 @@ const RecognizeProject = {
         unknown: 'по листу не понять',
     },
 
-    /**
-     * Тип по тексту листа, если он назван прямо. Рекуператор главнее
-     * «приточной установки»: ПВУ с рекуператором — тоже приточная.
-     */
+     
+ 
+ 
+ 
     ventFromText(text) {
         const t = String(text || '');
         const hit = (re) => { const m = t.match(re); return m ? m[0].replace(/\s+/g, ' ').trim() : ''; };
@@ -1222,8 +1222,8 @@ const RecognizeProject = {
         let evidence = String((parsed && parsed.evidence) || '').replace(/\s+/g, ' ').trim();
         if (evidence.length > 220) evidence = evidence.slice(0, 220).replace(/\s+\S*$/, '') + '…';
         const ac = this.cnt(parsed && parsed.conditioners);
-        // В расчёт по умолчанию — только ясный ответ про приток. Кондиционер
-        // гоняет воздух помещения по кругу и на теплопотери не влияет.
+        
+        
         const choice = (sys === 'natural' || sys === 'forced' || sys === 'recuperator') ? sys : '';
         this.vent = { sheet: sh.num, system: sys, evidence, conditioners: ac, choice, byText: !!(parsed && parsed.byText) };
         const warnings = [];
@@ -1236,13 +1236,13 @@ const RecognizeProject = {
         };
     },
 
-    /** Выбор на экране проверки: '' — настройку расчёта не трогать. */
+     
     setVentChoice(v) {
         if (!this.vent) return;
         this.vent.choice = ['natural', 'forced', 'recuperator'].includes(v) ? v : '';
     },
 
-    /** Выпадающий список над таблицей помещений. */
+     
     ventSelect() {
         if (!this.vent) return '';
         const cur = (typeof app !== 'undefined' && app.state && app.state.ventilationEnabled)
@@ -1264,10 +1264,10 @@ const RecognizeProject = {
         return this.VENT_NAMES[this.vent.choice];
     },
 
-    /**
-     * Марки приборов отопления в тексте листа: РД-1, Р-2, К-3, КВ-1, КП-2.
-     * \b в JS кириллицу не видит — границу слова задаём явно.
-     */
+     
+ 
+ 
+ 
     heaterMarks(text) {
         const set = new Set();
         const re = /(^|[^А-ЯЁA-Z\d-])((?:РД|КВ|КП|Р|К)-\d{1,2})(?!\d)/g;
@@ -1276,31 +1276,31 @@ const RecognizeProject = {
         return [...set].sort((a, b) => a.localeCompare(b, 'ru', { numeric: true }));
     },
 
-    /**
-     * Строка по номеру из ответа модели (номера в списке — с единицы, общие
-     * на весь дом). scope — строки этого листа: номер чужого этажа модели не
-     * давали, и если она его назвала, это ошибка, а не находка.
-     */
+     
+ 
+ 
+ 
+ 
     rowOf(rows, n, scope) {
         const k = Math.round(this.num(n)) - 1;
         const r = (k >= 0 && k < rows.length) ? rows[k] : null;
         return r && (!scope || scope.includes(r)) ? r : null;
     },
 
-    /**
-     * scope — строки этажа этого листа (по умолчанию весь дом). Сбрасываем
-     * только их: второй лист отопления (2-й этаж) не должен стирать то, что
-     * первый уже разложил по комнатам 1-го.
-     */
+     
+ 
+ 
+ 
+ 
     takeHeat(parsed, rows, sh, scope) {
         const warnings = [];
         scope = scope || rows;
         scope.forEach(r => {
             r.eng = r.eng || {};
-            // В рабочем проекте у этажа два листа отопления: тёплый пол и
-            // радиаторы отдельно. Второй лист дополняет первый, а не стирает:
-            // иначе лист радиаторов затирал тёплый пол, и холл с лестницей
-            // уходили «без отопления». Тот же лист повторно — заново.
+            
+            
+            
+            
             const seen = r.eng.heatSheets || [];
             if (seen.length && !seen.includes(sh.num)) {
                 r.eng.heatSheets = seen.concat(sh.num);
@@ -1308,21 +1308,21 @@ const RecognizeProject = {
                 return;
             }
             r.eng.heatSheets = [sh.num];
-            r.eng.heatSheet = sh.num;       // лист прочитан: молчание о комнате — тоже ответ
+            r.eng.heatSheet = sh.num;       
             r.eng.ufh = false; r.eng.ufhArea = null; r.eng.ufhAreaSrc = null; r.eng.heaters = 0; r.eng.heaterType = null;
             r.eng.heaterMarks = []; r.eng.ufhLoops = null;
         });
         let ufhSum = 0, ufhRooms = 0, heaters = 0;
-        // Подписи зон «S=…м2» из PDF: площадь, которой среди них нет (ни
-        // одной подписи, ни суммы двух — у комнаты бывает две зоны), модель
-        // не прочитала, а оценила — такую считаем зоной без подписи.
+        
+        
+        
         const labelVals = (sh.labels || []).filter(l => !l.mark && !l.loop)
             .map(l => this.num(String(l.s).replace(/^S=/i, '').replace(/м.*$/i, ''))).filter(v => v > 0);
-        // Петли рабочего проекта («Контур 3 / Шаг 150 мм / L= 74.6 м»): длина и
-        // шаг — из PDF, модель только говорит, какая петля в каком помещении.
+        
+        
         const loopById = new Map((sh.labels || []).filter(l => l.loop).map(l => [String(l.loop), l]));
         const loopUsed = new Map();
-        // На листе с петлями площадь от модели — её оценка, а не подпись.
+        
         const isLabel = a => (!labelVals.length && !loopById.size) || labelVals.some((v, i) =>
             Math.abs(v - a) < 0.02 || labelVals.some((u, j) => j > i && Math.abs(v + u - a) < 0.02));
         const unlabeled = [];
@@ -1351,25 +1351,25 @@ const RecognizeProject = {
                     r.eng.ufhAreaSrc = 'label';
                     ufhSum += a;
                 } else {
-                    // Зона заштрихована, а площадь не подписана (гардеробные
-                    // «Хвойной 3»): берём из остатка спецификации ниже.
+                    
+                    
                     r.eng.ufhArea = null;
                     r.eng._approx = this.num(x.ufhApprox) || (a > 0 ? a : null);
                     unlabeled.push(r);
                 }
             }
-            // Марки, отнесённые к помещению, надёжнее голого числа: их модель
-            // нашла на листе поимённо, и лишний прибор без марки не пройдёт.
+            
+            
             const mk = Array.isArray(x.heaterMarks)
                 ? [...new Set(x.heaterMarks.map(s => String(s).trim()).filter(Boolean))] : [];
             const h = mk.length ? Math.min(20, mk.length) : this.cnt(x.heaters);
-            // С двух листов одного этажа марки собираются вместе, а приборов —
-            // сколько насчитал лист, где их больше: один прибор, показанный
-            // на обоих листах, не должен стать двумя.
+            
+            
+            
             r.eng.heaterMarks = [...new Set([...(r.eng.heaterMarks || []), ...mk])];
             if (h) {
                 r.eng.heaters = Math.max(r.eng.heaters || 0, h);
-                // Марка точнее картинки: РД — радиатор, как бы ни стояли окна.
+                
                 const byMark = mk.map(m => this.heaterTypeOfMark(m)).find(Boolean);
                 r.eng.heaterType = byMark || (this.HEATER_NAMES[x.heaterType] ? x.heaterType : 'radiator');
                 heaters += h;
@@ -1382,7 +1382,7 @@ const RecognizeProject = {
         }
         const tr = parsed.towelRails || {};
         const trCount = this.cnt(tr.count);
-        // Полотенцесушители с листов разных этажей складываются.
+        
         if (trCount) {
             const type = tr.type === 'water' ? 'water' : 'electric';
             this.towel = this.towel
@@ -1393,9 +1393,9 @@ const RecognizeProject = {
         const total = this.num(parsed.ufhTotal);
         sh._ufhTotal = total > 0 ? total : null;
 
-        // Остаток спецификации — зонам без подписи: пропорционально оценке
-        // модели по чертежу (нет оценки — площади комнаты), не больше самой
-        // комнаты. Итога в спецификации нет — остаётся оценка модели.
+        
+        
+        
         if (unlabeled.length) {
             const rest = total > 0 ? total - ufhSum : 0;
             const weight = r => r.eng._approx > 0 ? r.eng._approx : (r.area > 0 ? r.area : 1);
@@ -1421,9 +1421,9 @@ const RecognizeProject = {
         }
         if (heaters) parts.push(`приборов отопления ${heaters}`);
 
-        // Сверка с марками приборов в тексте листа (РД-1…РД-5): на «Хвойной 3»
-        // модель поставила шестой прибор в кабинет, где его нет, — а марки
-        // набраны в PDF, и их число известно точно.
+        
+        
+        
         const marks = this.heaterMarks(sh.text);
         if (marks.length && marks.length !== heaters) {
             warnings.push(`лист ${sh.num}: марок приборов на листе ${marks.length} (${marks[0]}…${marks[marks.length - 1]}), ` +
@@ -1448,11 +1448,11 @@ const RecognizeProject = {
             if (!r) { if (x && x.name) warnings.push(`лист ${sh.num}: «${x.name}» не найдено среди помещений`); return; }
             const f = {};
             this.FIX_KEYS.forEach(k => { f[k] = this.cnt(x[k]); });
-            // Кухонная мойка в «Водоснабжении» — та же раковина (смеситель на
-            // горячую и холодную), только в зоне «Кухня».
+            
+            
             f.basin += this.cnt(x.kitchenSink);
-            // Станция робота-пылесоса — холодная вода и слив, как у посудомойки:
-            // отдельного прибора в расчёте нет, считаем её посудомоечной.
+            
+            
             const robot = this.cnt(x.robot);
             f.dish += robot;
             if (robot) r.eng.robot = robot;
@@ -1469,11 +1469,11 @@ const RecognizeProject = {
         };
     },
 
-    /**
-     * Примечания к помещению. Сами тёплый пол, приборы и сантехника видны и
-     * правятся в строке под помещением (engRow), здесь — только то, что
-     * требует внимания.
-     */
+     
+ 
+ 
+ 
+ 
     rowNotes(r) {
         const e = r.eng;
         if (!e) return [];
@@ -1491,21 +1491,21 @@ const RecognizeProject = {
         return out;
     },
 
-    // ------------------------------------------------------------------
-    // Правка на экране проверки
-    //
-    // Модель привязывает приборы к комнатам по картинке и может ошибиться
-    // комнатой. Поправить это после переноса можно и в калькуляторе, но там
-    // сантехника живёт отдельно от комнат, и связь «этот унитаз — из этого
-    // санузла» уже потеряна. Поэтому правим здесь, пока всё рядом с планом.
-    // ------------------------------------------------------------------
+    
+    
+    
+    
+    
+    
+    
+    
 
     FIX_SHORT: {
         toilet: 'унитаз', toiletHot: 'унитаз-биде (ГВС)', basin: 'раковина', bath: 'ванна', shower: 'душ',
         drain: 'трап', bidet: 'биде', wash: 'стиральная', dish: 'посудомоечная',
     },
 
-    /** Какие листы прочитаны — от этого зависит, что показывать в строке. */
+     
     sheetsRead(rows) {
         return {
             heat: rows.some(r => r.eng && r.eng.heatSheet),
@@ -1513,14 +1513,14 @@ const RecognizeProject = {
         };
     },
 
-    /**
-     * Строка правки под помещением. n — индекс строки в RecognizePlan._rows.
-     *
-     * Только то, что в помещении есть, — «пилюлями» с числом и крестиком;
-     * чего нет — кнопкой «+ …». Прежняя строка выводила все девять счётчиков
-     * сантехники нулями в каждой комнате, и под коридором стояло «унитаз 0
-     * раковина 0 ванна 0…» в две строки.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
+ 
     engRow(r, n, read, cols) {
         if (!r.eng || (!read.heat && !read.water)) return '';
         const e = r.eng;
@@ -1551,8 +1551,8 @@ const RecognizeProject = {
         if (read.water) {
             const f = e.fix || {};
             const have = this.FIX_KEYS.filter(k => f[k] > 0);
-            // Трап, стиральная и посудомоечная берутся из спецификации, только
-            // если они там есть, — иначе их разложила модель.
+            
+            
             const fixPdf = k => src.fix === 'pdf' && ['toilet', 'toiletHot', 'basin', 'bath', 'shower', 'bidet'].includes(k);
             have.forEach(k => parts.push(`<span style="${pill}${fixPdf(k) ? pdf('fix') : ''}">${this.FIX_SHORT[k]} ${num('fix.' + k, f[k], 24)}${x('fix.' + k, 0)}</span>`));
             const rest = this.FIX_KEYS.filter(k => !(f[k] > 0));
@@ -1564,10 +1564,10 @@ const RecognizeProject = {
               ${parts.join('')}</div></td></tr>`;
     },
 
-    /** Правка из строки под помещением. */
+     
     setEng(r, field, val) {
         const e = r.eng || (r.eng = {});
-        // Поправлено руками — зелёная отметка «из чертежа» снимается.
+        
         if (e.src) {
             if (field === 'ufh' || field === 'ufhArea') delete e.src.ufh;
             else if (field === 'heaters' || field === 'heaterType') delete e.src.heaters;
@@ -1583,7 +1583,7 @@ const RecognizeProject = {
             if (e.ufhArea) e.ufh = true;
         } else if (field === 'heaters') {
             e.heaters = this.cnt(val);
-            e.heaterMarks = [];     // число правлено руками — марки с листа ему уже не опора
+            e.heaterMarks = [];     
             if (e.heaters && !e.heaterType) e.heaterType = 'radiator';
         } else if (field === 'heaterType') {
             e.heaterType = this.HEATER_NAMES[val] ? val : 'radiator';
@@ -1592,14 +1592,14 @@ const RecognizeProject = {
             if (!this.FIX_KEYS.includes(k)) return;
             const f = Object.assign({}, ...this.FIX_KEYS.map(x => ({ [x]: 0 })), e.fix || {});
             f[k] = this.cnt(val);
-            // Унитаз-биде — часть унитазов: добавили его — добавился и унитаз.
+            
             if (k === 'toiletHot' && f.toiletHot > f.toilet) f.toilet = f.toiletHot;
             if (k === 'toilet' && f.toiletHot > f.toilet) f.toiletHot = f.toilet;
             e.fix = this.FIX_KEYS.some(x => f[x]) ? f : null;
         }
     },
 
-    /** Что пойдёт в расчёт с отмеченных помещений — пересчитывается при правке. */
+     
     totals(chosen) {
         const read = this.sheetsRead(chosen);
         const out = [];
@@ -1623,55 +1623,55 @@ const RecognizeProject = {
         return out.length ? 'В расчёт пойдёт: ' + out.join('; ') + '.' : '';
     },
 
-    /** Площадь тёплого пола помещения: зона с листа, но не больше комнаты. */
+     
     ufhAreaOf(r) {
         const a = r.area > 0 ? r.area : 0;
         const z = r.eng && r.eng.ufhArea;
         return z > 0 ? Math.min(z, a) : a;
     },
 
-    /**
-     * Системы и окна комнаты по листу отопления. Лист прочитан — решает он:
-     * радиатор только там, где нарисован прибор, тёплый пол — где заштрихован,
-     * и ровно той площади, что подписана на листе (app.roomTpArea).
-     */
+     
+ 
+ 
+ 
+ 
     fitRoom(room, r) {
         const e = r.eng;
         if (!e || !e.heatSheet) return;
-        // Лист прочитан — решает он. Ни прибора, ни зоны — по проекту
-        // помещение не отапливается (хоз. комната «Хвойной 3»): раньше сюда
-        // ставился радиатор «на всякий случай», и в смете прибавлялись
-        // приборы, которых в проекте нет.
+        
+        
+        
+        
         const sys = [];
         if (e.heaters) sys.push('rad');
         if (e.ufh) sys.push('tp');
         room.sys = sys;
         if (e.ufh && e.ufhArea > 0 && e.ufhArea < room.area) room.tpArea = Math.round(e.ufhArea * 100) / 100;
 
-        // Приборов больше, чем окон: лишние встают под «виртуальное» окно
-        // той же ширины. Конвектор в полу — это панорамное окно расчёта.
+        
+        
         if (e.heaters > room.windows.length) {
             const width = room.windows[0] ? room.windows[0].width : 1.5;
             for (let k = room.windows.length; k < e.heaters; k++) {
                 room.windows.push({ id: room.id + k + 1, width, isPan: false });
             }
         }
-        // Приборов меньше, чем окон: прибор получают столько окон, сколько
-        // приборов на листе, остальные — «без прибора» (app.render отдаёт их
-        // потери соседям). Конвектору в полу — сперва окна в пол, радиатору —
-        // сперва обычные. Без приборов вовсе — все окна без прибора: греет
-        // тёплый пол, или помещение не отапливается.
+        
+        
+        
+        
+        
         const conv = e.heaterType === 'floor_convector';
-        // Места приборов и окон известны из чертежа — прибор отдаётся
-        // ближайшему окну. На кухне «Хвойной 3» радиаторы РД-1…РД-3 стоят в
-        // простенках между витражами, а под двумя обычными окнами приборов
-        // нет; счёт «сперва обычные окна» ставил радиаторы именно туда, а
-        // витражам — внутрипольные конвекторы, которых в проекте нет.
+        
+        
+        
+        
+        
         const spec = e.winSpec;
         const byPlace = !!(e.heaterPts && e.heaterPts.length === (e.heaters || 0) && spec &&
             spec.length === room.windows.length && spec.every(s => s.wx !== undefined));
         let heatedIdx;
-        const widthOf = new Map();     // окно → ширина прибора по проекту, мм
+        const widthOf = new Map();     
         if (byPlace) {
             heatedIdx = new Set();
             e.heaterPts.forEach(p => {
@@ -1693,24 +1693,24 @@ const RecognizeProject = {
             if (heatedIdx.has(k)) {
                 delete w.noHeater;
                 if (conv) { w.isPan = true; delete w.radInPier; }
-                // Радиатор у окна в пол — в простенке: калькулятор иначе
-                // поставил бы под витраж внутрипольный конвектор.
+                
+                
                 else if (w.isPan) {
                     w.radInPier = true;
-                    // Ширина прибора по проекту: шире калькулятор радиатор не поставит.
+                    
                     if (widthOf.has(k)) w.pierW = Math.round(widthOf.get(k)) / 1000;
                 }
             } else w.noHeater = true;
         });
     },
 
-    /** Были ли в разборе листы сантехники или отопления. */
+     
     hasWater(rows) { return rows.some(r => r.eng && r.eng.fix); },
 
-    /**
-     * Сантехника — в «Водоснабжение»: зона на каждое помещение с приборами,
-     * как их заводит монтажник руками. Возвращает число зон.
-     */
+     
+ 
+ 
+ 
     applyWater(st, chosen) {
         const withFix = chosen.filter(r => r.eng && r.eng.fix);
         if (!withFix.length) return 0;
@@ -1721,39 +1721,39 @@ const RecognizeProject = {
             fixtures: Object.assign({}, r.eng.fix),
         }));
         st.water = true;
-        // Есть приборы с горячей водой — нужен водонагреватель. В КП по
-        // «Хвойной 3» разводка ГВС была, а бойлера не было: тумблер стоял
-        // выключенным.
+        
+        
+        
         if (withFix.some(r => this.HOT_KEYS.some(k => r.eng.fix[k] > 0))) st.hotWater = true;
         return withFix.length;
     },
 
-    /** Полотенцесушители с листа отопления. */
+     
     applyTowel(st) {
         if (!this.towel) return false;
-        // countTouched — отметка «число задано, а не посчитано»: без неё
-        // app.getTowelWarmer вернёт счёт в автомат (по одному на санузел).
+        
+        
         st.towelWarmer = Object.assign({}, st.towelWarmer || {},
             { enabled: true, type: this.towel.type, count: this.towel.count, countTouched: true });
         return true;
     },
 
-    /**
-     * Площадь тёплого пола на ползунках быстрого режима — по комнатам с листа.
-     *
-     * Включение подробного режима (app.toggleDetailedRooms) раскладывает
-     * площадь с ползунков tp1/tp2 по комнатам через applyTpAreaToRooms. Там
-     * стоял 0 — и тёплый пол, только что расставленный по листу отопления,
-     * снимался со всех комнат, а комната с одним тёплым полом оставалась
-     * вовсе без отопления. Совпадающая площадь раскладку не трогает.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
     syncUfhSliders(st) {
         if (!(st.rooms || []).some(r => r.sys && r.sys.includes('tp'))) return;
         const sum = f => st.rooms
             .filter(r => (f === 2 ? r.floor === 2 : r.floor !== 2) && r.sys && r.sys.includes('tp'))
             .reduce((s, r) => s + (typeof app.roomTpArea === 'function'
                 ? app.roomTpArea(r) : (parseFloat(r.area) || 0)), 0);
-        // До двух знаков: сумма дробных площадей даёт хвост вида 58.599999999999994
+        
         st.tp1 = Math.round(sum(1) * 100) / 100;
         st.tp2 = Math.round(sum(2) * 100) / 100;
         if (!(st.systems || []).includes('tp')) st.systems = (st.systems || []).concat('tp');
@@ -1764,8 +1764,8 @@ const RecognizeProject = {
 
 window.RecognizeProject = RecognizeProject;
 
-// PROJECT_ENG_PROMPT: правила для модели вынесены на сервер (supabase/prompts, Edge Function recognize).
 
-// PROJECT_NOTES_PROMPT: правила для модели вынесены на сервер (supabase/prompts, Edge Function recognize).
 
-// PROJECT_WINDOWS_PROMPT: правила для модели вынесены на сервер (supabase/prompts, Edge Function recognize).
+
+
+

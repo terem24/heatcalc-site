@@ -1,45 +1,45 @@
-/**
- * Распознавание планов этажей — вторая специальность вкладки
- * «3. Распознавание».
- *
- * Смета и план — разные документы с разным результатом: из сметы выходят
- * позиции с артикулами, из плана — помещения для расчёта по комнатам
- * (название, площадь, этаж, окна, наружные стены). Поэтому у плана свои
- * правила для модели, свой экран проверки и свой перенос — в state.rooms
- * подробного расчёта, а не в userAddedEq.
- *
- * Общее с распознаванием сметы берётся из RecognizeUI как есть: загрузка и
- * подготовка снимков, запрос к модели с перебором и ожиданием (askModel),
- * починка JSON (parseModelJson), индикатор хода, отметки на миниатюрах,
- * лимит запросов и архив. Здесь только то, что относится к плану.
- *
- * Как сюда попадают: либо монтажник сам выбрал «План этажа» на экране
- * загрузки, либо модель, разбирая лист по правилам сметы, ответила
- * {"docKind":"floor_plan"} — тогда RecognizeUI сам переключается сюда.
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 
 const RecognizePlan = {
 
     CACHE_KEY: 'rec_plans_v2',
     CACHE_MAX: 40,
 
-    /**
-     * Границы высоты потолка — те же, что у ползунков inp_h1/inp_h2 в
-     * index.html. Прочитанное с листа «H=2580» ниже нижней границы, и
-     * ползунок такое значение не покажет; ужимаем к границе.
-     */
+     
+ 
+ 
+ 
+ 
     H_MIN: 2.7,
     H_MAX: 5.0,
 
-    _rows: [],       // помещения на экране проверки, они же правятся
-    _sheets: [],     // сведения по листам: этаж, потолок, итог экспликации
-    _warning: '',    // что не прочиталось — показывается над таблицей
-    _undo: null,     // снимок комнат расчёта до применения — для отката
-    _calls: 0,       // сколько запросов стоило это распознавание
+    _rows: [],       
+    _sheets: [],     
+    _warning: '',    
+    _undo: null,     
+    _calls: 0,       
     _fromCache: 0,
-    _busy: false,    // идёт дочитывание листа
+    _busy: false,    
     _busyText: '',
-    _addNote: '',    // чем кончилось последнее дочитывание
+    _addNote: '',    
 
     reset() {
         this._rows = [];
@@ -53,12 +53,12 @@ const RecognizePlan = {
         this._engSummary = [];
         this._resUse = true;
         this._deleted = [];
-        // Полотенцесушители прошлого проекта не должны доехать до
-        // следующего плана, у которого листа отопления нет вовсе.
+        
+        
         if (typeof RecognizeProject !== 'undefined') RecognizeProject.reset();
     },
 
-    /** Ответ модели — про план, а не про смету. */
+     
     isPlanResult(parsed) {
         if (!parsed || typeof parsed !== 'object') return false;
         if (parsed.docKind === 'floor_plan') return true;
@@ -66,15 +66,15 @@ const RecognizePlan = {
             && !(Array.isArray(parsed.items) && parsed.items.length);
     },
 
-    // ------------------------------------------------------------------
-    // Память по листам — как у сметы (RecognizeUI.rememberSheet), но своя:
-    // разбор по правилам плана и по правилам сметы — разные ответы на один и
-    // тот же снимок, и класть их в одну память нельзя.
-    // ------------------------------------------------------------------
+    
+    
+    
+    
+    
 
     promptVersion() {
         if (this._promptV) return this._promptV;
-        // Отпечаток берётся из recognize_rev.js (собирается из серверных правил), текста правил на сайте нет.
+        
         this._promptV = String((window.RECOGNIZE_REV || {}).floor_plan || '0');
         return this._promptV;
     },
@@ -105,30 +105,30 @@ const RecognizePlan = {
             for (const k of keys.slice(this.CACHE_MAX)) delete all[k];
             localStorage.setItem(this.CACHE_KEY, JSON.stringify(all));
         } catch (e) {
-            try { localStorage.removeItem(this.CACHE_KEY); } catch (e2) { /* память необязательна */ }
+            try { localStorage.removeItem(this.CACHE_KEY); } catch (e2) {   }
         }
     },
 
-    // ------------------------------------------------------------------
-    // Разбор листов
-    // ------------------------------------------------------------------
+    
+    
+    
 
-    /**
-     * Номер этажа по имени файла: «1 этаж.pdf», «План 2-го этажа.jpg»,
-     * «Цоколь.png». Файлы с планами почти всегда так и названы, а на самом
-     * листе подпись этажа бывает мелкой или её нет вовсе.
-     */
+     
+ 
+ 
+ 
+ 
     floorHint(name) {
         const s = String(name || '').toLowerCase();
         if (!s) return null;
-        // Страница многостраничного PDF: имя файла описывает весь документ
-        // («Дом 2 этажа.pdf»), а не эту страницу.
+        
+        
         if (/стр\./.test(s)) return null;
         if (/подвал|цокол|техподпол/.test(s)) return 0;
         if (/мансард|чердак/.test(s)) return 2;
         let m = s.match(/(?:^|[^\d])(\d)\s*(?:-?\s*(?:й|го|ый|ой|ий))?\s*эт/);
         if (m) return +m[1];
-        // \w в JS кириллицу не видит — буквы перечисляем явно.
+        
         m = s.match(/эт[а-яё]*[\s._-]*(\d)(?!\d)/);
         if (m) return +m[1];
         if (/перв/.test(s)) return 1;
@@ -137,7 +137,7 @@ const RecognizePlan = {
         return null;
     },
 
-    /** Этаж расчёта: калькулятор знает только первый и второй. */
+     
     calcFloor(raw) {
         const n = parseInt(raw, 10);
         if (isNaN(n)) return 1;
@@ -150,32 +150,32 @@ const RecognizePlan = {
         return isNaN(n) ? null : n;
     },
 
-    /**
-     * Название — с большой буквы и без хвостов. Модель иногда возвращает
-     * «спальня» или «Спальня 8,2 м2» — площадь у нас в своей колонке.
-     */
+     
+ 
+ 
+ 
     cleanName(s) {
         let n = String(s || '').replace(/\s+/g, ' ').trim();
         n = n.replace(/\s*[\d.,]+\s*(м²|м2|кв\.?\s*м|m2)\s*$/i, '').trim();
-        // Номер помещения, прилипший к названию («101 Спальня», «3. Кухня»).
+        
         n = n.replace(/^\d{1,3}[.)]?\s+(?=[^\d])/, '').trim();
         if (!n) return 'Помещение';
         return n.charAt(0).toUpperCase() + n.slice(1);
     },
 
-    /**
-     * Один разобранный лист -> сведения о листе и строки помещений.
-     *
-     * fallback — какой этаж считать, если он не подписан ни на листе, ни в
-     * имени файла. Задаётся при дочитывании: лист, добавленный к уже
-     * прочитанному первому этажу, это скорее второй, а не ещё один первый.
-     */
-    /**
-     * Экспликация на листе — главный источник: названия и площади берём из неё,
-     * как напечатаны. Помещение плана сверяем с ней по номеру, а без номера — по
-     * названию. Пункт экспликации, которого модель не нашла на чертеже, добавляем
-     * строкой. Помещение, которого в экспликации нет, остаётся как прочитано, с пометкой.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
+     
+ 
+ 
+ 
+ 
+ 
     applyExplication(rooms, expl) {
         const key = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^а-я0-9a-z]/g, '');
         const num = s => String(s || '').trim().replace(/^0+(?=\d)/, '');
@@ -207,8 +207,8 @@ const RecognizePlan = {
         const hint = this.floorHint(fileName);
         let raw = this.num(parsed.floor);
         if (raw === null) raw = hint;
-        // Этаж не подписан нигде: у одного листа это первый этаж, у пачки —
-        // порядок листов. Монтажник поправит в шапке листа.
+        
+        
         let floorGuessed = false;
         if (raw === null) {
             raw = (fallback !== null && fallback !== undefined)
@@ -274,15 +274,15 @@ const RecognizePlan = {
                 floor: this.calcFloor(fr),
                 ownFloor,
                 confidence: conf === null ? 1 : conf,
-                // Теплопотери помещения из экспликации рабочего проекта —
-                // число проектировщика, не наш расчёт. Едет рядом для сверки.
+                
+                
                 heatPdf: this.num(r.heatPdf),
                 note: r.note ? String(r.note).trim() : '',
             };
         });
 
-        // Безымянные помещения нумеруем, иначе в расчёте будет пять строк
-        // «Помещение» подряд и не понять, какая из них какая.
+        
+        
         const generic = rows.filter(r => /^помещение$/i.test(r.name));
         if (generic.length > 1) generic.forEach((r, k) => { r.name = `Помещение ${k + 1}`; });
 
@@ -293,17 +293,17 @@ const RecognizePlan = {
         return (Math.round(n * 100) / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
     },
 
-    /**
-     * Полистный разбор планов. Каждый лист — свой запрос, как у сметы;
-     * упавший лист не отменяет остальные.
-     *
-     * opts.offset — номер первого листа в общем наборе снимков: при
-     * дочитывании этажа новые листы идут следом за уже прочитанными, и
-     * `_sheet` у строк должен указывать на тот же снимок, что и раньше.
-     * opts.fallbackFloor — этаж для листа без подписи (см. normalizeSheet).
-     *
-     * Возвращает { sheets, rows, warnings, failed, quotaHit }.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
     async run(imgs, names, opts) {
         const ui = RecognizeUI;
         const off = (opts && opts.offset) || 0;
@@ -316,10 +316,10 @@ const RecognizePlan = {
 
         for (let i = 0; i < imgs.length; i++) {
             const name = names && names[i] ? names[i] : '';
-            const at = off + i;    // место листа в общем наборе снимков
+            const at = off + i;    
             try {
-                // Комплект листов проекта: помещения уже собраны из PDF
-                // (RecognizeProject.plansFromPdf) — модель этому листу не нужна.
+                
+                
                 const pre = opts && opts.preParsed ? opts.preParsed[i] : null;
                 let parsed = pre || this.cached(imgs[i]);
                 if (pre) {
@@ -348,16 +348,16 @@ const RecognizePlan = {
                     if (!ui._parseWarning && this.isPlanResult(parsed)) this.remember(imgs[i], parsed);
                 }
 
-                // Эскиз котельной — один лист со своим разбором: дальше
-                // RecognizeUI.run читает его правилами эскиза.
+                
+                
                 if (parsed && parsed.docKind === 'boiler_sketch' && imgs.length === 1 && !off) {
                     const err = new Error('На листе эскиз котельной, а не план этажа.');
                     err.sketch = true;
                     throw err;
                 }
                 if (!this.isPlanResult(parsed)) {
-                    // Лист не план: счёт, фасад, фото. Отдельная ошибка на весь
-                    // разбор, только если планов не нашлось вовсе.
+                    
+                    
                     failed.push(at + 1);
                     ui.markSheet(at, 'fail');
                     warnings.push(`лист ${at + 1}: это не план этажа — помещений на нём не нашлось`);
@@ -393,10 +393,10 @@ const RecognizePlan = {
         }
 
         if (!rows.length) {
-            // Ни на одном листе не оказалось помещений — модель разобрала их
-            // и сказала, что это не планы. Помечаем ошибку: RecognizeUI по
-            // этой пометке возвращается к разбору сметы, если план был лишь
-            // догадкой по картинке (см. planScore).
+            
+            
+            
+            
             const notPlan = !sheets.length && failed.length === imgs.length
                 && !quotaHit && warnings.every(w => /не план этажа/.test(w));
             const err = new Error(sheets.length
@@ -411,11 +411,11 @@ const RecognizePlan = {
         return { sheets, rows, warnings, failed, quotaHit };
     },
 
-    /**
-     * Ход работы. На экране загрузки это обычная строка состояния, на экране
-     * проверки — подпись в плашке «Читаю ещё один этаж»: там строки состояния
-     * нет, а дочитывание идёт те же полминуты.
-     */
+     
+ 
+ 
+ 
+ 
     status(text) {
         this._busyText = text || '';
         RecognizeUI.setStatus(text || '');
@@ -423,15 +423,15 @@ const RecognizePlan = {
         if (el) el.textContent = this._busyText;
     },
 
-    // ------------------------------------------------------------------
-    // Дочитывание этажа
-    //
-    // Планы этажей лежат по файлу на этаж, и монтажник почти никогда не
-    // грузит их все разом: сначала первый, посмотрел — потом второй. Раньше
-    // для второго надо было начинать заново («Другой файл» стирает разбор), а
-    // это и потерянная правка помещений, и лишние запросы к распознаванию за
-    // уже прочитанный лист.
-    // ------------------------------------------------------------------
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     addFloor() {
         if (this._busy) return;
@@ -442,7 +442,7 @@ const RecognizePlan = {
         if (this._busy || !files || !files.length) return;
         this._busy = true;
         this._addNote = '';
-        this.renderReview();          // плашка «читаю» появляется сразу
+        this.renderReview();          
         this.status('Готовлю лист…');
 
         const ui = RecognizeUI;
@@ -454,8 +454,8 @@ const RecognizePlan = {
                     'Excel, Word и HTML для плана не подходят.');
             }
 
-            // Снимки складываем в общий набор: по нему работают архив и
-            // память листов, и новый лист должен лежать там же, где первый.
+            
+            
             const had = (ui._imgs && ui._imgs.length) ? ui._imgs.slice()
                 : (ui._img ? [ui._img] : []);
             const offset = had.length;
@@ -464,8 +464,8 @@ const RecognizePlan = {
             ui._fileKind = 'image';
             ui._fileName = `${ui._imgs.length} листов`;
 
-            // Этаж по умолчанию — следующий за самым верхним из прочитанных:
-            // к первому этажу докладывают второй, а не ещё один первый.
+            
+            
             const top = this._sheets.reduce((m, s) => Math.max(m, s.floorRaw), 0);
             const res = await this.run(prep.imgs, prep.imgs.map(b => ui.imgNameOf(b)),
                 { offset, fallbackFloor: top + 1 });
@@ -480,8 +480,8 @@ const RecognizePlan = {
             this._addNote = `Лист добавлен: помещений ${added}` +
                 (prep.skipped ? ` · не удалось прочитать файлов: ${prep.skipped}` : '');
         } catch (e) {
-            // Разобранное не теряем: дочитывание не удалось — на экране всё,
-            // что было до него, плюс объяснение.
+            
+            
             this._addNote = 'Лист не добавлен. ' + ui.cleanError(e.message).split('\n')[0];
         }
         this._busy = false;
@@ -490,9 +490,9 @@ const RecognizePlan = {
         this.renderReview();
     },
 
-    // ------------------------------------------------------------------
-    // Шаг 2 — проверка помещений
-    // ------------------------------------------------------------------
+    
+    
+    
 
     startReview(res) {
         this._sheets = res.sheets || [];
@@ -511,7 +511,7 @@ const RecognizePlan = {
             c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     },
 
-    /** Что не так со строкой — коротко, для колонки примечаний. */
+     
     rowNotes(r) {
         const notes = [];
         if (!(r.area > 0)) notes.push('площадь не прочитана — впишите');
@@ -536,40 +536,40 @@ const RecognizePlan = {
         return `${s.floorRaw}-й этаж${s.floorGuessed ? ' (этаж не подписан)' : ''}`;
     },
 
-    /**
-     * Развести листы по этажам расчёта.
-     *
-     * Планы грузят как придётся — бывает, что вторым файлом идёт первый этаж, а
-     * подписи этажа нет ни на листе, ни в имени файла. Тогда лист, чей этаж мы
-     * только угадали, уступает место листу с подписанным этажом и встаёт на
-     * свободный. Подписанные листы не трогаем никогда: там сказано прямо.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
+ 
     arrangeFloors() {
         if (this._sheets.length < 2) return;
         const taken = new Set(this._sheets.filter(s => !s.floorGuessed).map(s => s.floor));
         this._sheets.forEach(s => {
             if (!s.floorGuessed || !taken.has(s.floor)) { taken.add(s.floor); return; }
             const free = [1, 2].find(f => !taken.has(f));
-            if (!free) return;   // оба этажа заняты — решать монтажнику
+            if (!free) return;   
             this.setSheetFloor(s.i, free, true);
             taken.add(free);
         });
         this.markStacked();
     },
 
-    /**
-     * Соседи снизу и сверху у помещений сложенных листов.
-     *
-     * Этажей в расчёте два, а уровней в доме бывает три: цоколь, первый,
-     * второй. Тогда два листа ложатся на «первый этаж», и расчёт посчитал бы
-     * пол по грунту обоим — хотя первый этаж стоит на тёплом цоколе. Отмечаем:
-     * у всех, кроме самого нижнего листа этажа, под полом тёплое; у всех, кроме
-     * самого верхнего, над потолком тёплое. Один лист на этаж — признаков нет,
-     * всё считается как раньше.
-     *
-     * Считается заново при каждой перестановке этажей: монтажник мог развести
-     * листы по разным этажам, и тогда снимать уже нечего.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
     markStacked() {
         const byFloor = {};
         this._sheets.forEach(s => { (byFloor[s.floor] = byFloor[s.floor] || []).push(s); });
@@ -581,14 +581,14 @@ const RecognizePlan = {
             stack.forEach((s, k) => {
                 this._rows.forEach(r => {
                     if (r._sheet !== s.i || r.floor !== s.floor) return;
-                    if (k > 0) r.warmBelow = true;                  // под ним лист ниже
-                    if (k < stack.length - 1) r.warmAbove = true;   // над ним лист выше
+                    if (k > 0) r.warmBelow = true;                  
+                    if (k < stack.length - 1) r.warmAbove = true;   
                 });
             });
         });
     },
 
-    /** Поменять этажи местами: листы загрузили в обратном порядке. */
+     
     swapFloors() {
         if (this._busy) return;
         this._sheets.forEach(s => {
@@ -604,20 +604,20 @@ const RecognizePlan = {
         this.renderReview();
     },
 
-    // Ячейка, взятая из чертежа точно (r.eng.src[поле] === 'pdf'): зелёная.
-    // Её можно не перепроверять — проверять остальное.
+    
+    
     PDF_CELL: 'background:rgba(22,163,74,.12);border-color:rgba(22,163,74,.55)',
     PDF_TIP: 'Из чертежа PDF: по координатам и стенам листа, без модели',
 
-    // ------------------------------------------------------------------
-    // Журнал исправлений
-    //
-    // Что монтажник поправил на экране проверки — и есть ошибки
-    // распознавания. Строка запоминает, как её прочитали (r._orig), и при
-    // переносе в архив уходит и прочитанное, и итог; удалённые строки — тоже.
-    // Разбор архива показывает, какое правило добавить: какие поля правят
-    // чаще, на каких листах, после модели или после чертежа.
-    // ------------------------------------------------------------------
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     snapRow(r) {
         const e = r.eng || {};
@@ -630,7 +630,7 @@ const RecognizePlan = {
         };
     },
 
-    /** Поля, которые монтажник поменял: { поле: [было, стало] }. */
+     
     rowEdits(r) {
         if (!r._orig) return null;
         const now = this.snapRow(r), out = {};
@@ -641,7 +641,7 @@ const RecognizePlan = {
         return Object.keys(out).length ? out : null;
     },
 
-    /** Строка «руками было бы» для проекта: сколько и из чего. */
+     
     manualRow(P) {
         let plan;
         try { plan = P.savingPlan(RecognizeUI._project, this._rows, 0); } catch (e) { return ''; }
@@ -668,7 +668,7 @@ const RecognizePlan = {
         const noArea = chosen.filter(r => !(r.area > 0)).length;
         const maxA = (typeof app !== 'undefined' && app.MAX_AREA) || 360;
 
-        // Сводка над таблицей: сколько взято и укладываемся ли в предел расчёта.
+        
         let sumCls = 'ok', sumIco = '✓', sumText, sumSub = '';
         if (!chosen.length) {
             sumCls = 'warn'; sumIco = '!';
@@ -685,33 +685,33 @@ const RecognizePlan = {
                 (noArea ? `У ${noArea} ${RecognizeUI.plural(noArea, 'помещения', 'помещений', 'помещений')} нет площади — впишите её или снимите отметку. `
                     : 'Проверьте названия, площади и окна — по ним считаются теплопотери и подбираются приборы.');
             if (noArea) sumCls = 'warn', sumIco = '!';
-            // Второго этажа в разборе нет — напоминаем, что его можно дочитать
-            // сюда же: догадаться, что «Другой файл» не единственный путь, не
-            // по чему, а планы почти всегда лежат по файлу на этаж.
+            
+            
+            
             if (!f2 && !this._busy) {
                 sumSub += ' Второй этаж — кнопкой «➕ Добавить этаж», разобранное не потеряется.';
             }
         }
 
-        // Два листа на одном этаже расчёта. Бывает честно (подвал и первый:
-        // калькулятор считает два этажа, третьему деваться некуда), а бывает
-        // и ошибкой чтения — сказать надо в обоих случаях.
+        
+        
+        
         const perFloor = {};
         this._sheets.forEach(s => { (perFloor[s.floor] = perFloor[s.floor] || []).push(s); });
         const stacked = Object.keys(perFloor).filter(f => perFloor[f].length > 1)
             .map(f => `${f}-й этаж: ${perFloor[f].map(s => this.floorTitle(s)).join(' + ')}`);
         if (stacked.length && chosen.length) {
-            // Это не обязательно ошибка: этажей в расчёте два, а уровней в доме
-            // бывает три, и цоколю с первым этажом деваться некуда. Поэтому
-            // говорим не «поправьте», а что из этого следует.
+            
+            
+            
             sumSub += ` Несколько листов легли на один этаж расчёта (${stacked.join('; ')}) — ` +
                 'так и задумано, этажей в расчёте два. Площади сложатся, а у верхнего уровня ' +
                 'пол уже не по грунту — это учтено. Если листы перепутаны, поправьте ' +
                 '«Этаж в расчёте» в шапке листа.';
         }
 
-        // Листы инженерных систем из комплекта проекта: под каждым помещением
-        // строка правки тёплого пола, приборов и сантехники.
+        
+        
         const engRead = (typeof RecognizeProject !== 'undefined' && (this._engSummary || []).length)
             ? RecognizeProject.sheetsRead(this._rows) : null;
 
@@ -722,8 +722,8 @@ const RecognizePlan = {
             const sRows = this._rows.map((r, n) => ({ r, n })).filter(x => x.r._sheet === s.i);
             const readArea = sRows.reduce((a, x) => a + (x.r.area > 0 ? x.r.area : 0), 0);
 
-            // Сверка с итогом экспликации — как сверка с итогом счёта у сметы:
-            // расхождение значит потерянное или лишнее помещение.
+            
+            
             let check = '';
             if (s.totalArea > 0) {
                 const d = readArea - s.totalArea;
@@ -785,22 +785,22 @@ const RecognizePlan = {
 
         const st = (typeof app !== 'undefined' && app.state) || {};
         const hasRooms = !!(st.detailedRooms && Array.isArray(st.rooms) && st.rooms.length);
-        // Пока дочитывается лист, менять нечего: строки вот-вот прибавятся, а
-        // перенос в расчёт на середине разбора отдал бы половину дома.
+        
+        
         const busy = this._busy ? 'disabled' : '';
         const disabled = (this._busy || !chosen.length || noArea || chosenArea > maxA) ? 'disabled' : '';
 
-        // Предупреждения без повторов: при обрыве по лимиту одна и та же фраза
-        // приходила от каждого листа и склеивалась через «·». Первое на виду,
-        // остальные — под «ещё N».
+        
+        
+        
         const warns = [...new Set(String(this._warning || '').split(' · ').map(s => s.trim()).filter(Boolean))];
         const warnHtml = warns.length ? `<div class="rec-err">${esc(warns[0])}${warns.length > 1 ? `
             <details style="margin-top:4px"><summary style="cursor:pointer">ещё ${warns.length - 1}</summary>
               ${warns.slice(1).map(w => `<div style="margin-top:3px">${esc(w)}</div>`).join('')}</details>` : ''}</div>` : '';
 
-        // Одна сводка вместо стопки плашек: заголовок, по строке на город,
-        // проживающих, итог «в расчёт пойдёт» и вентиляцию; пояснения и
-        // сводки по листам — под «подробнее».
+        
+        
+        
         const P = typeof RecognizeProject !== 'undefined' ? RecognizeProject : null;
         const rowSt = 'display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-top:1px solid var(--border,#e2e8f0);font-size:13px';
         const sumRows = [
@@ -883,14 +883,14 @@ const RecognizePlan = {
                 : `<button class="calc-dialog-btn calc-dialog-btn-confirm" ${disabled} onclick="RecognizePlan.apply('new')">В расчёт по комнатам</button>`}
           </div>`;
 
-        // Итог дочитывания показывается один раз: он про только что сделанное
-        // действие, и висеть над таблицей до конца проверки ему незачем.
+        
+        
         this._addNote = '';
     },
 
-    // ------------------------------------------------------------------
-    // Правки на экране проверки
-    // ------------------------------------------------------------------
+    
+    
+    
 
     set(i, field, val) {
         const r = this._rows[i];
@@ -900,7 +900,7 @@ const RecognizePlan = {
         else if (field === 'area') {
             const n = this.num(val);
             r.area = n > 0 ? Math.round(n * 100) / 100 : null;
-            // Вписанная руками площадь — уже не оценка и не «не прочитано».
+            
             r.areaSrc = r.area ? 'manual' : r.areaSrc;
             if (r.area > 0 && r.heated && !r._sel) r._sel = true;
         }
@@ -915,9 +915,9 @@ const RecognizePlan = {
             if (r.windows === null) r.windows = 1;
             if (r.panoramic > r.windows) r.windows = r.panoramic;
         }
-        // Поправлено руками — уже не «из чертежа».
+        
         if ((field === 'windows' || field === 'panoramic') && r.eng && r.eng.src) delete r.eng.src.windows;
-        // Окна с обмерного плана проекта: подогнать их список под правку.
+        
         if ((field === 'windows' || field === 'panoramic') && r.eng && r.eng.winSpec
             && typeof RecognizeProject !== 'undefined') RecognizeProject.resizeWinSpec(r);
         if (field === 'outerWalls') {
@@ -933,16 +933,16 @@ const RecognizePlan = {
         this.renderReview();
     },
 
-    // ------------------------------------------------------------------
-    // Проживающие по спальням
-    //
-    // От числа проживающих (state.res) зависят объём бойлера и расход ГВС
-    // (app.dhwTankPlan, dhwDesignFlow). С плана он не переносился, и КП по
-    // «Хвойной 3» ушло с «Проживающих: 0» и бойлером на 100 л при ванне и
-    // двух душах. Оценка по практике: в самой большой спальне двое, в каждой
-    // следующей спальне и детской — по одному. Гостиная, кабинет, гардеробная
-    // — не спальни.
-    // ------------------------------------------------------------------
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     BEDROOM_RE: /спальн|детск/i,
     _resUse: true,
@@ -958,13 +958,13 @@ const RecognizePlan = {
 
     setResUse(v) { this._resUse = !!v; this.renderReview(); },
 
-    /**
-     * Проверка числа проживающих по водоразборным приборам — теми же
-     * формулами, что подберут бойлер в смете (app.dhwTankPlan: большее из
-     * «по людям» и «по пиковому разбору приборов»; app.dhwDesignFlow — расход
-     * по СП 30.13330.2020). Считаем на временном состоянии: сантехника с
-     * листа проекта ещё не перенесена в расчёт. Сантехники нет — null.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
     resCheck(n) {
         if (typeof app === 'undefined' || typeof app.dhwTankPlan !== 'function') return null;
         const zones = this._rows.filter(r => r._sel && r.eng && r.eng.fix)
@@ -983,11 +983,11 @@ const RecognizePlan = {
         }
     },
 
-    /**
-     * Строка сводки: проживающие по спальням и итог проверки по приборам в
-     * три слова. Расклад по спальням и сама проверка — в resDetail
-     * («подробнее»).
-     */
+     
+ 
+ 
+ 
+ 
     resRow() {
         const est = this.residentsFromRows(this._rows);
         if (!est) return '';
@@ -1024,28 +1024,28 @@ const RecognizePlan = {
         return s;
     },
 
-    /** Город из адреса проекта — подставить в расчёт или нет. */
+     
     setCityUse(v) {
         if (typeof RecognizeProject === 'undefined') return;
         RecognizeProject.setCityUse(v);
         this.renderReview();
     },
 
-    /** Требование из примечаний проекта — взять в смету или нет. */
+     
     setReq(i, v) {
         if (typeof RecognizeProject === 'undefined') return;
         RecognizeProject.setReq(i, v);
         this.renderReview();
     },
 
-    /** Тип вентиляции с листа проекта — выбор над таблицей. */
+     
     setVent(v) {
         if (typeof RecognizeProject === 'undefined') return;
         RecognizeProject.setVentChoice(v);
         this.renderReview();
     },
 
-    /** Тёплый пол, приборы, сантехника — из строки под помещением. */
+     
     setEng(i, field, val) {
         const r = this._rows[i];
         if (!r || typeof RecognizeProject === 'undefined') return;
@@ -1063,10 +1063,10 @@ const RecognizePlan = {
         this.renderReview();
     },
 
-    /**
-     * Этаж всем помещениям листа разом: один лист — один этаж.
-     * quiet — правка идёт из разведения листов, перерисовка будет потом.
-     */
+     
+ 
+ 
+ 
     setSheetFloor(si, val, quiet) {
         const s = this._sheets.find(x => x.i === si);
         if (!s) return;
@@ -1089,15 +1089,15 @@ const RecognizePlan = {
         this.renderReview();
     },
 
-    // ------------------------------------------------------------------
-    // Шаг 3 — в расчёт по комнатам
-    // ------------------------------------------------------------------
+    
+    
+    
 
-    /**
-     * Комната калькулятора из строки проверки. Поля те же, что создаёт
-     * app.addRoom, плюс уточнения, которые есть только у плана: число
-     * наружных стен, сторона света, второй свет.
-     */
+     
+ 
+ 
+ 
+ 
     toCalcRoom(r, id, st) {
         const win = r.windows === null ? 1 : r.windows;
         const width = (typeof app.getDefaultWindowWidth === 'function')
@@ -1106,8 +1106,8 @@ const RecognizePlan = {
         for (let k = 0; k < win; k++) {
             windows.push({ id: id + k + 1, width, isPan: k < r.panoramic });
         }
-        // Радиаторы — всегда, тёплый пол — если он включён в объекте и уместен в
-        // помещении (санузел, кухня, жилая — да, кладовая и котельная — нет).
+        
+        
         const sys = ['rad'];
         const wantsTp = (st.systems || []).includes('tp') &&
             (typeof app.roomWantsUfh !== 'function' || app.roomWantsUfh({ name: r.name }));
@@ -1117,13 +1117,13 @@ const RecognizePlan = {
         if (r.outerWalls) room.outerWalls = r.outerWalls;
         if (r.orient) room.orient = r.orient;
         if (r.doubleHeight) room.doubleHeight = true;
-        // Три уровня в двух этажах расчёта: у помещения над цоколем пол не по
-        // грунту, а по тёплому — иначе оно получит лишние потери (см. markStacked).
+        
+        
         if (r.warmBelow) room.warmBelow = true;
         if (r.warmAbove) room.warmAbove = true;
-        // Комплект листов проекта: окна — по обмерному плану (высоты,
-        // подоконники, окна в пол), затем системы и приборы — по листу
-        // отопления; приборы раскладываются уже по настоящим окнам.
+        
+        
+        
         if (r.eng && typeof RecognizeProject !== 'undefined') {
             RecognizeProject.fitWindows(room, r);
             RecognizeProject.fitRoom(room, r);
@@ -1149,9 +1149,9 @@ const RecognizePlan = {
         const total = keep.reduce((s, r) => s + (parseFloat(r.area) || 0), 0) +
             chosen.reduce((s, r) => s + r.area, 0);
         const maxA = app.MAX_AREA || 360;
-        // Расчёт рассчитан максимум на MAX_AREA, и syncRoomsToState при переборе
-        // молча ужал бы ВСЕ комнаты пропорционально — площади разошлись бы с
-        // планом. Не применяем.
+        
+        
+        
         if (total > maxA) {
             app.alert(`С этими помещениями площадь дома выходит ${this.fmt(total)} м², а расчёт рассчитан максимум на ${maxA} м². Снимите часть помещений или уменьшите площади.`);
             return;
@@ -1162,13 +1162,13 @@ const RecognizePlan = {
             if (!ok) return;
         }
 
-        // Расчёт по комнатам требует входа. Проверяем до того, как трогать
-        // состояние: окно входа при полуперенесённых комнатах — худший вариант.
+        
+        
         if (!st.detailedRooms && typeof app.checkAccess === 'function' && !app.checkAccess('pro')) return;
 
-        // Листы, с которых пришли отмеченные помещения, — они же подложки для
-        // редактора планов. Снимаем их СЕЙЧАС: ниже вкладка чистит за собой и
-        // _imgs, и _sheets, а картинки нужны уже после этой чистки.
+        
+        
+        
         const _shots = (() => {
             const imgs = (RecognizeUI._imgs && RecognizeUI._imgs.length)
                 ? RecognizeUI._imgs : (RecognizeUI._img ? [RecognizeUI._img] : []);
@@ -1182,8 +1182,8 @@ const RecognizePlan = {
         RecognizeUI.step(3);
         this.archive(mode, chosen);
 
-        // Снимок для отката: перенос трогает комнаты, этажность и высоты, и
-        // откатывать это по одному полю нельзя.
+        
+        
         this._undo = JSON.parse(JSON.stringify({
             rooms: st.rooms || [], floors: st.floors, h1: st.h1, h2: st.h2,
             detailedRooms: st.detailedRooms, area: st.area, tp1: st.tp1, tp2: st.tp2,
@@ -1202,9 +1202,9 @@ const RecognizePlan = {
         st.floors = st.rooms.some(r => r.floor === 2) ? 2 : 1;
         if (st.floors === 1) st.tp2 = 0;
 
-        // Высота потолка с листа — в высоту этажа расчёта. Лист подвала,
-        // попавший на первый этаж, не должен перебивать лист самого первого
-        // этажа: предпочитаем лист, чей номер совпадает с этажом расчёта.
+        
+        
+        
         [1, 2].forEach(f => {
             const used = this._sheets.filter(s => s.ceilingH > 0 &&
                 chosen.some(r => r._sheet === s.i && r.floor === f));
@@ -1214,13 +1214,13 @@ const RecognizePlan = {
             if (f === 1) st.h1 = h; else st.h2 = h;
         });
 
-        // Площадь объекта — по комнатам: иначе включение подробного режима
-        // сгенерировало бы шаблонные комнаты поверх наших.
+        
+        
         st.area = Math.round(total * 10) / 10;
 
-        // Сантехника и полотенцесушители с листов проекта. Зоны водоснабжения
-        // заменяются целиком: в проекте перечислены все приборы дома, и
-        // шаблонные «Санузел 1», «Санузел 2» рядом с ними были бы лишними.
+        
+        
+        
         let waterZones = 0, towel = false, vent = '', reqs = 0, city = '';
         if (typeof RecognizeProject !== 'undefined') {
             city = RecognizeProject.applyCity(st);
@@ -1231,7 +1231,7 @@ const RecognizePlan = {
             if (chosen.some(r => r.eng && r.eng.heatSheet)) RecognizeProject.syncUfhSliders(st);
         }
 
-        // Проживающие — по спальням (см. residentsFromRows): от них бойлер.
+        
         let resN = 0;
         const _res = this.residentsFromRows(this._rows);
         if (_res && this._resUse) { st.res = _res.n; resN = _res.n; }
@@ -1239,13 +1239,13 @@ const RecognizePlan = {
         if (!st.detailedRooms) {
             app.toggleDetailedRooms(true);
             if (!st.detailedRooms) {
-                // Не включился — нет входа. Возвращаем как было.
+                
                 this.undoApply(true);
                 return;
             }
         }
-        // Второй свет: высоту помещения считаем от высоты этажа, как это делает
-        // toggleRoomDoubleHeight — но уже после того, как известны h1/h2.
+        
+        
         st.rooms.forEach(r => {
             if (r.doubleHeight && !r.customHeight && typeof app.getRoomHeightBounds === 'function') {
                 const b = app.getRoomHeightBounds(r);
@@ -1263,10 +1263,10 @@ const RecognizePlan = {
         app.render();
         if (typeof app.saveState === 'function') app.saveState();
 
-        // Тот же лист, что читало распознавание, кладём подложкой в редактор
-        // планов: файл монтажник уже выбрал, второй раз спрашивать незачем.
-        // Не вышло (нет доступа к проектированию, нет входа, молчит сервер
-        // подложек) — перенос комнат от этого не страдает.
+        
+        
+        
+        
         let planNote = '';
         try {
             const got = await app.adoptPlanBackdrops(_shots);
@@ -1279,8 +1279,8 @@ const RecognizePlan = {
             console.warn('[план] подложки не перенесены:', e.message);
         }
 
-        // Сколько это заняло бы руками — считаем до того, как набор листов
-        // проекта сброшен: смета уже посчитана, её позиции — тоже работа.
+        
+        
         let manual = null;
         if (RecognizeUI._project && typeof RecognizeProject !== 'undefined') {
             try {
@@ -1290,7 +1290,7 @@ const RecognizePlan = {
         }
         const isProject = !!RecognizeUI._project;
 
-        // Вкладка должна открыться чистой в следующий раз.
+        
         RecognizeUI.dropDraft();
         RecognizeUI.clearFileState();
         RecognizeUI._rows = [];
@@ -1313,20 +1313,20 @@ const RecognizePlan = {
         if (resN) parts.push(`Проживающих: ${resN} (по спальням)`);
         if (reqs) parts.push(`Требования из примечаний проекта: ${reqs} — плашкой в шапке сметы`);
         if (manual && manual.min >= 5) {
-            // Одной строкой: раскладку «из чего» монтажник уже видел, пока
-            // шло распознавание, и на экране проверки.
+            
+            
             parts.push('');
             parts.push(`⏱ Руками это около ${RecognizeUI.handTime(manual.min)}`);
         }
-        // Помещения проекта уже распознаны — «Распознать комнаты» в редакторе
-        // планов только путало: подложка лежит там для листов проекта.
+        
+        
         if (isProject && planNote) planNote = '\n\nЛист плана положен подложкой в «План этажей».';
         app.alert(parts.join('\n') +
             '\n\nПроверьте окна и системы отопления в карточках комнат. ' +
             'Вернуть комнаты как было — кнопка «↶ Вернуть комнаты» во вкладке распознавания.' + planNote, 'Готово');
     },
 
-    /** Показать карточки комнат: расчёт по комнатам открыт, лента у первой карточки. */
+     
     showRooms() {
         try {
             if (app.isMobileLayout && app.isMobileLayout() && app.state.mobTab !== 'inputs') {
@@ -1335,10 +1335,10 @@ const RecognizePlan = {
             }
             const blk = document.getElementById('blk_detailed_calc');
             if (blk) blk.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        } catch (e) { /* прокрутка необязательна */ }
+        } catch (e) {   }
     },
 
-    /** Откат переноса: комнаты, этажность и высоты — как до применения. */
+     
     async undoApply(silent) {
         if (!this._undo || typeof app === 'undefined') return;
         if (!silent && !await app.confirm('Вернуть комнаты расчёта такими, какими они были до переноса с плана?')) return;
@@ -1376,12 +1376,12 @@ const RecognizePlan = {
         if (!silent) app.alert('Комнаты расчёта возвращены.');
     },
 
-    /**
-     * Архив на Beget — тот же, что у смет: по нему считается месячный лимит
-     * запросов, и распознавание плана стоит их так же. Имя файла помечаем
-     * словом «план», чтобы в админке такая запись не выглядела сметой без
-     * единой подобранной позиции.
-     */
+     
+ 
+ 
+ 
+ 
+ 
     async archive(mode, chosen) {
         try {
             const ui = RecognizeUI;
@@ -1397,7 +1397,7 @@ const RecognizePlan = {
                 counts: {
                     recognized: this._rows.length + (this._deleted || []).length,
                     applied: chosen.length,
-                    // Исправлено руками — строк с правками и удалённых.
+                    
                     replaced: this._rows.filter(r => this.rowEdits(r)).length + (this._deleted || []).length,
                     fromMemory: 0, noMatch: 0,
                 },
@@ -1408,9 +1408,9 @@ const RecognizePlan = {
                 sheets: this._sheets.map(s => ({
                     i: s.i, label: s.label, floor: s.floorRaw, ceilingH: s.ceilingH, totalArea: s.totalArea,
                 })),
-                // В записи архива сервер хранит только известные поля, поэтому
-                // журнал правок едет внутри result: rec — как прочитано,
-                // edits — что поменял монтажник, src — что взято из чертежа.
+                
+                
+                
                 result: this._rows.map(r => ({
                     num: r.num, name: r.name, area: r.area, areaSrc: r.areaSrc, floor: r.floor,
                     windows: r.windows, panoramic: r.panoramic, outerWalls: r.outerWalls,
@@ -1434,11 +1434,11 @@ const RecognizePlan = {
     },
 };
 
-/**
- * Правила разбора плана этажа. Каждое правило закрывает конкретную ошибку,
- * которую модель делает на реальных планах: печатных чертежах с экспликацией
- * и эскизах в клетку, где кроме названий и «12 м2» ничего нет.
- */
-// FLOOR_PLAN_PROMPT: правила для модели вынесены на сервер (supabase/prompts, Edge Function recognize).
+ 
+ 
+ 
+ 
+ 
+
 
 window.RecognizePlan = RecognizePlan;

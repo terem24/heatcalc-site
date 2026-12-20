@@ -1,18 +1,18 @@
-/**
- * Масштаб и подписи помещений на плане-картинке читает Tesseract
- * прямо в браузере. Модуль и языковые данные загружаются по мере надобности
- * из папки ocr/ на том же сайте.
- *
- *   PlanOcr.scale(canvas, onStage) → Promise<{ ppm, n, total, via } | null>
- *   PlanOcr.roomLabels(canvas) → Promise<Array<{ m2, x, y, name, scan }>>
- *
- * Как считает: числа вида «3 350» читаются с трёх поворотов листа (подписи
- * вертикальных размеров лежат боком), соседние числа одной цепочки дают px/мм по
- * тем же правилам, что и текстовый слой PDF (scaleFromDims из редактора). Цепочки
- * размеров «в свету» завышают масштаб на 5–8 % — толщина стен прибавляется к
- * расстоянию между подписями, — поэтому, если на листе есть общий размер (одна
- * длинная линия с засечками), масштаб уточняется по ней.
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function () {
   var base = (document.currentScript && document.currentScript.src || '').replace(/[^\/]*$/, '');
   var LIB = base + 'ocr/';
@@ -50,7 +50,7 @@
     return workers[key];
   }
 
-  /** Для снимков с тенью выравниваем освещение, сохраняя координаты подложки. */
+   
   function photoRaster(c) {
     if (photos.has(c)) return photos.get(c);
     var thumb = document.createElement('canvas');
@@ -87,7 +87,7 @@
     return flat;
   }
 
-  /** Строки с площадью и единицей измерения. Координаты — в пикселях исходного снимка. */
+   
   function roomLabels(c, photo) {
     if (photo) return photographedRoomLabels(c);
     var zoom = Math.min(2, 3200 / Math.max(c.width, c.height));
@@ -114,8 +114,8 @@
           nameStart = pattern.lastIndex;
           var m2 = Number(match[1].replace(',', '.'));
           if (!number || number.word.confidence < 45 || !(m2 >= 0.9 && m2 <= 300)) continue;
-          // Мелкую надстрочную двойку OCR иногда читает как «?». Требуем
-          // название в той же строке и дробную площадь, чтобы не принять линейный размер.
+          
+          
           if (match[2].endsWith('?') && (!/[а-яё]{3}/i.test(name) || !/[.,]/.test(match[1]))) continue;
           var box = number.word.bbox;
           var x = (box.x0 + box.x1) / (2 * zoom), y = (box.y0 + box.y1) / (2 * zoom);
@@ -214,7 +214,7 @@
     return labels;
   }
 
-  /** Лист, повёрнутый на rot° по часовой и увеличенный в k раз (мелкие цифры читаются хуже) */
+   
   function rotated(c, rot, k) {
     if (!rot && k === 1) return c;
     var sw = rot === 90 || rot === 270, t = document.createElement('canvas');
@@ -227,8 +227,8 @@
     return t;
   }
 
-  /** Слова одного прохода → числа «3 350» (цифра-тысячи отдельным словом склеивается),
-   *  центры в системе исходной картинки. */
+   
+ 
   function pass(worker, c, rot, k) {
     var W0 = c.width * k, H0 = c.height * k;
     return worker.recognize(rotated(c, rot, k), {}, { blocks: true }).then(function (r) {
@@ -256,15 +256,15 @@
         if (!/^\d{3,5}$/.test(s)) return;
         var cx = (a.b.x0 + x1) / 2, cy = (a.b.y0 + y1) / 2, x, y;
         if (rot === 0) { x = cx; y = cy; }
-        else if (rot === 90) { x = cy; y = H0 - cx; }      // лист повёрнут по часовой
-        else { x = W0 - cy; y = cx; }                       // против часовой
+        else if (rot === 90) { x = cy; y = H0 - cx; }      
+        else { x = W0 - cy; y = cx; }                       
         out.push({ s: s, x: x / k, y: y / k, w: 0, h: h / k, rot: rot });
       });
       return out;
     });
   }
 
-  /** Серая картинка для поиска линий */
+   
   function grayOf(c) {
     var g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data;
     var a = new Uint8Array(c.width * c.height);
@@ -272,16 +272,16 @@
     return a;
   }
 
-  /**
-   * Длина размерной линии под (над) подписью: самая длинная тёмная полоса вдоль оси
-   * через x подписи (для вертикальных — через y). Принимается, только если она сходится
-   * с ожидаемой по приближённому масштабу: цепочка из нескольких размеров идёт одной
-   * сплошной линией, и её длина — не длина одного размера.
-   */
+   
+ 
+ 
+ 
+ 
+ 
   function lineLength(gray, W, H, it, horizontal, expected) {
     var dark = function (x, y) { return x >= 0 && y >= 0 && x < W && y < H && gray[y * W + x] < 150; };
     var best = 0, span = Math.round(it.h * 2.2);
-    var run = function (get, start, max) {                  // вдоль линии в обе стороны, щель до 3 px
+    var run = function (get, start, max) {                  
       var gap = 0, last = start;
       for (var k = start; k >= 0 && k < max; k += this.dir) {
         if (get(k)) { last = k; gap = 0; } else if (++gap > 3) break;
@@ -300,7 +300,7 @@
     return best;
   }
 
-  /** Уточнение по общему размеру: линии длиннее 60 % самой большой подписи */
+   
   function refine(c, items, ppm0) {
     var big = 0;
     items.forEach(function (i) { big = Math.max(big, +i.s); });
@@ -381,13 +381,13 @@
     scale: function (c, onStage) {
       return getWorker('eng', onStage).then(function (w) {
         if (onStage) onStage('Читаю цифры размеров');
-        // Ступени: обычный размер листа → со всеми поворотами → увеличенный вдвое (мелкие
-        // цифры на листах А3 и сканах). Строгий подбор — три согласованных пары, мягкий —
-        // две, но сошедшиеся с точностью 4 %. Дальше ступень не идёт, как только масштаб есть.
+        
+        
+        
         var found = function (items) {
           var sc = window.scaleFromDims(items);
           if (sc) return { items: items, sc: sc };
-          // две пары, но подряд идущие в одной цепочке (проверка внутри scaleFromDims)
+          
           sc = window.scaleFromDims(items, true);
           return sc ? { items: items, sc: sc } : null;
         };
@@ -411,7 +411,7 @@
             });
           });
         }).then(function (r) {
-          window.PlanOcr.last = r.items;          // что прочитано — для разбора
+          window.PlanOcr.last = r.items;          
           if (!r.sc) return null;
           var ppm = r.sc.ppm, via = 'chain', fine = null;
           try { fine = refine(c, r.items, ppm); } catch (e) { console.warn('[plan_ocr] refine:', e && e.message); }

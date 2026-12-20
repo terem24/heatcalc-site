@@ -1,4 +1,4 @@
-/** Контуры на фотографии чертежа по подписям комнат и протяжённым линиям. */
+ 
 (function () {
   function localInk(canvas) {
     var k = Math.min(1, 960 / Math.max(canvas.width, canvas.height));
@@ -19,8 +19,8 @@
     return raster.gray[y * raster.w + x];
   }
 
-  /** Кандидаты по обе стороны от подписи. Наклон ищем отдельно для каждой линии:
-   * перспектива фотографии меняет наклон даже параллельных стен. */
+   
+ 
   function edgesNear(raster, seed, vertical, span, breadth) {
     var long = vertical ? seed.y : seed.x, cross = vertical ? seed.x : seed.y;
     var length = vertical ? raster.h : raster.w, width = vertical ? raster.w : raster.h;
@@ -113,8 +113,8 @@
     return inside;
   }
 
-  /** Ступени дают серию параллельных штрихов с одинаковым шагом.
-   * Ищем нижнюю кромку марша, чтобы не принять промежуточную ступень за границу холла. */
+   
+ 
   function belowStairFlight(raster, a, b, ppm) {
     var width = b[0] - a[0];
     if (width < ppm * 0.85 || width > ppm * 3.5) return false;
@@ -142,8 +142,8 @@
       gaps.every(function (d) { return Math.abs(d - mean) <= mean * 0.26; });
   }
 
-  /** Ступень комнаты на плане оформлена двумя участками одной боковой границы.
-   * Для каждого из шести рёбер по-прежнему требуется линия на снимке. */
+   
+ 
   function steppedCandidates(raster, rectangles, x, y, seed, others, ppm, target) {
     var steps = [], min = ppm * 0.40;
     var circulation = /^(?:холл|коридор|площадка)(?:\s|$)/i.test(seed.label.name), stairEdges = new Map();
@@ -183,8 +183,8 @@
             var score = shapeScore(sections, area, target) - 0.075 + (landing ? 0.30 : 0);
             if (score === -Infinity) continue;
             var upperWidth = ru[0] - lu[0], lowerWidth = rl[0] - ll[0];
-            // У длинного узкого подхода граница с холлом проходит по створу уступа,
-            // где начинается широкий проход. Сохраняем обе линии для проверки площади.
+            
+            
             var hall = landing && lowerWidth - upperWidth >= min && split.pos - e.top.pos >= ppm
               ? [ll, rl, p2, p3] : null;
             steps.push({ pts: pts, score: score, area: area, boxes: [
@@ -262,8 +262,8 @@
     var originalError = (shape.area - expected) / expected;
     var hallError = Math.abs(hallArea / expected - 1);
     if (originalError <= 0.10 || hallError >= originalError || hallError > 0.25) return shape;
-    // Уступ подтверждён линиями чертежа. Площадь остаётся независимой проверкой,
-    // контур не растягиваем до числа из подписи.
+    
+    
     return Object.assign({}, shape, { pts: shape.hall, area: hallArea });
   }
 
@@ -271,8 +271,8 @@
     if (labels.length < 3 || labels.length > 35 || !(ppm > 0)) return null;
     var raster = localInk(canvas);
     var seeds = labels.map(function (l) { return { label: l, x: l.x * raster.k, y: l.y * raster.k }; });
-    // Цепочки размеров фотографий измеряются по расстоянию между надписями.
-    // Допускаем небольшой общий сдвиг масштаба, одинаковый для всех помещений.
+    
+    
     var calibrated = ppm * 0.93, candidates = seeds.map(function (seed) {
       return { label: seed.label, options: roomCandidates(raster, seed, seeds.filter(function (q) { return q !== seed; }),
         calibrated * raster.k) };

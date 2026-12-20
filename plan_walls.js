@@ -1,34 +1,34 @@
-/**
- * plan_walls.js — ручная геометрия стен на плане этажа (этап 1).
- *
- * Зачем: пока распознавание плана через модель отключено, монтажник должен уметь
- * задать геометрию дома сам — обвести стены по подложке или нарисовать их на пустом
- * листе с сеткой. Стены лежат в f.walls = [{ id, a:[x,y], b:[x,y], k:'ext'|'int' }]
- * в тех же пикселях плана, что и зоны (метры = пиксели / f.pxPerM).
- *
- * Толщины в стене нет: наружная берётся из пирога стены калькулятора, внутренняя
- * из своего поля (WALL_T, пока значения по умолчанию — связку добавит этап 4).
- *
- * Подключается к plan_editor.html после основного скрипта: оборачивает draw() и
- * ставит свои обработчики, действующие только в режиме 'wall'.
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function (G) {
   'use strict';
 
-  // Доступ: только у тех, у кого включена отрисовка ТП («Раскладка ТП» в тарифах или проектирование). Метку ставит
-  // калькулятор (app.canUseUfhPlan -> heatcalc_ufhplan_access). Без неё стены, окна, 3D и обводка не подключаются.
+  
+  
   var access = false;
   try { access = localStorage.getItem('heatcalc_ufhplan_access') === '1'; } catch (e) { }
   if (!access) return;
   G.wallsEnabled = true;
-  setTimeout(function () { try { if (G.renderZones) G.renderZones(); } catch (e) { } }, 0);   // боковая панель рисовалась до загрузки этого файла
+  setTimeout(function () { try { if (G.renderZones) G.renderZones(); } catch (e) { } }, 0);   
   (function showBtn() { var b = document.getElementById('b_wall'); if (b) b.style.display = ''; })();
 
-  // Толщины, м. Наружная - сумма слоёв пирога стены из «Параметров объекта» калькулятора (его состояние лежит
-  // в localStorage, как и комнаты расчёта); нет пирога - 0,40. Внутренняя перегородка - 0,15, правится в плане.
+  
+  
   var thickCache = null, thickAt = 0;
   function extT() {
-    var fl0 = G.DATA && G.DATA.floors && G.DATA.floors[0], ov = fl0 && fl0.extT;   // толщина, снятая с подложки при обводке
+    var fl0 = G.DATA && G.DATA.floors && G.DATA.floors[0], ov = fl0 && fl0.extT;   
     if (ov > 0.1 && ov < 1) return ov;
     var now = Date.now();
     if (thickCache === null || now - thickAt > 2000) {
@@ -44,12 +44,12 @@
     }
     return thickCache;
   }
-  // толщина перегородок хранится в первом этаже (там, где сохраняется разметка), старое поле DATA.intT — запасное
+  
   function intT() {
     var v = G.DATA && ((G.DATA.floors && G.DATA.floors[0] && G.DATA.floors[0].intT) || G.DATA.intT);
     return v > 0.05 && v < 0.6 ? v : 0.15;
   }
-  /** Толщина внутренних стен: вопрос в сантиметрах, комнаты пересчитываются по новой толщине. */
+   
   G.wallsInnerThickness = function () {
     G.askText({
       title: 'Толщина перегородок', sub: 'В сантиметрах: 10, 12, 15 — внутренние стены этого дома. Наружные берутся из слоёв стены в расчёте.',
@@ -63,40 +63,40 @@
       afterWallEdit(); G.refreshWallsUi(); G.draw();
     });
   };
-  var GRID_M = 0.05;                       // шаг привязки к сетке, м
-  var SNAP_PX = 10;                        // радиус привязки, экранные пиксели
-  var MIN_LEN_M = 0.05;                    // короче — не стена
+  var GRID_M = 0.05;                       
+  var SNAP_PX = 10;                        
+  var MIN_LEN_M = 0.05;                    
 
-  var kind = 'ext';       // чем рисуем сейчас
-  var start = null;       // начало текущего отрезка (цепочка стен)
-  var chainStart = null;  // где началась цепочка: вернулись в эту точку - контур замкнут
-  var chainN = 0;         // сколько стен в цепочке
-  var hover = null;       // курсор после привязки: { p:[x,y], t:'end'|'body'|'grid' }
-  var sel = -1;           // выбранная стена
-  var typed = '';         // длина, набранная с клавиатуры
-  var typedA = '';        // угол, набранный с клавиатуры (поле «Угол» у курсора, Tab переключает поля)
-  var fieldA = false;     // активно поле угла
-  var orthoOn = false;    // F8: ортогональность закреплена (Shift при этом её снимает)
-  var objOn = true;       // F3: привязка к концам, серединам, перпендикуляру
-  var drag = null;        // перетаскивание узла
-  var swallow = 0;        // время конца перетаскивания: гасит клик после него
-  var tool = 'wall';      // 'wall' | 'win' | 'door' - что ставит клик
-  var selO = -1;          // выбранный проём
-  var hoverO = null;      // проём-образец под курсором: { wid, o }
-  var odrag = null;       // перетаскивание проёма вдоль стены
-  var mdrag = null;       // перетаскивание всей стены поперёк себя: { i, raw0, base, moved }
-  var hoverW = -1;        // стена под курсором у инструментов «Двигать» и «Размер»
-  var chainOn = true;     // «Цепочка» как в Revit: следующий клик продолжает от конца прошлой стены
-  var locMode = 'c';      // линия привязки: 'c' ось, 'o' наружная грань, 'i' внутренняя грань (клик идёт по грани, ось сдвигается на полтолщины)
-  var locOffM = 0;        // «Смещение» из панели параметров, м: вправо по ходу рисования
-  var locFlip = false;    // Пробел во время рисования меняет сторону
-  var guides = [];        // пунктирные линии продолжения от узлов, которые показывает привязка
-  var chainAxEnd = null;  // ось-конец последней стены цепочки (для пересчёта угла при линии привязки не по оси)
-  var chainFirst = null;  // ось-начало первой стены цепочки
-  var ohandle = null;     // растягивание выбранного проёма за конец: { end: 'a' | 'b', moved }
-  // последние размеры, м: [ширина, высота, подоконник] - следующий проём такой же
+  var kind = 'ext';       
+  var start = null;       
+  var chainStart = null;  
+  var chainN = 0;         
+  var hover = null;       
+  var sel = -1;           
+  var typed = '';         
+  var typedA = '';        
+  var fieldA = false;     
+  var orthoOn = false;    
+  var objOn = true;       
+  var drag = null;        
+  var swallow = 0;        
+  var tool = 'wall';      
+  var selO = -1;          
+  var hoverO = null;      
+  var odrag = null;       
+  var mdrag = null;       
+  var hoverW = -1;        
+  var chainOn = true;     
+  var locMode = 'c';      
+  var locOffM = 0;        
+  var locFlip = false;    
+  var guides = [];        
+  var chainAxEnd = null;  
+  var chainFirst = null;  
+  var ohandle = null;     
+  
   var SIZE = { win: [1.5, 1.4, 0.8], door: [0.9, 2.1, 0], gate: [2.5, 2.2, 0] };
-  var gateMode = false;   // инструмент «Дверь» ставит гаражные ворота
+  var gateMode = false;   
   function curKind() { return tool === 'door' && gateMode ? 'gate' : tool; }
 
   function F() { return G.F(); }
@@ -107,7 +107,7 @@
   function wallById(id) { var w = walls(); for (var i = 0; i < w.length; i++) if (w[i].id === id) return w[i]; return null; }
   function wlen(s) { return dist(s.a, s.b) / ppm(); }
   function nextOid() { var f = F(); f.openSeq = (f.openSeq || 0) + 1; return 'o' + f.openSeq; }
-  /** Геометрия проёма: центр, единичный вдоль стены, нормаль, ширина и толщина стены в пикселях. */
+   
   function opGeom(o) {
     var s = wallById(o.wid);
     if (!s) return null;
@@ -115,7 +115,7 @@
     var c = [s.a[0] + ux * o.o * ppm(), s.a[1] + uy * o.o * ppm()];
     return { s: s, c: c, ux: ux, uy: uy, nx: -uy, ny: ux, wpx: o.w * ppm(), t: thickPx(s) };
   }
-  /** Убрать проёмы, чьей стены больше нет. */
+   
   function pruneOps() {
     var ids = {};
     walls().forEach(function (s) { ids[s.id] = 1; });
@@ -124,15 +124,15 @@
   function nextId() { var f = F(); f.wallSeq = (f.wallSeq || 0) + 1; return 'w' + f.wallSeq; }
   function dist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
   function same(a, b) { return dist(a, b) < 0.5; }
-  // Материалы стен: слово в диалоге -> название и цвет в 3D. Толщина у стены своя (w.t, м), иначе общая по типу.
+  
   var WALL_MATS = [['газобетон', 'Газобетон', 0xe6e0d0], ['кирпич', 'Кирпич', 0xc98a6e], ['керамблок', 'Керамблок', 0xd8b898], ['брус', 'Брус', 0xd0a367],
     ['каркас', 'Каркас', 0xe4d5ba], ['бетон', 'Бетон', 0xbcc2c9], ['гипсокартон', 'Гипсокартон', 0xf2f2ee], ['пеноблок', 'Пеноблок', 0xe9e6dc]];
-  // Утеплитель стены: слово в диалоге -> название. Толщина у стены своя (w.ins.t, м). Теплопроводность - в калькуляторе.
+  
   var INS_MATS = [['пенополистирол', 'Пенополистирол'], ['пенопласт', 'Пенополистирол'], ['пеноплекс', 'XPS'], ['xps', 'XPS'], ['минват', 'Минвата'], ['мин.ват', 'Минвата'], ['вата', 'Минвата']];
   function wallT(w) { return w.t > 0.04 && w.t < 1.2 ? w.t : (w.k === 'int' ? intT() : extT()); }
   function thickPx(w) { return wallT(w) * ppm(); }
 
-  /** Расстояние от точки до отрезка и ближайшая точка на нём. */
+   
   function projOn(p, a, b) {
     var dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
     var t = l2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2 : 0;
@@ -141,7 +141,7 @@
     return { q: q, d: dist(p, q), t: t };
   }
 
-  /** Стена под точкой (индекс) или -1. */
+   
   function wallAt(p) {
     var best = -1, bd = 1e9, w = walls();
     for (var i = 0; i < w.length; i++) {
@@ -152,18 +152,18 @@
     return best;
   }
 
-  // ── привязка к подложке ─────────────────────────────────────────────
-  // refMode: 'outer' - клики по наружной стене считаются внешней гранью, контур после замыкания сдвигается
-  // внутрь на половину толщины (так комнаты сходятся с площадями плана); 'axis' - клики идут по оси стены.
+  
+  
+  
   var refMode = 'outer';
-  var imgSnapOn = true;   // прилипание к граням и углам стен на подложке (клавиша S)
-  var chainPts = [], chainT = [], lastRaw = null;      // углы текущей цепочки (для сдвига контура)
+  var imgSnapOn = true;   
+  var chainPts = [], chainT = [], lastRaw = null;      
 
-  /**
-   * Грани стен на подложке рядом с точкой p (пиксели плана). Грань - ровная линия перехода «тёмное/светлое»
-   * длиной не меньше 0,4 м. Возвращает { x: [...], y: [...] } - координаты вертикальных и горизонтальных граней
-   * (пиксели плана) в пределах радиуса r, и dark(axis, c, a0, a1) - доля тёмного между гранями.
-   */
+   
+ 
+ 
+ 
+ 
   function imageEdges(p, r) {
     var f = F(), mask = G.getMask ? G.getMask(G.cur) : null;
     if (!f.img || f.blank || !mask || !f.pxPerM) return null;
@@ -182,7 +182,7 @@
         }
         if (best >= minRun) out.push(c);
       }
-      // соседние строки одной грани (размытая граница) - в одну
+      
       var res = [];
       out.forEach(function (c) { if (res.length && c - res[res.length - 1].hi <= 1) { res[res.length - 1].hi = c; } else res.push({ lo: c, hi: c }); });
       return res.map(function (g) { return (g.lo + g.hi) / 2 / mk; });
@@ -190,10 +190,10 @@
     return { x: scan(false), y: scan(true), mk: mk, darkAt: function (x, y) { var ix = Math.round(x * mk), iy = Math.round(y * mk); return ix >= 0 && iy >= 0 && ix < W && iy < H ? bar[iy * W + ix] : 0; } };
   }
 
-  /**
-   * Привязка по одной оси: наружная грань (ближайшая) или, для оси стены, середина между двумя гранями
-   * толщиной 7-65 см. v - координата курсора, list - грани, horiz - ось Y (горизонтальные грани).
-   */
+   
+ 
+ 
+ 
   function pickEdge(v, list, e, horiz, p, mid, r) {
     var best = null, bd = r;
     if (!mid) {
@@ -206,14 +206,14 @@
       if (g < 0.07 || g > 0.65) continue;
       var m = (list[i] + list[i + 1]) / 2;
       var dark = horiz ? e.darkAt(p[0], m) : e.darkAt(m, p[1]);
-      if (!dark) continue;                       // между гранями пусто - это проём или комната, не тело стены
+      if (!dark) continue;                       
       var d2 = Math.abs(m - v);
       if (d2 < bd + (list[i + 1] - list[i]) / 2 && d2 < bd * 2) { bd = d2; best = m; }
     }
     return best;
   }
 
-  /** Толщина стены на подложке у точки p, м: расстояние между двумя гранями с тёмным между ними (7-65 см). 0 - не нашли. */
+   
   function measureT(p) {
     var e = imageEdges(p, 0.7 * ppm());
     if (!e) return 0;
@@ -232,7 +232,7 @@
     return best;
   }
 
-  /** Привязка к подложке: { x, y } (одна или обе координаты) либо null. */
+   
   function snapImage(p, kd) {
     if (!imgSnapOn) return null;
     var r = SNAP_PX * 1.6 / k(), e = imageEdges(p, r + 0.4 * ppm());
@@ -243,10 +243,10 @@
     return { x: x, y: y };
   }
 
-  /**
-   * Привязка точки: к узлу стены, к телу стены, к осям уже поставленных узлов,
-   * к ортогонали от начала отрезка, затем к сетке 50 мм.
-   */
+   
+ 
+ 
+ 
   function snap(p, from, free, ortho) {
     var r = SNAP_PX / k(), w = walls(), i, best = null, bd = r;
     guides = [];
@@ -259,14 +259,14 @@
       }
       if (best) return { p: [best[0], best[1]], t: 'end' };
       if (!free) {
-        // середина стены
+        
         var bm = null; bd = r;
         for (i = 0; i < w.length; i++) {
           var mp = [(w[i].a[0] + w[i].b[0]) / 2, (w[i].a[1] + w[i].b[1]) / 2], dm = dist(p, mp);
           if (dm < bd && dist(w[i].a, w[i].b) > 4 * r) { bd = dm; bm = mp; }
         }
         if (bm) return { p: bm, t: 'mid' };
-        // перпендикуляр из начала отрезка к стене
+        
         if (from) {
           var bpp = null; bd = r * 1.3;
           for (i = 0; i < w.length; i++) {
@@ -281,7 +281,7 @@
     }
     var x = p[0], y = p[1], locked = null, imgX = false, imgY = false;
     var is = (free || ortho) ? null : snapImage(p, kind);
-    // ортогональ от начала отрезка: по оси, к которой направление ближе чем на 6° (с Shift - всегда, как в Revit)
+    
     if (from && !free) {
       var ang = Math.atan2(y - from[1], x - from[0]) * 180 / Math.PI;
       var m = ((ang % 90) + 90) % 90;
@@ -295,7 +295,7 @@
       if (is.y !== null && locked !== 'h') { y = is.y; imgY = true; }
       if (imgX && imgY) return { p: [x, y], t: 'img' };
     }
-    // тело стены: при ортогонали — пересечение с линией, иначе проекция; вдоль осевой стены — на сетку
+    
     if (!free && !imgX && !imgY) {
       var bb = null, g0 = GRID_M * ppm();
       bd = r;
@@ -316,7 +316,7 @@
       }
       if (bb) return { p: [bb[0], bb[1]], t: 'body' };
     }
-    // оси узлов: ровно напротив уже стоящего угла
+    
     if (!free) {
       var ax = null, ay = null, dxm = r, dym = r, axN = null, ayN = null;
       for (i = 0; i < w.length; i++) {
@@ -334,19 +334,19 @@
     return { p: [x, y], t: (imgX || imgY) ? 'edge' : 'grid' };
   }
 
-  /** Разрезать стены, у которых точка лежит внутри (Т-узел), чтобы в узле сходились концы. */
+   
   function splitAt(pt) {
     var w = walls(), out = [], tol = 1.5;
     w.forEach(function (s) {
       var pr = projOn(pt, s.a, s.b);
       if (pr.d < tol && dist(pt, s.a) > tol && dist(pt, s.b) > tol) {
         var nid2 = nextId(), l1 = dist(s.a, pt) / ppm();
-        // половинки наследуют всё, что задано у стены: толщину, материал, утеплитель (раньше терялись при разрезе в Т-узле)
+        
         var h1 = {}, h2 = {}, key;
         for (key in s) if (Object.prototype.hasOwnProperty.call(s, key)) { h1[key] = s[key]; h2[key] = s[key]; }
         h1.b = [pt[0], pt[1]]; h2.id = nid2; h2.a = [pt[0], pt[1]];
         out.push(h1); out.push(h2);
-        // проёмы за точкой разреза переезжают на вторую половину
+        
         ops().forEach(function (o) { if (o.wid === s.id && o.o > l1) { o.wid = nid2; o.o = Math.round((o.o - l1) * 1000) / 1000; } });
       } else out.push(s);
     });
@@ -359,7 +359,7 @@
     var w = walls();
     w.push({ id: nextId(), a: [a[0], a[1]], b: [b[0], b[1]], k: kd });
     splitAt(a); splitAt(b);
-    // концы новой стены, лежащие на чужих стенах, режут и её саму
+    
     var cur = walls();
     cur.slice().forEach(function (s) {
       cur.slice().forEach(function (o) {
@@ -375,7 +375,7 @@
 
   function fmtM(px) { return (Math.round(px / ppm() * 100) / 100).toFixed(2).replace('.', ','); }
 
-  /** Длина, набранная с клавиатуры, в метрах: 760 — сантиметры, 2600 — мм, 2,6м — метры (как на шаге «Масштаб»). */
+   
   function parseLen(s) { return G.parseScaleLen ? G.parseScaleLen(s) : 0; }
 
   function endpointAt(p) {
@@ -388,24 +388,24 @@
   }
 
 
-  /**
-   * Контур нарисован по внешнему краю стены: ось стены лежит на половину толщины внутрь. Каждую сторону сдвигаем
-   * внутрь, углы пересчитываем; концы других стен, стоявшие на старых сторонах, переезжают вместе с ними.
-   */
+   
+ 
+ 
+ 
   function shiftContourInward(P, sgn, tm) {
     if (tm > 0) { var fl = G.DATA && G.DATA.floors && G.DATA.floors[0]; if (fl) fl.extT = tm; }
     var n = P.length, i, h = (sgn || 1) * extT() * ppm() / 2;
     if (n < 3 || !h) return false;
     var area = polyArea(P), sg = area > 0 ? 1 : -1;
-    if (h < 0) { /* наружу: нормаль внутрь та же, сдвиг отрицательный */ }
+    if (h < 0) {   }
     if (Math.abs(area) < 1) return false;
     var D = [], N = [];
     for (i = 0; i < n; i++) {
       var a = P[i], b = P[(i + 1) % n], l = dist(a, b) || 1, dx = (b[0] - a[0]) / l, dy = (b[1] - a[1]) / l;
       D.push([dx, dy]);
-      N.push([-dy * sg * -1, dx * sg * -1]);   // внутрь: для площади > 0 (по часовой в экранных осях) нормаль (dy, -dx) смотрит внутрь
+      N.push([-dy * sg * -1, dx * sg * -1]);   
     }
-    // нормаль внутрь проверяем на точке: середина стороны + нормаль должна лежать внутри контура
+    
     var m0 = [(P[0][0] + P[1][0]) / 2 + N[0][0] * 2, (P[0][1] + P[1][1]) / 2 + N[0][1] * 2];
     if (!inside(m0, P)) for (i = 0; i < n; i++) N[i] = [-N[i][0], -N[i][1]];
     var V = [];
@@ -461,9 +461,9 @@
     }
   }
 
-  // ── линия привязки и цепочка (как в Revit) ─────────────────────────
+  
   var lastShift = false;
-  /** Сдвиг оси от кликнутой линии, пкс: вправо по ходу рисования - для наружной грани (по часовой наружная сторона слева), влево - для внутренней. */
+   
   function locD() { return (locMode === 'c' ? 0 : (locMode === 'o' ? 1 : -1) * (locFlip ? -1 : 1) * thickPx({ k: kind }) / 2) + locOffM * ppm(); }
   function offSeg(P, Q, d) {
     var l = dist(P, Q) || 1, ux = (Q[0] - P[0]) / l, uy = (Q[1] - P[1]) / l;
@@ -475,7 +475,7 @@
     var t = ((b1[0] - a1[0]) * sy - (b1[1] - a1[1]) * sx) / den;
     return [a1[0] + rx * t, a1[1] + ry * t];
   }
-  /** Поставить стену из клика P в клик Q с учётом линии привязки; в узле цепочки оси сходятся углом. */
+   
   function commitSeg(P, Q) {
     var d = locD();
     if (!d) { chainAxEnd = null; return addWall(P, Q, kind); }
@@ -488,7 +488,7 @@
     if (ok) { if (!chainFirst) chainFirst = A.slice(); chainAxEnd = B.slice(); }
     return ok;
   }
-  /** Контур замкнулся: первый и последний углы сходятся по пересечению осей. */
+   
   function fixLoopCorner() {
     var n = chainPts.length, d = locD();
     if (n < 4 || !chainAxEnd || !chainFirst || !d) return;
@@ -497,11 +497,11 @@
     var e0 = chainAxEnd.slice(), f0 = chainFirst.slice();
     moveNode(e0, V); moveNode(f0, V);
   }
-  /** Без «Цепочки» каждая стена отдельная: после клика рисование заканчивается. */
+   
   function endChain() { start = null; chainStart = null; hover = null; typed = ''; typedA = ''; fieldA = false; chainPts = []; chainAxEnd = null; chainFirst = null; }
 
   function fm2(x) { return String(Math.round(x * 100) / 100).replace('.', ','); }
-  /** Вернулись в начало цепочки - контур замкнут: линия-предпросмотр гаснет, стену дальше не тянем. */
+   
   function closeIfLoop() {
     if (start && chainStart && chainN >= 3 && dist(start, chainStart) < 3) {
       var tMed = median(chainT), tm = chainT.length >= 2 && Math.abs(tMed - extT()) > 0.02 ? Math.round(tMed * 100) / 100 : 0;
@@ -512,19 +512,19 @@
         'Можно ставить окна и двери или нажать «Комнаты из стен».');
     }
   }
-  /** Закончить стену (кнопка, правая кнопка мыши, Enter, двойной клик). В полноэкранном режиме Esc это не делает: его забирает браузер. */
+   
   G.wallsFinish = function () { start = null; chainStart = null; chainAxEnd = null; chainFirst = null; typed = ''; typedA = ''; fieldA = false; hover = null; updateHint(); G.refreshWallsUi(); G.draw(); };
   G.wallsDrawing = function () { return !!start; };
   G.__wallsDbg = function () { return { start: start, chainStart: chainStart, chainN: chainN }; };
-  // браузер выходит из полного экрана по Esc сам и не даёт этого перехватить - тянущуюся стену при этом снимаем
+  
   document.addEventListener('fullscreenchange', function () { if (start) G.wallsFinish(); });
   function reset() { start = null; hover = null; typed = ''; typedA = ''; fieldA = false; drag = null; updateHint(); }
 
-  // ── проверка разметки: что на подложке ещё не обведено, где контур разорван ──────────
-  var uShow = 'both';      // что видно на шаге «Стены»: 'both' | 'marks' (только разметка) | 'under' (только план)
-  var uDim = 0.65;         // насколько подложка приглушена, 0..0.9 (0,65 с 05.12.2026: стены читаются поверх плана)
-  var showUncov = true;    // штриховка необведённых стен
-  var focusPt = null;      // место, к которому послали кнопкой «К проблеме»: кольцо мигает пару секунд
+  
+  var uShow = 'both';      
+  var uDim = 0.65;         
+  var showUncov = true;    
+  var focusPt = null;      
   var issueI = -1;
   try { var sv0 = parseFloat(localStorage.getItem('heatcalc_wall_underdim')); if (sv0 >= 0 && sv0 <= 0.9) uDim = sv0; } catch (e) { }
 
@@ -534,12 +534,12 @@
       return [s.k, Math.round(s.a[0]), Math.round(s.a[1]), Math.round(s.b[0]), Math.round(s.b[1]), s.t || 0].join(',');
     }).join(';');
   }
-  /**
-   * Что на подложке похоже на стену, но не покрыто разметкой. Берём тёмную маску плана, убираем тонкое
-   * (размерные линии, мебель, цифры), вычитаем нарисованные стены с запасом ±10 см и оставляем куски
-   * не меньше 0,04 м². Результат кэшируется по набору стен; пока тянут узел - отдаём прошлый.
-   * { n, pct, spots:[[x,y]...], keep, W, H, hd } - hd: холст штриховки по размеру экрана.
-   */
+   
+ 
+ 
+ 
+ 
+ 
   function coverage(stale) {
     var f = F();
     if (!(f.img && !f.blank) || !f.pxPerM) return null;
@@ -564,7 +564,7 @@
       if (!bar[i]) continue;
       if (d[i * 4 + 3] > 40) covered++; else unc[i] = 1;
     }
-    // связные куски (4 соседа), мелочь отбрасываем
+    
     var pm = ppm() * mk, minA = Math.max(12, Math.round(0.04 * pm * pm));
     var keep = new Uint8Array(N), seen = new Uint8Array(N), stack = new Int32Array(N), spots = [], kept = 0, nComp = 0;
     for (i = 0; i < N; i++) {
@@ -588,7 +588,7 @@
     cov.key = key; cov.mask = mask; cov.res = res;
     return res;
   }
-  /** Холст штриховки по размеру экрана: красные полосы только там, где стена на плане не обведена. */
+   
   function hatchCanvas(res) {
     var cw = G.cv.width, ch = G.cv.height;
     if (res.hd && res.hd.width === cw && res.hd.height === ch) return res.hd;
@@ -609,7 +609,7 @@
     res.hd = hd;
     return hd;
   }
-  /** Свободные концы стен: к ним не подходит ни одна другая стена. Там контур не замкнут и комната из стен не получится. */
+   
   function looseEnds() {
     var w = walls(), out = [], tol = 0.12 * ppm();
     w.forEach(function (s, i) {
@@ -624,7 +624,7 @@
     });
     return out;
   }
-  /** Итог проверки: { gaps, unc, pct (null без подложки), list:[{p,t:'gap'|'unc'}] } */
+   
   G.wallsIssues = function () {
     var gaps = looseEnds(), c = coverage(false), list = gaps.map(function (p) { return { p: p, t: 'gap' }; });
     if (c) c.spots.forEach(function (s) { list.push({ p: s, t: 'unc' }); });
@@ -662,7 +662,7 @@
     G.draw();
   };
   G.wallsUncovToggle = function () { showUncov = !showUncov; G.refreshWallsUi(); G.draw(); };
-  /** Легенда и итоги проверки для панели шага «Стены». */
+   
   G.wallsLegendHtml = function () {
     var f = F(), over = !!(f.img && !f.blank), is = G.wallsIssues();
     var sw = function (bg, extra) { return '<i style="display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-2px;background:' + bg + ';' + (extra || '') + '"></i>'; };
@@ -683,9 +683,9 @@
     return h + '</div>';
   };
 
-  // ── рисование ───────────────────────────────────────────────────────
+  
   var COL = {
-    ext: ['#c9d3e6', '#2f3b52'], int: ['#8f9bb3', '#516078']   // [тёмный лист, светлый лист]
+    ext: ['#c9d3e6', '#2f3b52'], int: ['#8f9bb3', '#516078']   
   };
   function wallsDraw() {
     var f = F(), cx = G.cx, kk = k(), w = f.walls;
@@ -696,7 +696,7 @@
     var inWall = G.mode === 'wall', overImg0 = !!(f.img && !f.blank);
     var stale = !!(drag || mdrag || odrag || ohandle);
     if (inWall && overImg0) {
-      // план приглушаем, чтобы разметка читалась поверх него; «только разметка» глушит план полностью
+      
       var da = uShow === 'marks' ? 1 : (uShow === 'under' ? 0 : uDim);
       if (da > 0) { cx.fillStyle = G.darkPlan ? 'rgba(30,30,30,' + da + ')' : 'rgba(255,255,255,' + da + ')'; cx.fillRect(0, 0, G.cv.width, G.cv.height); }
       if (uShow !== 'both') {
@@ -705,22 +705,22 @@
         cx.fillStyle = 'rgba(15,23,42,.85)'; cx.fillRect(10, 10, bw, 26); cx.fillStyle = '#fbbf24'; cx.fillText(bt, 18, 23);
       }
       if (uShow === 'under') { cx.restore(); return; }
-      // необведённые стены подложки - красная штриховка
+      
       var cv0 = showUncov ? coverage(stale) : null;
       if (cv0 && cv0.n) cx.drawImage(hatchCanvas(cv0), 0, 0);
     }
-    // узлы, к которым подходит больше одной стены: углы дорисовываем квадратом, чтобы не было зазубрин
+    
     var cnt = {};
     (w || []).forEach(function (s) {
       [s.a, s.b].forEach(function (e) { var key = Math.round(e[0]) + ',' + Math.round(e[1]); cnt[key] = (cnt[key] || 0) + 1; });
     });
-    // Поверх подложки стена - полупрозрачная заливка с яркой кромкой: план под ней виден. На пустом листе - плотная.
+    
     var overImg = !!(f.img && !f.blank);
-    // Цвета не сливаются с планом (серый) и с окнами (синий): наружные жёлтые, внутренние зелёные, красный - «не обведено» и разрыв.
-    // Вне шага «Стены» стены лишь намечены тонкой линией.
+    
+    
     var quiet = G.mode !== 'wall';
-    // 05.12.2026: вместо жёлтого и зелёного - сплошная «заливка разреза», как на чертеже: на приглушённом плане сразу
-    // видно, где стена есть, а где её нет. Наружные - светлые (в светлой теме тёмные), перегородки - серые.
+    
+    
     var dp = !!G.darkPlan;
     var FILL_IMG = quiet ? (dp ? { ext: 'rgba(236,238,242,0.14)', int: 'rgba(160,166,178,0.12)' } : { ext: 'rgba(31,41,55,0.12)', int: 'rgba(100,116,139,0.10)' })
       : (dp ? { ext: 'rgba(236,238,242,0.92)', int: 'rgba(150,158,172,0.9)' } : { ext: 'rgba(31,41,55,0.88)', int: 'rgba(100,116,139,0.82)' }),
@@ -731,7 +731,7 @@
       var ux = dx / l, uy = dy / l, nx = -uy, ny = ux, h = t / 2;
       var ea = cnt[Math.round(s.a[0]) + ',' + Math.round(s.a[1])] > 1 ? h : 0;
       var eb = cnt[Math.round(s.b[0]) + ',' + Math.round(s.b[1])] > 1 ? h : 0;
-      // стена кусками между проёмами: в самом проёме стены нет, видна подложка
+      
       var L0 = -ea, L1 = l + eb, cuts = ops().filter(function (o) { return o.wid === s.id; }).map(function (o) {
         return [o.o * ppm() - o.w * ppm() / 2, o.o * ppm() + o.w * ppm() / 2];
       }).sort(function (p, q) { return p[0] - q[0]; });
@@ -747,7 +747,7 @@
         cx.lineTo((B[0] - nx * h) * kk, (B[1] - ny * h) * kk);
         cx.lineTo((A[0] - nx * h) * kk, (A[1] - ny * h) * kk);
         cx.closePath();
-        if (overImg && !quiet) { cx.lineWidth = 4; cx.strokeStyle = dp ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.7)'; cx.stroke(); }   // обводка: разметка видна на любом фоне
+        if (overImg && !quiet) { cx.lineWidth = 4; cx.strokeStyle = dp ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.7)'; cx.stroke(); }   
         cx.fillStyle = overImg ? FILL_IMG[kk2] : ((G.rvWallFill && G.rvWallFill(cx, kk2, dark)) || COL[kk2][dark]);
         cx.globalAlpha = overImg ? 1 : 0.92; cx.fill(); cx.globalAlpha = 1;
         cx.lineWidth = i === sel ? 3 : (overImg ? (quiet ? 1 : 2) : 1);
@@ -755,7 +755,7 @@
         cx.stroke();
       });
     });
-    // стена под курсором у «Двигать» и «Размер»
+    
     if (G.mode === 'wall' && (tool === 'move' || tool === 'size' || (tool === 'wall' && !start)) && hoverW >= 0 && w && w[hoverW]) {
       var hs = w[hoverW], ht = thickPx(hs) / 2 + 2, hl = Math.hypot(hs.b[0] - hs.a[0], hs.b[1] - hs.a[1]) || 1;
       var hnx = -(hs.b[1] - hs.a[1]) / hl, hny = (hs.b[0] - hs.a[0]) / hl;
@@ -764,7 +764,7 @@
       cx.lineTo((hs.b[0] - hnx * ht) * kk, (hs.b[1] - hny * ht) * kk); cx.lineTo((hs.a[0] - hnx * ht) * kk, (hs.a[1] - hny * ht) * kk);
       cx.closePath(); cx.lineWidth = 2; cx.strokeStyle = '#f5f5f5'; cx.setLineDash([5, 4]); cx.stroke(); cx.setLineDash([]);
     }
-    // узлы: углы, где стены сошлись, - белые точки; свободные концы - красные кольца (контур разорван)
+    
     if (inWall && w && w.length) {
       var seenN = {};
       w.forEach(function (s) {
@@ -782,14 +782,14 @@
         cx.beginPath(); cx.arc(e[0] * kk, e[1] * kk, 3, 0, 7); cx.fillStyle = '#ef4444'; cx.fill();
       });
     }
-    // место, куда послала кнопка «К проблеме»: кольцо расходится пару секунд
+    
     if (focusPt && Date.now() - focusPt.t < 2200) {
       var ph = ((Date.now() - focusPt.t) % 700) / 700;
       cx.beginPath(); cx.arc(focusPt.p[0] * kk, focusPt.p[1] * kk, (0.3 + ph * 0.7) * ppm() * kk, 0, 7);
       cx.lineWidth = 3; cx.strokeStyle = 'rgba(248,113,113,' + (1 - ph) + ')'; cx.stroke();
     }
-    // подписи длин: у всех стен - только инструментом «Размер» или на пустом листе; поверх плана - у выбранной и под курсором
-    // (05.12.2026: подпись у каждой из 30 стен поверх чертежа с его размерами - каша)
+    
+    
     cx.font = '11px system-ui'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
     var allLen = !overImg || (G.mode === 'wall' && tool === 'size');
     (w || []).forEach(function (s, i) {
@@ -799,7 +799,7 @@
       var mx = (s.a[0] + s.b[0]) / 2, my = (s.a[1] + s.b[1]) / 2;
       var dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], l = Math.hypot(dx, dy) || 1;
       var off = thickPx(s) / 2 + 9 / kk;
-      // подпись выносим наружу от линии, всегда в «верхнюю» сторону
+      
       var nx = -dy / l, ny = dx / l;
       if (ny > 0 || (ny === 0 && nx > 0)) { nx = -nx; ny = -ny; }
       var txt = fmtM(len);
@@ -810,14 +810,14 @@
       cx.fillStyle = i === sel ? '#1d4ed8' : (dark ? '#1e293b' : '#e5edff');
       cx.fillText(txt, px, py);
     });
-    // окна и двери: поверх стен
+    
     ops().forEach(function (o, i) { drawOpening(cx, kk, o, i === selO, dark, false); });
     if (G.mode === 'wall' && tool !== 'wall' && hoverO && !odrag) drawOpening(cx, kk, { wid: hoverO.wid, o: hoverO.o, k: curKind(), w: SIZE[curKind()][0], h: SIZE[curKind()][1], sill: SIZE[curKind()][2] }, false, dark, true);
-    // нарисованный, но ещё не зафиксированный отрезок: стена в толщину, размер и угол на лету, как в Revit
+    
     if (G.mode === 'wall' && tool === 'wall' && start && hover) drawPreview(cx, kk);
     drawGuides(cx, kk);
     if (G.mode === 'wall' && hover && lastRaw && imgSnapOn && tool === 'wall' && !drag) {
-      // грани стен на подложке рядом с курсором: показывают, куда прилипнет клик
+      
       var ed = imageEdges(lastRaw, 14 / kk), ln = 0.5 * ppm();
       if (ed) {
         cx.save(); cx.strokeStyle = 'rgba(56,189,248,.75)'; cx.lineWidth = 1; cx.setLineDash([4, 3]); cx.beginPath();
@@ -830,10 +830,10 @@
     cx.restore();
   }
 
-  // ── размер на лету, привязки и подсказки (оформление Revit) ───────────
+  
   var TIPS = { end: 'Конечная точка', mid: 'Середина', perp: 'Перпендикуляр', body: 'Ближайшая', int: 'Пересечение', img: 'Грань на плане', edge: 'Грань на плане', ortho: 'Ортогонально', grid: '' };
   var DIMC = '#1d4ed8';
-  /** Временный размер: выносные линии, размерная со стрелками и белая табличка с числом. editing - табличка в режиме ввода. */
+   
   function drawTempDim(cx, kk, P, Q, text, editing, offPx, flip) {
     var a = [P[0] * kk, P[1] * kk], b = [Q[0] * kk, Q[1] * kk], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (l < 8) return null;
@@ -860,7 +860,7 @@
     cx.restore();
     return { x: mx, y: my, w: tw, h: th };
   }
-  /** Глиф привязки по типу (квадрат, треугольник, крест, угол, песочные часы) и жёлтая подсказка рядом. */
+   
   function drawGlyph(cx, kk, h, noTip) {
     var x = h.p[0] * kk, y = h.p[1] * kk, t = h.t, S = 7;
     cx.save(); cx.lineJoin = 'miter'; cx.setLineDash([]);
@@ -888,7 +888,7 @@
     }
     cx.restore();
   }
-  /** Пунктир продолжения от узлов, с которыми совпала привязка по оси. */
+   
   function drawGuides(cx, kk) {
     if (!guides.length || G.mode !== 'wall' || !hover) return;
     cx.save(); cx.setLineDash([5, 4]); cx.lineWidth = 1; cx.strokeStyle = '#0d9488';
@@ -897,9 +897,9 @@
     });
     cx.restore();
   }
-  /** Конечная точка предпросмотра: набранная длина или привязанный курсор. */
+   
   function previewEnd() { return (typed || typedA !== '') ? typedEnd() : hover.p; }
-  /** Ввод у курсора как в AutoCAD: поля «Длина» и «Угол», Tab переключает, цифры вписываются в активное, Enter ставит. */
+   
   function drawDynInput(cx, kk, end, len) {
     var an = Math.atan2(end[1] - start[1], end[0] - start[0]), deg = ((-an * 180 / Math.PI) % 360 + 360) % 360;
     var rows = [['Длина', typed ? typed : fmtM(len), !fieldA, !!typed], ['Угол', typedA !== '' ? typedA : (Math.round(deg * 10) / 10).toString().replace('.', ','), fieldA, typedA !== '']];
@@ -918,7 +918,7 @@
     });
     cx.restore();
   }
-  /** Стена-образец: полоса толщины со светло-синей заливкой, линия клика, размер и угол. */
+   
   function drawPreview(cx, kk) {
     var end = previewEnd(), d = locD(), seg = d ? offSeg(start, end, d) : [start, end];
     var l = dist(seg[0], seg[1]);
@@ -935,7 +935,7 @@
     var len = dist(start, end);
     drawTempDim(cx, kk, start, end, fmtM(len) + ' м', false);
     drawDynInput(cx, kk, end, len);
-    // угол к горизонтали (против часовой, как в Revit)
+    
     if (len / ppm() > 0.15) {
       var an = Math.atan2(end[1] - start[1], end[0] - start[0]), deg = ((-an * 180 / Math.PI) % 360 + 360) % 360;
       if (deg > 0.5 && deg < 359.5) {
@@ -975,7 +975,7 @@
     } else {
       cx.fillStyle = 'rgba(245,158,11,0.24)'; cx.fill();
       cx.lineWidth = 2.5; cx.strokeStyle = isSel ? '#ffffff' : '#d97706'; cx.stroke();
-      // полотно и дуга открывания: петля у начала проёма, открывается в сторону нормали
+      
       var hinge = [(g.c[0] - g.ux * hw) * kk, (g.c[1] - g.uy * hw) * kk];
       var tip = [(g.c[0] - g.ux * hw + g.nx * g.wpx) * kk, (g.c[1] - g.uy * hw + g.ny * g.wpx) * kk];
       cx.beginPath(); cx.moveTo(hinge[0], hinge[1]); cx.lineTo(tip[0], tip[1]);
@@ -985,7 +985,7 @@
       cx.lineWidth = 1.5; cx.strokeStyle = isSel ? '#ffffff' : '#d97706'; cx.stroke();
     }
     if (isSel && !ghost) {
-      // ручки на концах: тяните, чтобы растянуть окно по подложке; над проёмом - ширина
+      
       [P(-hw, 0), P(hw, 0)].forEach(function (pt) {
         cx.beginPath(); cx.rect(pt[0] - 5, pt[1] - 5, 10, 10);
         cx.fillStyle = '#fff'; cx.fill(); cx.lineWidth = 2; cx.strokeStyle = '#000'; cx.stroke();
@@ -999,7 +999,7 @@
     cx.restore();
   }
 
-  /** Окно/дверь под точкой (индекс) или -1. */
+   
   function opAt(p) {
     var list = ops();
     for (var i = list.length - 1; i >= 0; i--) {
@@ -1012,7 +1012,7 @@
     return -1;
   }
 
-  /** Ручка выбранного проёма под точкой: 'a' (начало) или 'b' (конец) либо null. */
+   
   function handleAt(p) {
     var o = ops()[selO];
     if (!o) return null;
@@ -1024,10 +1024,10 @@
     return null;
   }
 
-  // ── размеры и перемещение стен (ручной режим) ───────────────────────
+  
   function ptEq(a, b) { return dist(a, b) < 0.75; }
   function r1(x) { return Math.round(x * 10) / 10; }
-  /** Все концы стен, совпадающие с точкой, переезжают в новую. */
+   
   function moveNode(oldP, newP) {
     walls().forEach(function (sw) {
       if (ptEq(sw.a, oldP)) sw.a = [r1(newP[0]), r1(newP[1])];
@@ -1040,7 +1040,7 @@
       if (sw) o.o = Math.max(o.w / 2 + 0.05, Math.min(wlen(sw) - o.w / 2 - 0.05, o.o));
     });
   }
-  /** Куски одной прямой стены (разрезанной Т-узлами): все стены на той же линии, что и стена si. */
+   
   function lineOf(si) {
     var w = walls(), s0 = w[si], out = [];
     if (!s0) return out;
@@ -1053,10 +1053,10 @@
     });
     return out;
   }
-  /**
-   * Сдвинуть стену (всю прямую целиком) поперёк себя на d пикселей. Примыкающие стены в углах и Т-узлах растягиваются,
-   * проёмы остаются на своих местах. Каждый узел переносится один раз.
-   */
+   
+ 
+ 
+ 
   function moveWallBy(si, d) {
     var w = walls(), s0 = w[si];
     if (!s0 || !d) return;
@@ -1070,7 +1070,7 @@
         if (list.indexOf(j) >= 0) return;
         ['a', 'b'].forEach(function (e) {
           var pr = projOn(o[e], w[i].a, w[i].b), key = j + e;
-          if (pr.d < 1.5 && pr.t > 0.001 && pr.t < 0.999 && !seen[key]) { seen[key] = 1; riders.push([j, e]); }   // конец упирается в тело стены
+          if (pr.d < 1.5 && pr.t > 0.001 && pr.t < 0.999 && !seen[key]) { seen[key] = 1; riders.push([j, e]); }   
         });
       });
     });
@@ -1078,7 +1078,7 @@
     riders.forEach(function (r) { var o = w[r[0]]; o[r[1]] = [r1(o[r[1]][0] + nx * d), r1(o[r[1]][1] + ny * d)]; });
     clampOps();
   }
-  /** Сдвинуть стену так, чтобы она сместилась на вектор (dx, dy) пикселей (проекция на её нормаль). */
+   
   function moveWallAlong(si, dx, dy) {
     var sw = walls()[si];
     if (!sw) return;
@@ -1087,7 +1087,7 @@
   }
   function wallIndexById(id) { var w = walls(); for (var i = 0; i < w.length; i++) if (w[i].id === id) return i; return -1; }
 
-  /** Новая длина стены: конец b уходит по направлению стены, всё, что в нём сходится, едет следом. */
+   
   function askWallLen(si) {
     var sw = walls()[si];
     if (!sw) return;
@@ -1107,7 +1107,7 @@
     pts.forEach(function (p) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); });
     return [x0, y0, x1, y1];
   }
-  /** Стена, на которой лежит крайняя (восточная или южная) сторона контура комнаты. */
+   
   function extremeHost(pts, east) {
     var bb = bboxOf(pts), best = -1, n = pts.length;
     for (var i = 0; i < n; i++) {
@@ -1120,7 +1120,7 @@
     }
     return best;
   }
-  /** Размеры комнаты (внутри стен): ширина и глубина. Левый верхний угол стоит, восточная и южная стены едут. */
+   
   function askRoomSize(zi) {
     var f = F(), z = f.zones[zi];
     if (!z || !z.pts) return;
@@ -1138,7 +1138,7 @@
       afterWallEdit(); G.refreshWallsUi(); G.draw();
     });
   }
-  /** Размеры всего дома по осям наружных стен: восточная и южная наружные стены едут, перегородки тянутся следом. */
+   
   G.wallsHouseSize = function () {
     var ext = walls().map(function (w, i) { return { w: w, i: i }; }).filter(function (q) { return q.w.k === 'ext'; });
     if (!ext.length) { G.wallsRectPrompt(); return; }
@@ -1162,7 +1162,7 @@
     });
   };
 
-  /** Клик инструментом «Размер»: по стене - её длина, по комнате - ширина и глубина. */
+   
   function sizeClick(raw) {
     var wi = wallAt(raw);
     if (wi >= 0) { sel = wi; askWallLen(wi); return; }
@@ -1171,7 +1171,7 @@
     if (zi >= 0) askRoomSize(zi); else hintWall('Кликните по стене - длина, по комнате - её размеры.');
   }
 
-  /** Куда лёг бы проём: стена под курсором и смещение центра в метрах (сетка 50 мм, не ближе 5 см к краю). */
+   
   function opPlace(p, wpx) {
     var wi = wallAt(p), w = walls();
     if (wi < 0) return null;
@@ -1182,7 +1182,7 @@
     return { wid: s.id, o: Math.round(o * 1000) / 1000 };
   }
 
-  // ── мышь ────────────────────────────────────────────────────────────
+  
   function ev(e) { return G.evPt(e); }
 
   G.cv.addEventListener('mousemove', function (e) {
@@ -1285,13 +1285,13 @@
     var moved = drag.moved;
     drag = null; swallow = Date.now();
     if (moved) {
-      // узел мог лечь на чужую стену — режем её, выкидываем вырожденные
+      
       F().walls = F().walls.filter(function (s) { return dist(s.a, s.b) / ppm() >= MIN_LEN_M; });
       pruneOps();
       ops().forEach(function (o) { var s = wallById(o.wid); if (s) o.o = Math.max(o.w / 2, Math.min(wlen(s) - o.w / 2, o.o)); });
       F().walls.slice().forEach(function (s) { splitAt(s.a); splitAt(s.b); });
       afterWallEdit();
-    } else if (G.undoStack.length) G.undoStack.pop();   // клик без сдвига — не действие
+    } else if (G.undoStack.length) G.undoStack.pop();   
     G.cv.style.cursor = 'crosshair'; G.draw();
   });
 
@@ -1317,7 +1317,7 @@
       G.draw(); return;
     }
     if (!start) {
-      // Shift+клик по стене — выбрать; обычный клик начинает новую стену (в том числе от тела готовой: Т-узел)
+      
       var wi = wallAt(raw);
       sel = -1; selO = -1;
       var sn0 = snap(raw, null, e.altKey);
@@ -1342,7 +1342,7 @@
     if (wi >= 0) { sel = wi; toggleSel(); }
   }, true);
 
-  /** Конец отрезка с учётом набранных длины и угла (угол против часовой от горизонтали, как в AutoCAD). */
+   
   function typedEnd() {
     var vx = hover.p[0] - start[0], vy = hover.p[1] - start[1], vl = Math.hypot(vx, vy) || 1, ux = vx / vl, uy = vy / vl;
     var an = parseFloat(String(typedA).replace(',', '.'));
@@ -1368,10 +1368,10 @@
     reportSel(); G.refreshWallsUi(); G.draw();
   }
 
-  /**
-   * Предупреждение, если наружная стена из этого материала хуже нормы СП 50.13330 для города.
-   * R и норму считает калькулятор (окно-родитель); нет города или калькулятора - молчим.
-   */
+   
+ 
+ 
+ 
   function wallNormNote(mat, t, k, ins) {
     if (k === 'int' || !mat) return '';
     try {
@@ -1382,12 +1382,12 @@
       return 'R ' + R.toFixed(2).replace('.', ',') + ' - ниже нормы СП 50 для г. ' + q.city + ' (' + String(q.rreq).replace('.', ',') + '), добавьте утеплитель: «+ 10 пенополистирол»';
     } catch (e) { return ''; }
   }
-  /** Толщина и материал выбранной стены: «40 газобетон», «51 кирпич», «10» (материал не меняется). */
+   
   function wallProps() {
     var s = walls()[sel];
     if (!s) { hintWall('Выберите стену: Shift + клик по ней, затем Enter или кнопка «Толщина и материал».'); return; }
     var chips = (s.k === 'int' ? ['10 гипсокартон', '12 кирпич', '15 пеноблок', '20 газобетон'] : ['40 газобетон', '51 кирпич + 10 пенополистирол', '38 керамблок', '20 брус', '30 бетон', '20 каркас']).map(function (v) { return { v: v }; });
-    // «51 кирпич + 10 пенополистирол»: после «+» - утеплитель (толщина в см и слово); «+ 0» или «без утеплителя» - убрать
+    
     function parseIns(v) {
       var t = String(v || '').toLowerCase(), i = t.indexOf('+');
       if (/без\s+утепл/.test(t)) return { clear: true };
@@ -1401,7 +1401,7 @@
     }
     function parse(v) {
       var t = String(v || '').toLowerCase().split('+')[0].replace(/без\s+утепл\S*/, ''), m = t.match(/(\d+[.,]?\d*)\s*(мм|см|м|mm|cm|m)?(?![а-яёa-z])/), mat = null;
-      var bl = 0; WALL_MATS.forEach(function (x) { if (t.indexOf(x[0]) >= 0 && x[0].length > bl) { mat = x[1]; bl = x[0].length; } });   // самое длинное слово: «газобетон» содержит «бетон»
+      var bl = 0; WALL_MATS.forEach(function (x) { if (t.indexOf(x[0]) >= 0 && x[0].length > bl) { mat = x[1]; bl = x[0].length; } });   
       var len = 0;
       if (m) { var n = parseFloat(m[1].replace(',', '.')), u = m[2] || ''; len = /^(мм|mm)$/.test(u) ? n / 1000 : /^(м|m)$/.test(u) ? n : n / 100; }
       return len >= 0.05 && len <= 1.2 ? { t: Math.round(len * 1000) / 1000, mat: mat, ins: parseIns(v) } : null;
@@ -1445,7 +1445,7 @@
     G.pushUndo('walls'); ops().splice(selO, 1); selO = -1; afterWallEdit();
     hintWall('Проём убран.'); G.refreshWallsUi(); G.draw(); return true;
   }
-  /** Размеры проёма одной строкой: 150x140/80 - ширина x высота / подоконник (см или м, как на шаге «Масштаб»). */
+   
   function parseOpSize(v) {
     var m = String(v || '').split('/'), d = m[0].split(/[x×х*]/i);
     if (d.length !== 2) return null;
@@ -1473,7 +1473,7 @@
     });
   }
 
-  // клавиатура: в «захвате», чтобы горячие клавиши редактора не перехватили цифры и T
+  
   document.addEventListener('keydown', function (e) {
     if (G.mode !== 'wall') return;
     var tag = (document.activeElement && document.activeElement.tagName) || '';
@@ -1505,14 +1505,14 @@
       if (sel >= 0) toggleSel(); else { kind = kind === 'ext' ? 'int' : 'ext'; G.refreshWallsUi(); }
     } else if (e.key === 'Delete' || e.key === 'Del') deleteSel();
     else if (e.code === 'KeyU' || e.key === 'г' || e.key === 'Г') G.wallsViewCycle();
-    else if (e.code === 'Space' && start) locFlip = !locFlip;   // Пробел: сторона линии привязки, как в Revit
+    else if (e.code === 'Space' && start) locFlip = !locFlip;   
     else used = false;
     if (used) { e.preventDefault(); e.stopImmediatePropagation(); updateHint(); G.draw(); }
   }, true);
 
 
-  // ── комнаты из стен ─────────────────────────────────────────────────
-  /** Пересечение отрезков строго внутри обоих (Х-узел без общего конца) или null. */
+  
+   
   function segInter(a, b, c, d) {
     var rx = b[0] - a[0], ry = b[1] - a[1], sx = d[0] - c[0], sy = d[1] - c[1];
     var den = rx * sy - ry * sx;
@@ -1522,7 +1522,7 @@
     if (t > eps && t < 1 - eps && u > eps && u < 1 - eps) return [Math.round((a[0] + rx * t) * 100) / 100, Math.round((a[1] + ry * t) * 100) / 100];
     return null;
   }
-  /** Стены, пересекающиеся крестом, режем в точке пересечения: комнаты строятся только по узлам. */
+   
   function splitCrossings() {
     for (var guard = 0; guard < 60; guard++) {
       var w = walls(), hit = null;
@@ -1534,13 +1534,13 @@
   }
 
   var lastBridges = 0;
-  /**
-   * Стены для построения комнат: настоящие плюс виртуальные перемычки. Стены с подложки рвутся в дверных
-   * проёмах (перегородка не доходит до соседней стены или до своего продолжения), и тогда комнаты не
-   * замыкаются - весь этаж превращается в одну. Свободный конец стены продлевается по своему направлению
-   * до ближайшей стены или до начала продолжения (не дальше 1,6 м); Т-узлы режутся в точке примыкания.
-   * В сам план (f.walls) ничего не пишется - перемычки живут только в расчёте комнат.
-   */
+   
+ 
+ 
+ 
+ 
+ 
+ 
   function bridgedWalls() {
     var offW = F().bridgeOff || [];
     var base = walls().filter(function (w) { return !offW.some(function (o) { return sameBridge(o, w); }); })
@@ -1565,13 +1565,13 @@
         snap.forEach(function (o) {
           if (o === s) return;
           var pr = projOn(e, o.a, o.b);
-          if (pr.d <= near) take(pr.d, pr.q);             // конец лёг на тело другой стены или почти дошёл до неё
+          if (pr.d <= near) take(pr.d, pr.q);             
           var sx = o.b[0] - o.a[0], sy = o.b[1] - o.a[1], den = d[0] * sy - d[1] * sx;
-          if (Math.abs(den) > 1e-9) {                      // луч вдоль стены упирается в чужую
+          if (Math.abs(den) > 1e-9) {                      
             var t = ((o.a[0] - e[0]) * sy - (o.a[1] - e[1]) * sx) / den, u = ((o.a[0] - e[0]) * d[1] - (o.a[1] - e[1]) * d[0]) / den;
             if (t > 0 && t <= maxG && u >= -0.02 && u <= 1.02) take(t, [e[0] + d[0] * t, e[1] + d[1] * t]);
           }
-          [o.a, o.b].forEach(function (q) {                // продолжение той же линии за дверным проёмом
+          [o.a, o.b].forEach(function (q) {                
             var vx = q[0] - e[0], vy = q[1] - e[1], fw = vx * d[0] + vy * d[1], lat = Math.abs(vx * d[1] - vy * d[0]);
             if (fw > 0 && fw <= maxG && lat <= near) take(fw, q);
           });
@@ -1589,19 +1589,19 @@
       });
       base = out;
     }
-    // перегородки, дорисованные делением по подписям площадей (fitByLabels): короткий кусок стены у двери обводка
-    // отбрасывает (короче 0,8 м), и две комнаты сливаются в одну
+    
+    
     (F().bridgeAdd || []).forEach(function (o) { pend.push({ e: [o[0], o[1]], p: [o[2], o[3]], k: 'int' }); });
     pend.forEach(function (b) {
       var p = b.p;
-      // цель у конца чужой стены - берём сам конец, чтобы узлы совпали
+      
       base.forEach(function (s) { [s.a, s.b].forEach(function (q) { if (dist(p, q) < 1.5) p = q; }); });
       splitList(p);
       if (dist(b.e, p) < 0.6) return;
       var dup = virt.some(function (v) { return (dist(v.a, b.e) < 0.6 && dist(v.b, p) < 0.6) || (dist(v.a, p) < 0.6 && dist(v.b, b.e) < 0.6); });
       if (!dup) virt.push({ id: 'v' + virt.length, a: b.e, b: [p[0], p[1]], k: b.k, virt: true });
     });
-    // перемычки, снятые склейкой по подписям площадей (fitByLabels): проём ведёт в ту же комнату
+    
     var offB = F().bridgeOff || [];
     if (offB.length) virt = virt.filter(function (v) { return !offB.some(function (o) { return sameBridge(o, v); }); });
     lastBridges = virt.length; lastVirt = virt;
@@ -1613,14 +1613,14 @@
     return (dist(a, v.a) < tol && dist(b, v.b) < tol) || (dist(a, v.b) < tol && dist(b, v.a) < tol);
   }
 
-  /**
-   * Склейка кусков комнаты по напечатанной площади. Перемычки в проёмах (bridgedWalls) режут открытые помещения:
-   * «Кухня-холл 20,6» распадалась на кухню и три куска холла у лестницы (АБК, 05.12.2026). Если комната с одной
-   * подписью площади заметно меньше подписи (меньше 94 %), а за перемычкой лежит кусок без подписи, перемычка
-   * снимается - когда сумма ближе к подписи и не больше её на 12 %. Жадно, по лучшему выигрышу, пока выигрыш есть.
-   * Снятые перемычки помнит этаж (f.bridgeOff), чтобы правка стен не разрезала комнату обратно.
-   */
-  /** Ошибка разбиения по подписям: у контура с одной подписью - относительное расхождение площади, лишняя подпись - 1. */
+   
+ 
+ 
+ 
+ 
+ 
+ 
+   
   function labelScore(faces, labs) {
     var sc = 0, hit = 0;
     faces.forEach(function (fc) {
@@ -1629,14 +1629,14 @@
       if (In.length === 1) sc += Math.min(1, Math.abs(fc.m2 - In[0].m2) / In[0].m2);
       else if (In.length > 1) sc += In.length - 1;
     });
-    return sc + 2 * Math.max(0, labs.length - hit);          // подпись вне всех контуров: деление сломало комнату
+    return sc + 2 * Math.max(0, labs.length - hit);          
   }
 
-  /**
-   * Контур с двумя подписями площади - две комнаты, между которыми обводка не нашла стену. Кандидаты на недостающую
-   * перегородку - продолжение стены от её конца по её направлению до ближайшей стены (не дальше 4 м). Берётся тот,
-   * после которого подписи расходятся по разным контурам и площади ближе всего к напечатанным. Жадно, пока улучшает.
-   */
+   
+ 
+ 
+ 
+ 
   function splitByLabels(labs) {
     var f = F(), px = ppm(), n = 0, W = walls();
     for (var guard = 0; guard < 6; guard++) {
@@ -1648,7 +1648,7 @@
           var e = pr[0], o = pr[1], l = dist(e, o);
           if (l < 1e-6) return;
           var d = [(e[0] - o[0]) / l, (e[1] - o[1]) / l], hit = null;
-          if (Math.abs(d[0]) > 0.02 && Math.abs(d[1]) > 0.02) return;          // только горизонтальные и вертикальные
+          if (Math.abs(d[0]) > 0.02 && Math.abs(d[1]) > 0.02) return;          
           W.forEach(function (q) {
             if (q === w) return;
             var sx = q.b[0] - q.a[0], sy = q.b[1] - q.a[1], den = d[0] * sy - d[1] * sx;
@@ -1681,7 +1681,7 @@
     if (!f.bridgeAdd.length) delete f.bridgeAdd;
     for (var guard = 0; guard < 12; guard++) {
       var faces = roomsFromWalls(), virt = lastVirt.slice();
-      // и «стены» из одного проёма: обводка закрывает разрыв стеной с дверью во всю длину, а стены там нет
+      
       walls().forEach(function (w) {
         var l = dist(w.a, w.b) / px, ow = 0;
         if (l <= 0 || f.bridgeOff.some(function (o) { return sameBridge(o, w); })) return;
@@ -1714,11 +1714,11 @@
     return n;
   }
 
-  /**
-   * Грани графа стен: замкнутые контуры комнат по осям стен. Обход «поворот направо» даёт
-   * внутренние грани с положительной площадью (формула шнурка в координатах экрана), внешняя
-   * грань здания отрицательна и отбрасывается. Каждая грань несёт толщины своих сторон.
-   */
+   
+ 
+ 
+ 
+ 
   function buildFaces() {
     var ws = bridgedWalls(), nodes = [], map = {}, out = [], half = [], i;
     function nodeId(p) {
@@ -1749,7 +1749,7 @@
       if (sa > 0) faces.push(cyc);
       else if (sa < 0) { cyc.forEach(function (e) { outerIds[e.w.id] = 1; }); outerCyc.push(cyc.map(function (e) { return nodes[e.u]; })); }
     });
-    // шипы: стена-тупик внутри комнаты обходится туда и обратно
+    
     var res = faces.map(function (cyc) {
       var c = cyc.slice(), changed = true;
       while (changed && c.length > 2) {
@@ -1765,17 +1765,17 @@
     return res;
   }
 
-  /** Тип стен по внешней грани графа: прилегает к улице - наружная, иначе внутренняя. */
+   
   function markExterior() {
     var o = buildFaces().outerIds;
     walls().forEach(function (w) { w.k = o[w.id] ? 'ext' : 'int'; });
   }
 
-  /**
-   * Импорт стен, найденных по подложке (plan_trace.js): отрезки в пикселях плана с толщиной t (м) и проёмами
-   * ({ o, w, k }: смещение центра от начала, ширина, 'door' | 'win'). Тип стен выводится по внешнему контуру.
-   * Одним шагом отмены. Возвращает сводку для подсказки.
-   */
+   
+ 
+ 
+ 
+ 
   G.wallsImport = function (segs, opts) {
     var f = F();
     G.pushUndo('walls');
@@ -1790,7 +1790,7 @@
         ops().push({ id: nextOid(), wid: id, o: op.o, k: win ? 'win' : 'door', w: op.w, h: win ? 1.4 : 2.1, sill: win ? 0.8 : 0, guess: true });
       });
     });
-    // Т-узлы: конец стены лежит на теле другой - режем её; затем кресты
+    
     walls().slice().forEach(function (sw) { splitAt(sw.a); splitAt(sw.b); });
     splitCrossings();
     markExterior();
@@ -1803,12 +1803,12 @@
 
 
 
-  /** Контур по внутренним граням: каждая сторона сдвигается внутрь на половину толщины своей стены. */
+   
   function netPolygon(face) {
     var nodes = face.nodes, E = face.edges, n = E.length, i;
     var P = E.map(function (e) { return nodes[e.u]; });
     var T = E.map(function (e) { return thickPx(e.w) / 2; });
-    // вершины на одной прямой при равной толщине — лишние (следы Т-узлов других стен)
+    
     var keep = [];
     for (i = 0; i < n; i++) {
       var pr = (i - 1 + n) % n, a = P[pr], b = P[i], c = P[(i + 1) % n];
@@ -1830,7 +1830,7 @@
       var o1 = [Q[i][0] + N[q][0] * H[q], Q[i][1] + N[q][1] * H[q]];
       var o2 = [Q[i][0] + N[i][0] * H[i], Q[i][1] + N[i][1] * H[i]];
       var den = d1[0] * d2[1] - d1[1] * d2[0];
-      if (Math.abs(den) < 1e-6) { res.push(o1, o2); continue; }   // стороны параллельны, толщины разные: ступенька
+      if (Math.abs(den) < 1e-6) { res.push(o1, o2); continue; }   
       var t = ((o2[0] - o1[0]) * d2[1] - (o2[1] - o1[1]) * d2[0]) / den;
       res.push([o1[0] + d1[0] * t, o1[1] + d1[1] * t]);
     }
@@ -1848,7 +1848,7 @@
       if ((P[a][1] > pt[1]) !== (P[b][1] > pt[1]) && pt[0] < (P[b][0] - P[a][0]) * (pt[1] - P[a][1]) / (P[b][1] - P[a][1]) + P[a][0]) inn = !inn;
     return inn;
   }
-  /** Точка, заведомо лежащая внутри контура: середина самого длинного отрезка по горизонтали через центр. */
+   
   function interiorPoint(P) {
     var cx0 = 0, cy0 = 0, A = 0, i;
     for (i = 0; i < P.length; i++) {
@@ -1869,7 +1869,7 @@
   }
 
   function r2(x) { return Math.round(x * 100) / 100; }
-  /** Стена, на которой лежит сторона контура комнаты: ось в пределах половины толщины и параллельна. */
+   
   function wallHost(mid, u) {
     var best = null, bd = 1e9;
     walls().forEach(function (sw) {
@@ -1880,11 +1880,11 @@
     });
     return best;
   }
-  /**
-   * Геометрия комнаты для расчёта (по внутреннему контуру): периметр, длина наружных стен и направления
-   * наружу, окна и двери на этих стенах. Уходит в зону (z.geo), калькулятор читает её из планов.
-   * Нормали - в координатах экрана (вправо x, вниз y): сторону света из них выводит калькулятор по компасу.
-   */
+   
+ 
+ 
+ 
+ 
   function geoOf(pts) {
     var n = pts.length, per = 0, outer = 0, ext = [], extW = [], i, segs = [];
     for (i = 0; i < n; i++) {
@@ -1895,7 +1895,7 @@
       segs.push({ a: a, b: b, h: h });
       if (h && h.k !== 'int') {
         outer += l; ext.push([r2(l / ppm()), r2(u[1]), r2(-u[0])]);
-        // материал задан на плане явно - длина, толщина (м) и материал уходят в расчёт теплопотерь
+        
         if (h.mat) extW.push(h.ins ? { l: r2(l / ppm()), t: r2(wallT(h)), mat: h.mat, ins: h.ins } : { l: r2(l / ppm()), t: r2(wallT(h)), mat: h.mat });
       }
     }
@@ -1911,7 +1911,7 @@
         var sl = Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]) || 1;
         if (o.k === 'win') {
           if (sg.h.k !== 'int') wins.push({ w: r2(o.w), h: r2(o.h), sill: r2(o.sill || 0), ox: r2((sg.b[1] - sg.a[1]) / sl), oy: r2(-(sg.b[0] - sg.a[0]) / sl) });
-        } else if (o.k === 'gate') { if (sg.h.k !== 'int') gA += o.w * o.h; }   // ворота считаются по своей площади, не как дверь 2,1 м2
+        } else if (o.k === 'gate') { if (sg.h.k !== 'int') gA += o.w * o.h; }   
         else if (sg.h.k !== 'int') dExt++; else dInt++;
         break;
       }
@@ -1920,7 +1920,7 @@
       t: [r2(extT()), r2(intT())] };
   }
 
-  /** Все комнаты этажа по стенам: [{ pts, seed, m2 }], крошечные грани (< 0,5 м2) отброшены. */
+   
   function roomsFromWalls() {
     var out = [];
     buildFaces().forEach(function (f) {
@@ -1930,8 +1930,8 @@
       if (m2 < 0.5) return;
       out.push({ pts: pts, seed: interiorPoint(pts), m2: m2, geo: geoOf(pts) });
     });
-    // Перегородки между комнатами: с какой комнатой и сколько метров общей стены. По ним калькулятор считает теплообмен
-    // между соседями, если у них разная расчётная температура (geo.int = [{ l: м, p: точка внутри соседней комнаты }]).
+    
+    
     out.forEach(function (rm, i) {
       var agg = {}, n = rm.pts.length, k;
       for (k = 0; k < n; k++) {
@@ -1951,11 +1951,11 @@
     return out;
   }
 
-  /**
-   * Зоны «Помещение» по стенам. create=true — завести недостающие; иначе только подтянуть контуры уже
-   * созданных из стен (после правки стен). Зона связана с гранью точкой внутри (seed): имя и тип остаются.
-   * Возвращает { made, kept, gone }.
-   */
+   
+ 
+ 
+ 
+ 
   function syncRooms(create) {
     if (create) { try { fitByLabels(); } catch (e) { console.error('[plan_walls] комнаты по подписям:', e); } }
     var f = F(), faces = roomsFromWalls(), used = {}, made = 0, kept = 0, gone = 0;
@@ -1972,14 +1972,14 @@
     });
     if (create) faces.forEach(function (fc, i) {
       if (used[i]) return;
-      // комната, уже найденная по картинке или обведённая рукой: не дублируем, а привязываем к стенам
-      // (имя, тип и отметки остаются, контур и геометрия для расчёта берутся из стен)
+      
+      
       var old = f.zones.filter(function (z) { return z.type !== 'cold' && z.src !== 'walls' && inside(fc.seed, z.pts); })[0];
       if (old) { old.pts = fc.pts; old.seed = fc.seed; old.geo = fc.geo; old.src = 'walls'; kept++; return; }
       if (f.zones.some(function (z) { return z.type !== 'cold' && inside(fc.seed, z.pts); })) return;
       f.zones.push({ type: 'room', name: '', pts: fc.pts, src: 'walls', seed: fc.seed, geo: fc.geo }); made++;
     });
-    // План из проекта: названия комнат — из экспликации (по подписи площади в контуре, затем по близкой площади)
+    
     if (create && made && G.nameRoomsFromExpl) { try { G.nameRoomsFromExpl(f); } catch (e) { console.error('[plan_walls] названия из экспликации:', e); } }
     return { made: made, kept: kept, gone: gone };
   }
@@ -2003,10 +2003,10 @@
       (lastBridges ? '. Проёмы в перегородках (' + lastBridges + ') замкнуты автоматически' : '') +
       '. Впишите названия справа - по ним комнаты уйдут в расчёт.' + labelCheck(total));
   };
-  /**
-   * Сверка комнат с подписями площадей на листе: сколько сошлось (до 5 %), какие нет и какие подписи остались без комнаты.
-   * Пустая строка, если подписей нет (план не из PDF проекта).
-   */
+   
+ 
+ 
+ 
   function labelCheck(faces) {
     var labs = (G.PDF_AREAS && G.PDF_AREAS[G.cur]) || [];
     if (!labs.length) return '';
@@ -2029,7 +2029,7 @@
   G.wallsRoomsCount = function () { try { return roomsFromWalls().length; } catch (e) { return 0; } };
   G.wallsFaces = roomsFromWalls;
 
-  // ── команды шага «Стены» ────────────────────────────────────────────
+  
   G.wallsKind = function (kd) { kind = kd === 'int' ? 'int' : 'ext'; tool = 'wall'; if (G.mode !== 'wall') G.setMode('wall'); updateHint(); G.refreshWallsUi(); };
   G.wallsTool = function (t) {
     tool = t === 'win' || t === 'door' || t === 'move' || t === 'size' ? t : 'wall';
@@ -2039,7 +2039,7 @@
     updateHint(); G.refreshWallsUi(); G.draw();
   };
 
-  /** Сдвинуть готовый наружный контур внутрь (dir 1) или наружу (-1) на половину толщины наружной стены. */
+   
   G.wallsShiftOuter = function (dir) {
     var oc = buildFaces().outerCyc;
     if (!oc || oc.length !== 1) { hintWall('Сдвигать нечего: нет одного замкнутого наружного контура.'); return; }
@@ -2065,7 +2065,7 @@
     F().walls = []; F().openings = []; sel = -1; selO = -1; reset(); afterWallEdit(); G.refreshWallsUi(); G.draw();
   };
 
-  /** Контур дома по размерам: ширина × глубина, четыре наружные стены по центру листа. */
+   
   G.wallsRectPrompt = function () {
     var f = F();
     if (!f.pxPerM) { alert('Сначала задайте масштаб.'); return; }
@@ -2092,7 +2092,7 @@
     return a > 0 && b > 0 && a < 100 && b < 100 ? [a, b] : null;
   }
 
-  /** Лист: белый фон и сетка (в тёмном виде плана белое инвертируется, и без сетки поле было сплошь чёрным). 100 px = 1 м. */
+   
   function blankCanvas(w, h) {
     var c = document.createElement('canvas'); c.width = w; c.height = h;
     var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
@@ -2100,7 +2100,7 @@
     for (var y = 0, j = 0; y <= h; y += 50, j++) { g.fillStyle = j % 10 === 0 ? '#9aa0a6' : j % 2 === 0 ? '#d3d6da' : '#eceef0'; g.fillRect(0, y, w, j % 10 === 0 ? 2 : 1); }
     return c;
   }
-  /** force: на этаже уже есть подложка - после подтверждения она и разметка по ней убираются (шаг назад вернёт). */
+   
   G.wallsBlankSheet = function (force) {
     var f = F();
     if (f.img) {
@@ -2115,9 +2115,9 @@
     f.w = c.width; f.h = c.height; f.pxPerM = 100; f.scaleSrc = 'manual'; f.blank = true;
     delete G.imgCache[G.cur]; delete G.imgFailed[G.cur];
     if (G.maskCache) delete G.maskCache[G.cur];
-    if (G.PJ && G.pjGo) { G.draw(); G.renderZones(); G.pjGo('walls'); }   // режим «Выпуск проекта» - свой мастер
+    if (G.PJ && G.pjGo) { G.draw(); G.renderZones(); G.pjGo('walls'); }   
     else { G.setWzStep('walls'); G.draw(); G.renderZones(); G.wzGo('walls'); }
-    // сначала общие размеры дома, потом комнаты уточняются
+    
     setTimeout(function () { try { G.wallsRectPrompt(); } catch (e) { } }, 120);
   };
 
@@ -2136,7 +2136,7 @@
     return { ext: e / ppm(), int: i / ppm(), n: (F().walls || []).length, wins: nw, doors: nd, doorsExt: nde, gates: ng };
   };
 
-  // Пустой лист хранится без картинки, если она не влезла в хранилище: после загрузки рисуем его заново
+  
   (function restoreBlank() {
     var fixed = false;
     (G.DATA && G.DATA.floors || []).forEach(function (f, i) {
@@ -2148,10 +2148,10 @@
     if (fixed) setTimeout(function () { G.draw(); }, 0);
   })();
 
-  /**
-   * Данные для 3D-вида (plan_3d.js): по каждому этажу - стены в метрах с толщиной и проёмами, зоны, радиаторы.
-   * Высоты этажей из калькулятора (h1, h2), по умолчанию 2,7 м.
-   */
+   
+ 
+ 
+ 
   G.walls3d = function () {
     var heights = [2.7, 2.7];
     try {
@@ -2189,9 +2189,9 @@
     return out;
   };
 
-  /**
-   * Тело стен этажа четырёхугольниками в пикселях плана, проёмы вырезаны. Тот же разбор на куски, что и при рисовании.
-   */
+   
+ 
+ 
   function quadsOf(f) {
     var pm = f.pxPerM || 100, out = [], cnt = {};
     function key(e) { return Math.round(e[0]) + ',' + Math.round(e[1]); }
@@ -2213,10 +2213,10 @@
     return out;
   }
 
-  /**
-   * Нарисованные стены - в маску стен редактора (getMask). На пустом листе подложки нет, и без этого «комната по клику»,
-   * прилипание, трассы воды и канализации не видели бы стен. Проёмы остаются проходами.
-   */
+   
+ 
+ 
+ 
   G.wallsRasterize = function (f, bar, W, H, kk) {
     if (!(f.walls && f.walls.length)) return;
     var c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -2231,10 +2231,10 @@
     for (var i = 0, p = 3; i < bar.length; i++, p += 4) if (d[p] > 90) bar[i] = 1;
   };
 
-  /**
-   * Окна для расстановки радиаторов: по нарисованным окнам, а не по растру. Центр радиатора смещён к комнате
-   * (половина толщины стены + запас), ширина 75 % окна, ang - направление стены в градусах.
-   */
+   
+ 
+ 
+ 
   G.wallsWindowList = function () {
     var f = F(), out = [], pm = ppm();
     (f.openings || []).forEach(function (o) {
@@ -2254,8 +2254,8 @@
     return out;
   };
 
-  /** Двери и ворота этажа f (в пикселях плана): центр, угол вдоль стены, ширина полотна. Для трасс труб и расстановки приборов:
-   *  трасса переходит стену только здесь, радиатор в проём не ставится. f - любой этаж данных, не обязательно текущий. */
+   
+ 
   G.wallsDoorsOf = function (f) {
     var out = [], pm = (f && f.pxPerM) || ppm(), byId = {};
     ((f && f.walls) || []).forEach(function (s) { byId[s.id] = s; });
@@ -2268,7 +2268,7 @@
     return out;
   };
 
-  // Пирог стены поменяли в калькуляторе - контуры комнат из стен пересчитываются при открытии редактора
+  
   (function resyncAll() {
     var was = G.cur, any = false;
     (G.DATA && G.DATA.floors || []).forEach(function (f, i) {
@@ -2283,9 +2283,9 @@
     if (any) setTimeout(function () { if (G.renderZones) G.renderZones(); G.draw(); }, 0);
   })();
 
-  // ── интерфейс для ленты и инструментов правки (plan_revit.js) ───────
+  
   G.wallsLoc = function (v) { locMode = v === 'o' || v === 'i' ? v : 'c'; locFlip = false; updateHint(); G.draw(); };
-  /** Готовый размер проёма из панели параметров: окно, панорамное окно, дверь, гаражные ворота. */
+   
   G.wallsOpenPreset = function (k, w, h, sill) {
     if (k === 'gate') { tool = 'door'; gateMode = true; SIZE.gate = [w, h, sill || 0]; }
     else { gateMode = false; SIZE[k] = [w, h, sill || 0]; }
@@ -2317,7 +2317,7 @@
     isDrawing: function () { return !!start; }, updateHint: updateHint, looseEnds: looseEnds, bboxOf: bboxOf
   };
 
-  // draw() рисует всё остальное — стены поверх
+  
   var baseDraw = G.draw;
   G.draw = function () { baseDraw.apply(this, arguments); try { wallsDraw(); } catch (e) { console.error('[plan_walls]', e); } };
 })(window);

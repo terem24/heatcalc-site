@@ -1,6 +1,6 @@
-// Только чтение. Никаких решений о тарифе или доступе. Источники защищены
-// действующими политиками RLS. Список админки постраничный, поэтому читаем
-// нужные колонки независимо от открытой страницы «Пользователей».
+
+
+
 window.AntiFraud = (() => {
     'use strict';
     const kinds = { device: 'Устройство', phone: 'Телефон', email: 'Почта', ip: 'IP' };
@@ -18,7 +18,7 @@ window.AntiFraud = (() => {
     function mailbox(value) {
         let [local, domain, extra] = String(value || '').trim().toLowerCase().split('@');
         if (!local || !domain || extra !== undefined) return '';
-        // Не применяем правила публичных сервисов к корпоративным доменам.
+        
         if (['gmail.com', 'googlemail.com'].includes(domain)) {
             local = local.split('+')[0].replace(/\./g, '');
             domain = 'gmail.com';
@@ -98,7 +98,7 @@ window.AntiFraud = (() => {
         return result;
     }
 
-    // Сравниваем только прямые пары. Общая сеть сама по себе не связывает людей.
+    
     function observeTrials(users, hits, events, payments, estimates, actions, currentDays) {
         const real = users.filter(u => !u.is_test);
         const { shared, histories } = analyze(real, hits.filter(h => h.device_id?.trim()), []);
@@ -144,8 +144,8 @@ window.AntiFraud = (() => {
                 row.paid++;
                 row.rub += Number(p.paid_rub ?? p.rub) || 0;
             }
-            // В старых записях source зависел от магазина. Отбор по сроку
-            // приблизительный, поэтому показываем даты и не принимаем решений.
+            
+            
             for (const t of row.events) {
                 if (!['granted','returned'].includes(t.kind)) continue;
                 const start = Date.parse(t.changed_at), end = Date.parse(t.now_until);

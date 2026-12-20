@@ -1,27 +1,27 @@
-/**
- * excel_export.js — выгрузка сметы в Excel (.xlsx).
- *
- * Файл собирается прямо в браузере, без сторонних библиотек: .xlsx — это обычный
- * zip с несколькими XML внутри, и всё, что для него нужно, — писатель zip без
- * сжатия (метод store) и разметка листа. Библиотека на мегабайт с CDN ради этого
- * не подключается: калькулятор открывают на объекте, где связи может не быть,
- * а выгрузка должна работать так же, как работает печать.
- *
- * Источник данных — не state, а уже собранная печатная вёрстка (#print_bin,
- * см. prepareForPrint в app.js). Из неё же делается PDF, поэтому Excel получает
- * ровно ту смету, что уходит на печать: те же разделы, те же строки, те же
- * скидки и группировки. Дублировать логику сметы не приходится — правки render()
- * приезжают в Excel сами.
- *
- * Не переносятся: фотографии позиций и гидравлическая схема (картинки в таблице
- * Excel мешают редактировать, а схема — векторная графика на весь лист).
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function () {
     'use strict';
 
-    // ==========================================================
-    //  ZIP (store, без сжатия)
-    // ==========================================================
+    
+    
+    
 
     const CRC_TABLE = (function () {
         const t = new Uint32Array(256);
@@ -39,11 +39,11 @@
         return (c ^ 0xFFFFFFFF) >>> 0;
     }
 
-    /**
-     * Складывает файлы в zip-архив. Сжатие не применяем: смета — это десятки
-     * килобайт XML, экономия не стоит возни с deflate, а распаковывает такой
-     * архив кто угодно, включая Excel и «Google Таблицы».
-     */
+     
+ 
+ 
+ 
+ 
     function zipStore(files) {
         const enc = new TextEncoder();
         const chunks = [];
@@ -58,11 +58,11 @@
             const local = new Uint8Array(30 + nameBytes.length);
             const dv = new DataView(local.buffer);
             dv.setUint32(0, 0x04034b50, true);
-            dv.setUint16(4, 20, true);       // версия, необходимая для распаковки
-            dv.setUint16(6, 0x0800, true);   // флаг «имена файлов в UTF-8»
-            dv.setUint16(8, 0, true);        // метод: без сжатия
-            dv.setUint16(10, 0, true);       // время
-            dv.setUint16(12, 0x21, true);    // дата 01.01.1980 (нулевая дата недопустима)
+            dv.setUint16(4, 20, true);       
+            dv.setUint16(6, 0x0800, true);   
+            dv.setUint16(8, 0, true);        
+            dv.setUint16(10, 0, true);       
+            dv.setUint16(12, 0x21, true);    
             dv.setUint32(14, crc, true);
             dv.setUint32(18, data.length, true);
             dv.setUint32(22, data.length, true);
@@ -108,9 +108,9 @@
         });
     }
 
-    // ==========================================================
-    //  XLSX
-    // ==========================================================
+    
+    
+    
 
     function esc(s) {
         return String(s)
@@ -131,36 +131,36 @@
         return s;
     }
 
-    // Номера стилей из cellXfs. Порядок менять только вместе с stylesXml.
+    
     const S = {
         def: 0,
-        plain: 1,     // обычный текст вне таблицы
-        gray: 2,      // мелкий текст (реквизиты, параметры объекта)
-        title: 3,     // «Смета № … от …»
-        th: 4,        // заголовок колонки
+        plain: 1,     
+        gray: 2,      
+        title: 3,     
+        th: 4,        
         thLeft: 5,
-        td: 6,        // ячейка позиции
+        td: 6,        
         tdC: 7,
         qty: 8,
         money: 9,
-        sec: 10,      // строка раздела
-        grp: 11,      // строка группы
+        sec: 10,      
+        grp: 11,      
         grpMoney: 12,
-        sub: 13,      // «Итого» по разделу
+        sub: 13,      
         subMoney: 14,
-        total: 15,    // итог документа
+        total: 15,    
         totalMoney: 16,
-        idx: 17,      // номер позиции
-        small: 18,    // подписи под линиями («подпись», «расшифровка»)
-        underline: 19,// сумма прописью — с чертой снизу
-        line: 20,     // пустая линия для подписи
-        bold: 21,     // жирный текст вне таблицы
-        wrap: 22      // многострочный текст (реквизиты поставщика)
+        idx: 17,      
+        small: 18,    
+        underline: 19,
+        line: 20,     
+        bold: 21,     
+        wrap: 22      
     };
 
-    // Оформление намеренно чёрно-белое, как выгрузка счёта из 1С: цветных заливок
-    // и фирменных цветов на листе нет, единственная — светло-серая подложка строки
-    // раздела, чтобы структура сметы читалась.
+    
+    
+    
     function stylesXml() {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
@@ -181,8 +181,8 @@
             + '<fill><patternFill patternType="gray125"/></fill>'
             + '<fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/><bgColor indexed="64"/></patternFill></fill>'
             + '</fills>'
-            // Сетка у образца сплошная и тонкая, поэтому основная рамка — коробка со
-            // всех четырёх сторон; отдельные линии нужны только для подписей.
+            
+            
             + '<borders count="4">'
             + '<border><left/><right/><top/><bottom/><diagonal/></border>'
             + '<border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border>'
@@ -191,43 +191,43 @@
             + '</borders>'
             + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
             + '<cellXfs count="23">'
-            /* 0  def       */ + '<xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment vertical="center"/></xf>'
-            /* 1  plain     */ + '<xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
-            /* 2  gray      */ + '<xf xfId="0" numFmtId="0" fontId="3" fillId="0" borderId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
-            /* 3  title     */ + '<xf xfId="0" numFmtId="0" fontId="2" fillId="0" borderId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
-            /* 4  th        */ + '<xf xfId="0" numFmtId="0" fontId="1" fillId="0" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
-            /* 5  thLeft    */ + '<xf xfId="0" numFmtId="0" fontId="1" fillId="0" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
-            /* 6  td        */ + '<xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>'
-            /* 7  tdC       */ + '<xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
-            /* 8  qty       */ + '<xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
-            /* 9  money     */ + '<xf xfId="0" numFmtId="164" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
-            /* 10 sec       */ + '<xf xfId="0" numFmtId="0" fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
-            /* 11 grp       */ + '<xf xfId="0" numFmtId="0" fontId="1" fillId="0" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
-            /* 12 grpMoney  */ + '<xf xfId="0" numFmtId="164" fontId="1" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
-            /* 13 sub       */ + '<xf xfId="0" numFmtId="0" fontId="1" fillId="0" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
-            /* 14 subMoney  */ + '<xf xfId="0" numFmtId="164" fontId="1" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
-            /* 15 total     */ + '<xf xfId="0" numFmtId="0" fontId="4" fillId="0" borderId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
-            /* 16 totalMoney*/ + '<xf xfId="0" numFmtId="164" fontId="4" fillId="0" borderId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
-            /* 17 idx       */ + '<xf xfId="0" numFmtId="1" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
-            /* 18 small     */ + '<xf xfId="0" numFmtId="0" fontId="5" fillId="0" borderId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>'
-            /* 19 underline */ + '<xf xfId="0" numFmtId="0" fontId="1" fillId="0" borderId="2" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
-            /* 20 line      */ + '<xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="2" applyBorder="1"/>'
-            /* 21 bold      */ + '<xf xfId="0" numFmtId="0" fontId="1" fillId="0" borderId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
-            /* 22 wrap      */ + '<xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment vertical="center"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="3" fillId="0" borderId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="2" fillId="0" borderId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="1" fillId="0" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="1" fillId="0" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+              + '<xf xfId="0" numFmtId="164" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="1" fillId="0" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
+              + '<xf xfId="0" numFmtId="164" fontId="1" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="1" fillId="0" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
+              + '<xf xfId="0" numFmtId="164" fontId="1" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="4" fillId="0" borderId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
+              + '<xf xfId="0" numFmtId="164" fontId="4" fillId="0" borderId="0" applyNumberFormat="1" applyFont="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>'
+              + '<xf xfId="0" numFmtId="1" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="5" fillId="0" borderId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="top"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="1" fillId="0" borderId="2" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="2" applyBorder="1"/>'
+              + '<xf xfId="0" numFmtId="0" fontId="1" fillId="0" borderId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>'
+              + '<xf xfId="0" numFmtId="0" fontId="0" fillId="0" borderId="0" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf>'
             + '</cellXfs>'
             + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
             + '</styleSheet>';
     }
 
-    // Имя листа: Excel не принимает []:*?/\ и длину больше 31 символа
+    
     function sheetName(name) {
         return String(name || 'Лист').replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 31);
     }
 
-    /**
-     * Лист: { name, cols: [ширина...], freeze, rows: [ { h?, cells: [ячейка|null...] } ] }
-     * Ячейка: { v, t: 's'|'n', s: номер стиля, span?: сколько колонок объединить }
-     */
+     
+ 
+ 
+ 
     function sheetXml(sheet) {
         const nCols = sheet.cols.length || 1;
         const merges = [];
@@ -236,9 +236,9 @@
         sheet.rows.forEach(function (row, ri) {
             const r = ri + 1;
             let cellsXml = '';
-            // Перебор именно по числу колонок, а не forEach по массиву: ниже мы
-            // дописываем в него пустые ячейки под объединение, а forEach уже
-            // добавленные за концом элементы не увидел бы.
+            
+            
+            
             row.cells = row.cells || [];
             for (let ci = 0; ci < nCols; ci++) {
                 const cell = row.cells[ci];
@@ -247,15 +247,15 @@
                 const span = Math.min(cell.span || 1, nCols - ci);
                 if (span > 1) {
                     merges.push(ref + ':' + colLetter(ci + span) + r);
-                    // Рамку объединённой ячейки Excel рисует по каждой ячейке диапазона,
-                    // а не по всей области: без пустых ячеек с тем же стилем линия
-                    // обрывалась на первой колонке.
+                    
+                    
+                    
                     for (let k = 1; k < span; k++) {
                         row.cells[ci + k] = row.cells[ci + k] || { v: '', t: 's', s: cell.s || 0 };
                     }
                 }
                 if (cell.runs) {
-                    // Строка с жирным началом («Поставщик: ООО …») — как в бумажном счёте
+                    
                     const runs = cell.runs.map(function (run) {
                         const pr = run.b
                             ? '<rPr><b/><sz val="10"/><rFont val="Arial"/></rPr>'
@@ -280,8 +280,8 @@
             cols += '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>';
         });
 
-        // Шапку таблицы закрепляем: смета длинная, без этого на третьем экране уже
-        // не видно, что за колонка перед тобой.
+        
+        
         const freeze = sheet.freeze
             ? '<sheetView showGridLines="0" workbookViewId="0"><pane ySplit="' + sheet.freeze
               + '" topLeftCell="A' + (sheet.freeze + 1) + '" activePane="bottomLeft" state="frozen"/></sheetView>'
@@ -350,38 +350,38 @@
         return zipStore(files);
     }
 
-    // ==========================================================
-    //  Чтение печатной вёрстки (#print_bin)
-    // ==========================================================
+    
+    
+    
 
     const COL_CLASSES = ['col-idx', 'col-img', 'col-name', 'col-sku', 'col-brand', 'col-unit', 'col-qty', 'col-price', 'col-sum'];
 
-    // Что в Excel не едет: служебные кнопки, подсказки, значки замены.
+    
     const JUNK = '.no-print, .opt-btn, .qty-step, .swap-inline-btn, .eq-badge, .work-del-btn,'
         + ' .port-tag, .tooltip-wrapper, .info-icon, .rec-sel-chk, .img-wrap, button, svg, .btn-add-custom';
 
     function isHidden(el) {
         if (!el) return true;
-        // row-opt-out — позиция, вычеркнутая монтажником (✖): на экране и в печати её
-        // прячет CSS, а выгрузка читает разметку и раньше клала строку с суммой в файл,
-        // хотя «Итого» раздела её уже не включает.
+        
+        
+        
         if (el.classList && (el.classList.contains('no-print') || el.classList.contains('hidden-col')
             || el.classList.contains('row-opt-out'))) return true;
         return !!(el.style && el.style.display === 'none');
     }
 
-    /**
-     * Текст элемента без служебной обвязки. innerText здесь не годится: #print_bin
-     * скрыт от экрана, и браузер возвращает из него склеенный textContent — поэтому
-     * границы блоков расставляем сами.
-     */
+     
+ 
+ 
+ 
+ 
     function readText(el, sep) {
         if (!el) return '';
         sep = sep || ' ';
         const c = el.cloneNode(true);
         c.querySelectorAll(JUNK).forEach(function (n) { n.remove(); });
-        // Количество и цена у распознанных позиций правятся полем ввода — значение
-        // лежит в самом поле, текста в ячейке нет.
+        
+        
         c.querySelectorAll('input').forEach(function (inp) {
             const span = document.createElement('span');
             span.textContent = (inp.type === 'checkbox') ? '' : (inp.value || inp.getAttribute('value') || '');
@@ -396,8 +396,8 @@
                 if (ch.nodeType !== 1) return;
                 if (isHidden(ch)) return;
                 if (ch.tagName === 'BR') { out += '\u0001'; return; }
-                // .param-item — строка параметров объекта: это соседние <span>, и без
-                // явной границы «Объект: 150 м²» и «Регион: Москва» слипаются в одно слово.
+                
+                
                 const block = BLOCK.test(ch.tagName)
                     || (ch.classList && ch.classList.contains('param-item'));
                 if (block) out += '\u0001';
@@ -413,18 +413,18 @@
             .join(sep);
     }
 
-    /**
-     * Иконки интерфейса: эмодзи разделов и групп («🔥 Обвязка…»), значки строки
-     * параметров, стрелки сворачивания. В выгрузке из 1С картинок в тексте не
-     * бывает, да и шрифт под них Excel подставляет чужой. Диапазоны записаны
-     * через new RegExp, чтобы в исходнике не было самих символов.
-     */
+     
+ 
+ 
+ 
+ 
+ 
     const EMOJI = new RegExp(
         '[\\u2190-\\u21FF\\u2300-\\u23FF\\u2460-\\u24FF\\u25A0-\\u27BF'
         + '\\u2900-\\u297F\\u2B00-\\u2BFF\\uFE0F\\u200D]'
         + '|[\\uD83C-\\uD83E][\\uDC00-\\uDFFF]', 'g');
 
-    // «12 500 ₽» → 12500, «1,5» → 1.5, «1 шт» → null (останется текстом)
+    
     function num(s) {
         if (s === null || s === undefined || s === '') return null;
         const cleaned = String(s).replace(/[\s\u00A0\u202F]/g, '').replace(/[₽]|руб\.?/gi, '').replace(',', '.');
@@ -432,18 +432,18 @@
         return parseFloat(cleaned);
     }
 
-    /**
-     * Разбор таблицы сметы. Колонки берём из шапки (скрытые — «Артикул» при
-     * выключенных артикулах, «Бренд» и «Фото» на листе работ — пропускаем),
-     * ячейки строк раскладываем по колонкам через их классы, а безымянные
-     * (заголовок раздела, «Итого») растягиваем до следующей занятой колонки.
-     */
+     
+ 
+ 
+ 
+ 
+ 
     function readTable(table) {
         const cols = [];
         Array.from(table.querySelectorAll('thead th')).forEach(function (th) {
             if (isHidden(th)) return;
             const title = readText(th);
-            if (/^фото$/i.test(title)) return;   // картинки в Excel не переносим
+            if (/^фото$/i.test(title)) return;   
             cols.push({
                 cls: COL_CLASSES.find(function (c) { return th.classList.contains(c); }) || null,
                 title: title
@@ -456,8 +456,8 @@
 
         const rows = [];
         Array.from(table.querySelectorAll('tbody tr')).forEach(function (tr) {
-            // Строки вложенных таблиц (петли тёплого пола в подсказке позиции) —
-            // не позиции сметы
+            
+            
             if (tr.closest('table') !== table) return;
             if (isHidden(tr)) return;
             if (tr.classList.contains('group-warn-row') || tr.classList.contains('empty-state-row')
@@ -468,7 +468,7 @@
             Array.from(tr.children).forEach(function (td) {
                 if (isHidden(td)) return;
                 const cls = COL_CLASSES.find(function (c) { return td.classList.contains(c); }) || null;
-                if (cls && idxByCls[cls] === undefined) return;      // колонка не выгружается
+                if (cls && idxByCls[cls] === undefined) return;      
                 let at = cls ? idxByCls[cls] : cur;
                 if (at < cur) at = cur;
                 placed.push({ at: at, cls: cls, td: td });
@@ -492,14 +492,14 @@
             else if (tr.classList.contains('group-header')) kind = 'group';
             if (kind === 'item' && placed.length === 1 && cols.length > 1) kind = 'wide';
 
-            if (cells.every(function (c) { return !c || !c.text; })) return;   // пустая строка
+            if (cells.every(function (c) { return !c || !c.text; })) return;   
             rows.push({ kind: kind, cells: cells });
         });
 
         return { cols: cols, rows: rows };
     }
 
-    // Стиль ячейки строки-позиции — по классу колонки
+    
     function itemStyle(cls) {
         if (cls === 'col-idx') return S.idx;
         if (cls === 'col-qty') return S.qty;
@@ -512,7 +512,7 @@
         return cls === 'col-name' ? S.thLeft : S.th;
     }
 
-    // Ширина колонки в Excel: под содержимое, но в разумных границах
+    
     function colWidth(cls, samples) {
         let max = 8;
         samples.forEach(function (s) { if (s && s.length > max) max = s.length; });
@@ -539,7 +539,7 @@
         return five;
     }
 
-    // Триада числа словами (до 999)
+    
     function triadWords(num3, female) {
         const words = [];
         const h = Math.floor(num3 / 100);
@@ -555,10 +555,10 @@
         return words;
     }
 
-    /**
-     * Сумма прописью — как в бумажном счёте: «Сто две тысячи рублей 00 копеек».
-     * Копейки цифрами, первая буква заглавная.
-     */
+     
+ 
+ 
+ 
     function rublesInWords(value) {
         const total = Math.round(Math.abs(value || 0) * 100);
         const rub = Math.floor(total / 100);
@@ -587,7 +587,7 @@
         return text + ' ' + (kop < 10 ? '0' + kop : kop) + ' ' + plural(kop, 'копейка', 'копейки', 'копеек');
     }
 
-    /** Строка «Итого: 123 456 ₽» → подпись слева, число в последней колонке */
+     
     function splitTotal(text) {
         const m = String(text).match(/^(.*?)([\d\s\u00A0\u202F.,]+)\s*[₽]?\s*$/);
         if (!m) return { label: text, value: null };
@@ -595,13 +595,13 @@
         return value === null ? { label: text, value: null } : { label: m[1].replace(/[:\s]+$/, ''), value: value };
     }
 
-    /**
-     * Смета «списком, как счёт»: без разделов, подразделов и промежуточных итогов,
-     * одна таблица позиций со сквозной нумерацией. Свёрнутый подраздел на экране
-     * стоит одной строкой-комплектом (сумма в заголовке группы) — он и остаётся
-     * позицией. Одинаковые позиции из разных разделов (тот же товар по той же
-     * цене) складываются в одну строку, как в обычном счёте.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
     function flattenRows(data) {
         const cols = data.cols;
         const at = {};
@@ -618,7 +618,7 @@
             if (r.kind === 'item') {
                 cells = r.cells;
             } else if (r.kind === 'group' && num(get(r.cells, 'col-sum')) !== null) {
-                // Заголовок свёрнутой группы: название лежит в первой, безымянной ячейке
+                
                 const title = (r.cells.find(function (c) { return c && !c.cls; }) || {}).text || '';
                 const sum = get(r.cells, 'col-sum');
                 cells = cols.map(function (c) {
@@ -630,15 +630,15 @@
                     return { text: text, span: 1, cls: c.cls };
                 });
             } else {
-                return;                           // раздел, подраздел, «Итого»
+                return;                           
             }
 
             const qty = num(get(cells, 'col-qty'));
             const price = num(get(cells, 'col-price'));
             const sum = num(get(cells, 'col-sum'));
-            // Один артикул — одна строка, даже если в разделах название написано
-            // по-разному («Кран шаровой ВР/НР 3/4"» и «Кран шаровой ВН-НР 3/4"»):
-            // остаётся название первой встречи. Без артикула сравниваем по названию.
+            
+            
+            
             const sku = get(cells, 'col-sku').trim();
             const key = [sku && sku !== '—' ? sku : get(cells, 'col-name'), get(cells, 'col-brand'),
                 get(cells, 'col-unit'), get(cells, 'col-price')].join('');
@@ -667,10 +667,10 @@
         return { cols: cols, rows: out };
     }
 
-    /**
-     * Один печатный лист (#print_eq_clone / #print_works_clone / таблица
-     * теплопотерь) → один лист книги.
-     */
+     
+ 
+ 
+ 
     function sheetFromNode(node, name, opts) {
         const table = node.querySelector('.inv-table') || node.querySelector('table');
         let data = table ? readTable(table) : null;
@@ -684,11 +684,11 @@
             if (!text) return;
             rows.push({ h: h, cells: [{ v: text, t: 's', s: style, span: n }] });
         };
-        // Ширина листа в знаках — по ней прикидываем, во сколько строк ляжет
-        // длинный текст реквизитов (у объединённой ячейки высота сама не подбирается).
+        
+        
         const sheetChars = cols.reduce(function (a, c) { return a + colWidth(c.cls, [c.title]); }, 0);
 
-        // Строка вида «Поставщик: ООО …»: подпись жирная, значение обычное
+        
         const labelled = function (label, value, h) {
             if (!value) return;
             const text = label + ' ' + value;
@@ -704,13 +704,13 @@
         };
         const blank = function (h) { rows.push({ h: h, cells: [] }); };
 
-        // --- шапка документа ---
-        // Ни логотипов, ни баннеров: сверху сразу реквизиты сторон, как в счёте,
-        // выгруженном из 1С.
+        
+        
+        
         const hdr = node.querySelector('.print-header');
         if (hdr) {
-            // «ЦЕНТРАЛЬНЫЙ ОФИС:» и «РЕКВИЗИТЫ БАНКА:» — подписи блоков печатного бланка,
-            // в строке реквизитов они лишние.
+            
+            
             const dropLabel = function (s) { return String(s || '').replace(/^[^:]{3,30}:,?\s*/, ''); };
             const compName = readText(hdr.querySelector('#hdr_comp_name'));
             const compWeb = readText(hdr.querySelector('#hdr_comp_web'));
@@ -720,15 +720,15 @@
             labelled('Поставщик:', [compName, compAddr, compWeb].filter(Boolean).join(', '), 15);
             if (compBank) wide(compBank, S.plain, 15);
             blank(6);
-            // Кто считал — внизу, у линии подписи: в счёте ответственный тоже стоит там,
-            // и в шапке эта строка была бы вторым таким же упоминанием.
+            
+            
         }
 
-        // --- заголовок документа: «Смета № … от …», как «Счет на оплату № … от …» ---
+        
         const titleEl = node.querySelector('#project_name_edit');
         const projectName = readText(titleEl) || (window.app && app.state ? app.state.projectName : '') || 'Смета';
-        // Номер КП с версией («452712-3»): выгрузка ставит версию до сборки файла
-        // (app.stampKpVersion), поэтому номер совпадает с тем, что уходит клиенту
+        
+        
         const calcId = (window.app && typeof app.kpNumber === 'function') ? app.kpNumber()
             : ((window.app && app.state && app.state.calc_id) ? app.state.calc_id : '');
         const today = new Date().toLocaleDateString('ru-RU');
@@ -743,7 +743,7 @@
         wide(readText(node.querySelector('#doc_summary'), ' · '), S.gray, 15);
         blank(6);
 
-        // --- шапка таблицы ---
+        
         rows.push({
             h: 26,
             cells: cols.map(function (c) {
@@ -752,7 +752,7 @@
         });
         const freeze = rows.length;
 
-        // --- строки сметы ---
+        
         const samples = cols.map(function () { return []; });
         let itemCount = 0;
         data.rows.forEach(function (r) {
@@ -769,7 +769,7 @@
                 if (r.kind === 'group') {
                     const v = num(c.text);
                     const money = (c.cls === 'col-price' || c.cls === 'col-sum');
-                    // Стрелка сворачивания группы — часть интерфейса, в файле она ни о чём
+                    
                     const text = c.text;
                     cells[i] = (v !== null && money)
                         ? { v: v, t: 'n', s: S.grpMoney, span: c.span }
@@ -795,7 +795,7 @@
             rows.push({ cells: cells });
         });
 
-        // --- подвал: итог, сумма прописью и место для подписи ---
+        
         const footer = node.querySelector('.doc-footer');
         const lbl = footer ? footer.querySelector('.total-lbl') : null;
         const val = footer ? footer.querySelector('.total-val') : null;
@@ -816,11 +816,11 @@
             wide('Всего наименований ' + itemCount + ', на сумму '
                 + sum.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' руб.',
                 S.def, 15);
-            // Сумма прописью с чертой — так подписывают бумажный счёт
+            
             rows.push({ h: 16, cells: [{ v: rublesInWords(sum), t: 's', s: S.underline, span: n }] });
         }
 
-        // Место для подписи: линия во всю ширину и подпись мелким под ней
+        
         const masterName = readText(node.querySelector('#print_master_name'));
         const masterPhone = readText(node.querySelector('#print_master_phone'));
         if (n > 2) {
@@ -855,7 +855,7 @@
             if (node.id === 'print_eq_clone') name = 'Оборудование';
             else if (node.id === 'print_works_clone') name = 'Монтажные работы';
             else if (node.id === 'heat_loss_table_page') name = 'Теплопотери';
-            else return;                      // схема — только в PDF
+            else return;                      
             const sheet = sheetFromNode(node, name, opts);
             if (sheet) sheets.push(sheet);
         });
@@ -877,28 +877,28 @@
     }
 
     window.ExcelExport = {
-        /**
-         * Собирает книгу из уже подготовленного #print_bin и отдаёт её браузеру.
-         * opts.flat — списком, как счёт, без разделов (см. flattenRows).
-         */
+         
+ 
+ 
+ 
         saveFromPrintBin: function (fileName, opts) {
             const sheets = collectSheets(opts);
             if (!sheets.length) throw new Error('в смете нет разделов для выгрузки');
             saveBlob(buildWorkbook(sheets), fileName);
             return sheets.length;
         },
-        /**
-         * Книга из готовых листов (формат листа — у sheetXml), а не из печатной
-         * вёрстки сметы. Нужна выгрузкам, у которых сметы нет, — например, таблице
-         * сверки прайса дистрибьютора в админке. S — номера стилей для ячеек.
-         */
+         
+ 
+ 
+ 
+ 
         saveSheets: function (fileName, sheets) {
             if (!sheets || !sheets.length) throw new Error('нет листов для выгрузки');
             saveBlob(buildWorkbook(sheets), fileName);
             return sheets.length;
         },
         styles: S,
-        // для отладки и тестов
+        
         _internals: { collectSheets: collectSheets, buildWorkbook: buildWorkbook, readText: readText, num: num }
     };
 })();

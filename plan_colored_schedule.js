@@ -1,4 +1,4 @@
-/** Экспликация без сетки и контуры помещений с цветной заливкой. */
+ 
 (function () {
   function centerY(line) { return (line.bbox.y0 + line.bbox.y1) / 2; }
 
@@ -55,7 +55,7 @@
     return tile;
   }
 
-  /** Пробел перед единицей измерения отделяет цифры от «м²». */
+   
   function numericWidth(canvas, x, y, columnGap, h) {
     var max = Math.round(columnGap * 0.62);
     var pix = canvas.getContext('2d').getImageData(x, y, max, h).data;
@@ -77,8 +77,8 @@
     return unit ? unit[0] : Math.round(columnGap * 0.39);
   }
 
-  /** Запятая в мелком шрифте может быть одним пикселем ниже цифр.
-   * Tesseract теряет такой знак, поэтому проверяем штрих в просвете между цифрами. */
+   
+ 
   function decimalPosition(canvas, x, y, w, h) {
     var pixels = canvas.getContext('2d').getImageData(x, y, w, h + 1).data;
     var groups = [], start = -1;
@@ -131,8 +131,8 @@
         else { add(+text, 0.65); add(+text / 10, 0.8); add(+text / 100, 0.4); }
       }
     }
-    // В обзорном OCR мелкая запятая часто исчезает. Эти варианты допустимы только
-    // при согласии с суммой таблицы и масштабом цветных контуров.
+    
+    
     var whole = line.text.trim().match(/^(\d{1,4})(?=\s*[мm]|\s*$)/i);
     if (whole) {
       if (point && whole[1].length === point.digits) add(+whole[1] / 10 ** point.decimals, 1.8, true);
@@ -208,8 +208,8 @@
         if (dd < best) { best = dd; marks[p] = c + 1; }
       }
     }
-    // У цветной выноски может быть тот же оттенок, что у другой комнаты.
-    // Сохраняем цвет только там, где он связан с широкой областью заливки.
+    
+    
     var filled = new Uint8Array(count), queue = new Int32Array(count), end = 0;
     for (var y0c = 2; y0c < h - 2; y0c++) for (var x0c = 2; x0c < w - 2; x0c++) {
       var index = y0c * w + x0c, tone = marks[index];
@@ -226,7 +226,7 @@
       }
     }
     marks = filled;
-    // Размеры и ступени прерывают цвет заливки на несколько пикселей.
+    
     function close(vertical) {
       for (var line = 0; line < (vertical ? w : h); line++) {
         var last = -1, color = 0, start = vertical ? line : line * w, stride = vertical ? w : 1;
@@ -267,7 +267,7 @@
       var right = x0 + cols.findLastIndex(function (n) { return n >= rows.length * 0.26; });
       var top = y0 + rows.findIndex(function (n) { return n >= cols.length * 0.26; });
       var bottom = y0 + rows.findLastIndex(function (n) { return n >= cols.length * 0.26; });
-      // Тонкие цветовые перемычки от размеров и рамок не считаем продолжением контура.
+      
       var cx = sx / q0.length, cy = sy / q0.length;
       q0 = q0.filter(function (p) {
         var px = p % w, py = (p / w) | 0;
@@ -313,8 +313,8 @@
             perimeterError = Math.min.apply(null, row.perimeters.map(function (p) {
               var scaled = Math.abs(Math.log(perimeter / (p * ppm)));
               if (!rectangular) return scaled + Math.abs(Math.log(compactness * Math.sqrt(area.value) / p));
-              // Для прямоугольной заливки площадь и периметр независимо задают
-              // отношение длин сторон. Оно различает близкие по площади зоны.
+              
+              
               var half = p / 4, delta = Math.sqrt(Math.max(0, half * half - area.value));
               var longSide = half + delta, expectedAspect = longSide * longSide / area.value;
               var aspect = Math.max(width, height) / Math.min(width, height);
@@ -377,8 +377,8 @@
     var totals = await areaVotes(canvas, table.total, table, recognize);
     var match = matchAreas(rows, totals, color.regions, 0);
     if (!match && scaleRead) {
-      // Когда OCR теряет точку, общий масштаб по размерным линиям исключает
-      // неверный порядок величины ещё до проверки суммы экспликации.
+      
+      
       var scale = await scaleRead;
       if (scale && scale.n >= 3) match = matchAreas(rows, totals, color.regions, scale.ppm * color.k);
     }

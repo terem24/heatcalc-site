@@ -1,23 +1,23 @@
-/**
- * pay_readiness.js — вкладка «Воронка оплат» и отчёт о готовности платить в панели управления (только владелец).
- *
- * Вверху отчёт по дате регистрации и итоги по дате оплаты. Ниже собираем из базы
- * воронку «пришёл → работает → отправляет КП → просит оплату → оплатил», режет её по роли
- * (продавец / монтажник), региону и дистрибьютору, ставит каждому человеку балл «жара» и
- * считает потенциальную выручку при ценах, которые владелец вводит тут же.
- *
- * Для отчёта читаем users, estimates, shared_invoices, paywall_events,
- * subscription_payments, distributors. Загружается лениво (HC_LAZY.pay_readiness).
- *
- * Связи таблиц (проверено по базе): estimates.user_id = users.id, а
- * shared_invoices.user_id = users.auth_user_id — это разные ключи.
- *
- * Расчёт вынесен в analyze(): чистая функция от выгрузки, её гоняет
- * scratch/smoke_pay_readiness.js без браузера и базы.
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 const PayReadiness = {
     DAY: 86400000,
-    // Свои цены для калькулятора выручки; только в этом браузере, в базу не пишутся
+    
     LS_KEY: 'pay_readiness_inputs',
     DEFAULTS: { proPrice: 1290, shopPrice: 5900, conv: 20 },
 
@@ -27,10 +27,10 @@ const PayReadiness = {
     _view: null,
     _heatFilter: 'hot',
 
-    // ── баллы «жара» ──────────────────────────────────────────────────
-    // Правило нарочно простое, чтобы владелец мог его пересказать:
-    //   смета за 30 дней: 1+ → 2 балла, 3+ → 3;  КП или счёт отправлен → 3;
-    //   зашёл в 3+ разных дня → 2;  был за последние 7 дней → 1;  смета от 500 тыс. ₽ → 1.
+    
+    
+    
+    
     HOT_FROM: 6,
     WARM_FROM: 3,
 
@@ -63,7 +63,7 @@ const PayReadiness = {
         return 'unknown';
     },
     ROLE_LABEL: { seller: 'Продавец', installer: 'Монтажник', both: 'Продавец и монтажник', unknown: 'Не указано' },
-    // Кому что предлагать: магазину — тариф магазина, монтажнику — «Профи»
+    
     OFFER: { seller: 'shop', both: 'shop', installer: 'pro', unknown: 'pro' },
 
     median: function (arr) {
@@ -73,12 +73,12 @@ const PayReadiness = {
         return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
     },
 
-    /**
-     * Из сырой выгрузки — всё, что рисует вкладка.
-     * raw = { users, estimates, invoices, payments, distributors, now }
-     */
-    // События до q1 оставляем без привязки. Номер сам по себе не уникален:
-    // для открытия сметы обязательно проверяем и её владельца.
+     
+ 
+ 
+ 
+    
+    
     eventOf: function (e) {
         const [src, encoded] = String(e.src || '').split('|q1:');
         if (encoded == null || !src.startsWith('КП · ')) return e;
@@ -196,12 +196,12 @@ const PayReadiness = {
         };
     },
 
-    /**
-     * Путь к оплате по журналу paywall_events: сколько РАЗНЫХ людей на каждом шаге и из каких
-     * мест они пришли. null — журнала нет (миграция 20261025_paywall_events.sql не выполнена).
-     * «Я оплатил» и «Оплатили» берём из тех же оплат, что и воронка выше, — но только среди тех,
-     * кто вообще попал в журнал, иначе проценты шага к шагу не сойдутся.
-     */
+     
+ 
+ 
+ 
+ 
+ 
     pathOf: function (events, people) {
         if (!events) return null;
         events = events.filter(e => !e.src?.startsWith('КП · заявка · ') && !e.src?.startsWith('КП · ответ · ') && !e.src?.startsWith('КП · возврат · '));
@@ -228,11 +228,11 @@ const PayReadiness = {
         return { steps, srcs, first, total: events.length };
     },
 
-    /**
-     * Потенциальная выручка в месяц.
-     * Профи платят монтажники (и все без роли) из горячих и тёплых × конверсия;
-     * тариф магазина — по дистрибьюторам, где есть хотя бы двое горячих/тёплых продавцов.
-     */
+     
+ 
+ 
+ 
+ 
     forecast: function (a, inp) {
         const conv = Math.max(0, Math.min(100, +inp.conv || 0)) / 100;
         const live = p => p.level !== 'cold';
@@ -245,8 +245,8 @@ const PayReadiness = {
         return { proPool, shopPool, proN, shopN, pro, shop, total: pro + shop };
     },
 
-    // Считаем людей по дате регистрации. У оплаты есть ещё свой календарь:
-    // продление старого клиента входит в поступления периода, но не в конверсию новичков.
+    
+    
     _days: 30,
     _segment: 'all',
     salesOf: function (raw, days, segment, now, stages) {
@@ -306,8 +306,8 @@ const PayReadiness = {
         };
     },
 
-    // Считаем людей, а не сеансы. Источник старых pay_open неизвестен,
-    // поэтому общий журнал хранит их, а кнопки КП считаем с новой разметки.
+    
+    
     quoteOf: function (raw, days, segment, now, stages) {
         if (!raw.events) return null;
         const msk = 3 * 3600000;
@@ -319,8 +319,8 @@ const PayReadiness = {
             users.set(u.id, u);
             if (u.auth_user_id) auth.set(u.auth_user_id, u.id);
         }
-        // При ручном подтверждении время paid_at выставлено в 12:00
-        // выбранной даты, для порядка шагов используем время создания заявки.
+        
+        
         const day = t => Math.floor((t + msk) / this.DAY);
         const byUser = id => users.has(id) ? id : auth.get(id);
         const first = (map, key, time) => map.set(key, Math.min(time, map.get(key) ?? Infinity));
@@ -335,7 +335,7 @@ const PayReadiness = {
             const e = this.eventOf(event);
             const id = byUser(e.user_id), t = Date.parse(e.created_at);
             if (!id || !Number.isFinite(t) || t < start || t > now) continue;
-            // Один ответ на человека за период, даже после смены браузера.
+            
             if (e.kind === 'seen') {
                 if (e.src?.startsWith('КП · возврат · ') && e.snapshot?.calc) {
                     const [token,action,no,value,plan] = e.src.slice('КП · возврат · '.length).split(':');
@@ -382,12 +382,12 @@ const PayReadiness = {
             all.clicks.add(b.id);
             split[b.group].clicks.add(b.id);
         }
-        // Даже более поздняя оплата того же тарифа из кабинета не относится
-        // к КП без связи с конкретной заявкой этого же аккаунта.
+        
+        
         for (const x of raw.payments || []) {
             const id = byUser(x.user_id);
             const request = requestEvents.get(id + '|' + x.id);
-            // Один клиент может открыть окно оплаты для нескольких объектов в один день.
+            
             const click = intent.get(id + '|' + x.plan)?.find(b => b.t <= Date.parse(x.created_at)
                 && (!request || !b.snapshot || b.snapshot.calc === request.calc));
             const linked = links.get(id + '|' + x.id);
@@ -427,16 +427,16 @@ const PayReadiness = {
         return { views: views.size, legacy: legacy.size, ...totals(all), object: totals(split.object), sub: totals(split.sub) };
     },
 
-    // Считаем только явную цепочку карточка → окно → заявка. Порядок
-    // строк в журнале произвольный, а запросы браузера могут идти параллельно.
+    
+    
     collectReturns: function (rows, payments, byUser, day, now, stages) {
         const people = new Map(), visits = new Map(), opens = new Map(), requests = new Map();
         const remember = (id, item) => {
             if (!people.has(id)) people.set(id, []);
             people.get(id).push(item);
         };
-        // Сопоставляем показ с действием по человеку, расчёту и номеру показа.
-        // Старые возвраты остаются в продажах, но не попадают в числитель доли.
+        
+        
         const shown = new Set();
         for (const r of rows) {
             if (r.action === 'shown') shown.add(r.visit);
@@ -451,8 +451,8 @@ const PayReadiness = {
         }
         for (const r of rows) {
             if (r.action !== 'open' || !visits.has(r.visit) || !r.attempt || !r.plan || !['object','sub'].includes(r.group)) continue;
-            // Человек может вернуться к разным объектам через разные кнопки.
-            // Сохраняем кнопку конкретного перехода до подтверждения его заявки.
+            
+            
             const via = visits.get(r.visit).action;
             opens.set(r.attempt,{...r,via});
             remember(r.id,{kind:'open', via, group:r.group, plan:r.plan, t:r.t, snapshot:r.snapshot});
@@ -463,8 +463,8 @@ const PayReadiness = {
             if (r.action === 'link') remember(r.id,{kind:'link', via:o.via, group:o.group, plan:o.plan, t:r.t, snapshot:r.snapshot});
             if (r.action === 'request' && r.request) requests.set(r.id + '|' + r.request,{...o,recorded:r.t});
         }
-        // Для конверсии нужны уникальные покупатели, для выручки — все
-        // подтверждённые платежи. Один номер заявки учитываем только один раз.
+        
+        
         const accounted = new Set();
         for (const p of payments || []) {
             const id = byUser(p.user_id), o = requests.get(id + '|' + p.id);
@@ -874,7 +874,7 @@ const PayReadiness = {
         }
     },
 
-    // ── загрузка ──────────────────────────────────────────────────────
+    
     load: async function (force) {
         if (this._data && !force) return this._data;
         if (this._loading) return this._loading;
@@ -882,8 +882,8 @@ const PayReadiness = {
         this._loading = (async () => {
             try {
                 if (typeof supabaseClient === 'undefined' || !supabaseClient) throw new Error('нет связи с базой');
-                // PostgREST ограничивает одну страницу. Читаем журнал до конца
-                // в стабильном порядке, не показываем частичные итоги как полные.
+                
+                
                 const q = async (table, cols) => {
                     try {
                         const { rows, capped } = await app.fetchAllRows(table, cols, { order: 'id' });
@@ -899,8 +899,8 @@ const PayReadiness = {
                     q('distributors', 'id, company_name'),
                     q('paywall_events', 'user_id, kind, src, created_at')
                 ]);
-                // Экономия «Бюджетнее» по последней смете (таблица offer_savings, пишет bench/cheaper_offer.js).
-                // Нет таблицы или цифр — предложение уходит без строки про экономию.
+                
+                
                 const sv = await supabaseClient.from('offer_savings').select('user_id, base_sum, cheap_sum, save_rub, save_pct').limit(5000);
                 this._savings = {};
                 if (!sv.error) (sv.data || []).forEach(x => { this._savings[x.user_id] = x; });
@@ -908,7 +908,7 @@ const PayReadiness = {
                 if (e.error) throw e.error;
                 if (i.error) throw i.error;
                 if (d.error) throw d.error;
-                // Таблицы оплат может не быть (миграция subscription_payments) — это не ошибка вкладки
+                
                 this._data = this.analyze({
                     users: u.data, estimates: e.data, invoices: i.data,
                     payments: p.error ? null : p.data, distributors: d.data,
@@ -925,9 +925,9 @@ const PayReadiness = {
         return this._loading;
     },
 
-    // ── отрисовка ─────────────────────────────────────────────────────
-    // Оформление — общее для админки: .ad-card, .admin-stat-grid, .ad-chip, .admin-btn;
-    // своё только для таблиц и воронки (.pr-* в style.css).
+    
+    
+    
     _groupBy: 'role',
 
     esc: function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); },
@@ -938,8 +938,8 @@ const PayReadiness = {
         let saved = {};
         try { saved = JSON.parse(localStorage.getItem(this.LS_KEY) || '{}') || {}; } catch (e) { }
         const inp = Object.assign({}, this.DEFAULTS, saved);
-        // Цена Профи — всегда из «Оплаты подписки» (месячный тариф, без региона и акций),
-        // чтобы расчёт не расходился с тем, что видят люди. Руками её тут не правят
+        
+        
         const mp = this.proMonthPrice();
         if (mp > 0) { inp.proPrice = mp; inp.proFromSettings = true; }
         return inp;
@@ -1085,11 +1085,11 @@ const PayReadiness = {
             ${cur}`;
     },
 
-    // ── «Предложить»: готовое сообщение с преимуществами и ссылками на оплату ──
-    // Цены и ссылки — те же, что видит сам человек в окне тарифа: Subscription.resolve
-    // с его регионом (региональная цена и действующая акция учитываются).
-    // Магазинного тарифа в «Оплате подписки» пока нет, поэтому продавцу тоже уходит «Профи»,
-    // но с перечнем преимуществ именно для продавца.
+    
+    
+    
+    
+    
     LS_SENT: 'pay_readiness_offers',
 
     sentMap: function () {
@@ -1103,10 +1103,10 @@ const PayReadiness = {
         return `<button type="button" class="admin-btn" onclick="PayReadiness.openOffer('${this.esc(p.id)}')">Предложить</button>${mark}`;
     },
 
-    // Ссылка, по которой сайт сам открывает окно оплаты выбранного тарифа (app.openPayFromUrl)
+    
     PAY_LINK: 'https://heatcalc.ru/?pay=',
 
-    // Что даёт каждая функция — для человека, а не для таблицы тарифов. Ключи — id функций.
+    
     OFFER_PERKS: {
         rommer: 'ROMMER и аналоги: смету можно сделать дешевле или дороже в один клик',
         terem: 'Поиск по всему прайсу: нашли позицию и сразу добавили в смету',
@@ -1119,7 +1119,7 @@ const PayReadiness = {
         disc1c: 'Скидка клиенту прямо в КП: без ручных пересчётов'
     },
 
-    // В сообщении — не больше трёх выгод, каждая отдельной строкой
+    
     OFFER_PERKS_MAX: 3,
 
     plural: function (n, one, few, many) {
@@ -1129,20 +1129,20 @@ const PayReadiness = {
         return b === 1 ? one : many;
     },
 
-    // Текст для человека p. Возвращает { text, missing } — missing: тарифы без ссылки на оплату
+    
     offerText: function (p) {
         const S = (typeof Subscription !== 'undefined') ? Subscription : null;
         const account = (p.role === 'seller' || p.role === 'both') ? 'seller' : 'installer';
         const lines = [];
-        // Структура: зачем это человеку → что меняется для его работы → цена со ссылкой → одно действие.
-        // Цифры из его истории (сметы, КП) не пишем: клиенту это не интересно, он хочет выгоду.
+        
+        
         lines.push(p.first ? 'Здравствуйте, ' + p.first + '!' : 'Здравствуйте!');
         lines.push('');
         const used = p.est30 > 0 || p.invoices > 0;
         lines.push(used
             ? 'Вы уже считаете в HeatCalc — значит, инструмент вам подходит. «Профи» добавляет то, что экономит время на каждом объекте:'
             : 'HeatCalc уже считает теплопотери и подбирает оборудование. «Профи» добавляет то, что экономит время на каждом объекте:');
-        // Личная цифра: сколько стоила бы последняя смета в «Бюджетнее». Только если она посчитана и больше нуля
+        
         const sv = this._savings && this._savings[p.id];
         if (sv && +sv.save_rub > 0) {
             const rub = Math.round(+sv.save_rub).toLocaleString('ru-RU');
@@ -1203,8 +1203,8 @@ const PayReadiness = {
                 <span id="pr_offer_status" class="ad-card-note" style="padding:0;"></span>
             </div></div>`;
         document.body.appendChild(el);
-        // Экономия считается сейчас, по последней смете этого пользователя. Текст обновляется, если
-        // владелец ещё не правил его руками.
+        
+        
         this.offerStatus('Считаю экономию по смете…');
         this.probeSaving(p).then(r => {
             if (this._offerFor !== p) return;
@@ -1217,8 +1217,8 @@ const PayReadiness = {
         });
     },
 
-    // Последняя смета пользователя → скрытый расчёт в песочнице (probe.js) → таблица offer_savings.
-    // Возвращает строку экономии, null — если сметы нет, { error } — если не получилось.
+    
+    
     probeSaving: async function (p) {
         try {
             const { data: est, error } = await supabaseClient.from('estimates')
@@ -1244,8 +1244,8 @@ const PayReadiness = {
         }
     },
 
-    // Скрытый iframe с index.html?probe=1: отдаёт ему смету, получает base и cheap. Сохранённую смету
-    // калькулятора он не трогает (см. probe.js и скрипт в <head> index.html).
+    
+    
     runProbe: function (state) {
         return new Promise((resolve) => {
             const id = Math.random().toString(36).slice(2);
@@ -1298,11 +1298,11 @@ const PayReadiness = {
         }
     },
 
-    // Личное сообщение в «Сообщения» человека; дальше как у sendAdminMessage: пуш получателю
+    
     sendOffer: async function () {
         const p = this._offerFor, ta = document.getElementById('pr_offer_text');
         if (!p || !ta || !ta.value.trim()) return;
-        // _currentUserRow заполняется только при загрузке своих смет — берём строку так же, как переписка
+        
         const me = (typeof app !== 'undefined') && (app._meRow || app._currentUserRow || await app.resolveMeRow());
         if (!me || !me.id) { this.offerStatus('Не нашёл вашу учётную запись — скопируйте текст и отправьте вручную.'); return; }
         this.offerStatus('Отправляю…');
@@ -1321,15 +1321,15 @@ const PayReadiness = {
         }
     },
 
-    // Горячие, которым ещё не предлагали и у кого ещё нет Профи
+    
     bulkTargets: function () {
         if (!this._data) return [];
         const sent = this.sentMap();
         return this._data.people.filter(p => p.level === 'hot' && p.type !== 'pro' && !sent[p.id]);
     },
 
-    // Каждому — своё сообщение (имя, их сметы и КП, цена с учётом региона), как из окна «Предложить»,
-    // только разом. Спрашиваем подтверждение с числом получателей; повторно тем же людям не уходит.
+    
+    
     bulkOffer: async function () {
         const list = this.bulkTargets();
         if (!list.length) return;

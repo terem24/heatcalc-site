@@ -1,31 +1,31 @@
-/**
- * plan_fit.js — расстановка мебели и подгонка радиаторов в 3D без пересечений со стенами.
- *
- * Чистая геометрия без three.js и DOM: работает в браузере (window.PlanFit) и в Node (bench/furniture.js).
- * Все размеры в метрах, координаты (x, z) — как в plan_3d.js.
- *
- * Правило (CLAUDE.md, «Расстановка в 3D»): мебель и приборы не пересекают стены, перегородки и друг друга,
- * не загораживают двери и окна. Пересечение — ошибка расстановки, а не «допустимо»: если места нет,
- * предмет не ставится совсем.
- *
- * Данные: room = { pts: [[x,z]...] } — контур комнаты по внутренним граням стен;
- * fl = { walls: [{ a:[x,z], b:[x,z], t, ops:[{ o, w, h, sill, k }] }], rads: [{ x, y, w, ang }] }.
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function (root) {
   'use strict';
 
-  var EPS_WALL = 0.03;     // допустимое «касание» стены, м
-  var EPS_ITEM = 0.02;     // зазор между предметами
+  var EPS_WALL = 0.03;     
+  var EPS_ITEM = 0.02;     
 
   function dot(a, b) { return a[0] * b[0] + a[1] * b[1]; }
   function len2(a) { return Math.hypot(a[0], a[1]); }
 
-  /** Прямоугольник стены с толщиной: четыре угла. */
+   
   function wallQuad(w) {
     var dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, h = (w.t || 0.15) / 2;
     return [[w.a[0] - uz * h, w.a[1] + ux * h], [w.b[0] - uz * h, w.b[1] + ux * h], [w.b[0] + uz * h, w.b[1] - ux * h], [w.a[0] + uz * h, w.a[1] - ux * h]];
   }
-  /** Прямоугольник от точки E0 вдоль u на [s0, s0+w] и по нормали n на [v0, v0+d]. */
+   
   function rectOf(E0, u, n, s0, w, d, v0) {
     v0 = v0 || 0;
     var o = [E0[0] + u[0] * s0 + n[0] * v0, E0[1] + u[1] * s0 + n[1] * v0];
@@ -38,7 +38,7 @@
     }
   }
   function proj(P, ax) { var lo = 1e18, hi = -1e18; P.forEach(function (p) { var v = dot(p, ax); if (v < lo) lo = v; if (v > hi) hi = v; }); return [lo, hi]; }
-  /** Выпуклые многоугольники пересекаются глубже, чем на eps (SAT). */
+   
   function overlap(P, Q, eps) {
     var ax = [], i;
     axesOf(P, ax); axesOf(Q, ax);
@@ -61,7 +61,7 @@
   }
   function distPoly(p, P) { var d = 1e18, i; for (i = 0; i < P.length; i++) d = Math.min(d, distSeg(p, P[i], P[(i + 1) % P.length])); return d; }
 
-  /** Контур без лишних вершин: подряд идущие стороны на одной прямой сливаются. */
+   
   function mergeCollinear(pts) {
     var P = pts.slice(), changed = true, i;
     while (changed && P.length > 3) {
@@ -74,7 +74,7 @@
     }
     return P;
   }
-  /** Стороны контура: начало, длина, направление и нормаль внутрь комнаты. */
+   
   function edgesOf(pts) {
     var P = mergeCollinear(pts), A = area(P), out = [], i;
     for (i = 0; i < P.length; i++) {
@@ -88,7 +88,7 @@
     return { P: P, edges: out };
   }
 
-  /** Запретные зоны: перед дверями и воротами (полотно открывается в обе стороны), перед окнами (для высоких предметов), у радиаторов. */
+   
   function keepouts(fl) {
     var door = [], win = [], rad = [];
     (fl.walls || []).forEach(function (w) {
@@ -106,7 +106,7 @@
     return { door: door, win: win, rad: rad };
   }
 
-  /** Допустим ли предмет-прямоугольник: внутри комнаты, не в стенах, не в проходах, не на других предметах. */
+   
   function fits(rect, ctx, tall, margin) {
     var c = [0, 0], i, P = ctx.P;
     rect.forEach(function (p) { c[0] += p[0] / 4; c[1] += p[1] / 4; });
@@ -125,11 +125,11 @@
     return true;
   }
 
-  /**
-   * Поставить блок у стены: перебор сторон (длинные первыми) и положений вдоль них.
-   * spec: { w | ws:[ширины от большей], d, tall, pref: 'center' | 'corner', dirN: нормаль, которой должна смотреть сторона }.
-   * Возвращает { sd: { c, n, len }, w, d, rect } или null.
-   */
+   
+ 
+ 
+ 
+ 
   function place(ctx, spec) {
     var ws = spec.ws || [spec.w], wi, ei, edges = ctx.edges.slice().sort(function (a, b) { return b.l - a.l; });
     for (wi = 0; wi < ws.length; wi++) {
@@ -146,7 +146,7 @@
           if (!best || sc < best.sc) best = { sc: sc, s0: s0, rect: rect };
         }
         if (best) {
-          var upper = spec.name === 'kitchen' ? fits(best.rect, ctx, true) : false;   // верхние шкафы - только если не закрывают окно
+          var upper = spec.name === 'kitchen' ? fits(best.rect, ctx, true) : false;   
           ctx.taken.push(best.rect);
           return { sd: { c: [e.a[0] + e.u[0] * (best.s0 + w / 2), e.a[1] + e.u[1] * (best.s0 + w / 2)], n: e.n, len: e.l }, w: w, d: spec.d, rect: best.rect, upper: upper };
         }
@@ -155,7 +155,7 @@
     return null;
   }
 
-  /** Отдельно стоящий предмет (обеденный стол со стульями): точка с наибольшим запасом до стен. */
+   
   function placeFree(ctx, spec) {
     var xs = ctx.P.map(function (p) { return p[0]; }), zs = ctx.P.map(function (p) { return p[1]; }), best = null, x, z;
     var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), z0 = Math.min.apply(null, zs), z1 = Math.max.apply(null, zs);
@@ -170,7 +170,7 @@
     return { sd: { c: [best.c[0], best.c[1] - spec.d / 2], n: [0, 1], len: spec.w }, w: spec.w, d: spec.d, rect: best.rect };
   }
 
-  /** Состав по типу комнаты: порядок важен — главное ставится первым и занимает лучшее место. */
+   
   var KINDS = {
     bed: function (area) { return [{ name: 'bed', ws: area >= 12 ? [2.5, 1.7] : [1.7], d: 2.1, tall: true, pref: 'center' }, { name: 'wardrobe', ws: [1.8, 1.2], d: 0.6, tall: true, pref: 'corner' }, { name: 'plant', ws: [0.5], d: 0.5, tall: false, pref: 'corner' }]; },
     kids: function () { return [{ name: 'kbed', ws: [0.95], d: 2.0, tall: true, pref: 'corner' }, { name: 'wardrobe', ws: [1.2, 0.9], d: 0.6, tall: true, pref: 'corner' }, { name: 'desk', ws: [1.2, 0.9], d: 0.65, tall: false, pref: 'corner' }]; },
@@ -196,10 +196,10 @@
     wc: function () { return [{ name: 'bath', ws: [1.7, 1.5], d: 0.75, tall: false, pref: 'corner' }, { name: 'toilet', ws: [0.6], d: 0.7, tall: false, pref: 'corner' }, { name: 'sink', ws: [0.55], d: 0.45, tall: false, pref: 'corner' }]; }
   };
 
-  /**
-   * Расстановка комнаты: список блоков { name, sd, w, d } без пересечений.
-   * kind: ключ KINDS; hasFix - у санузла есть приборы из плана (тогда условные не ставятся).
-   */
+   
+ 
+ 
+ 
   function layout(kind, room, fl, hasFix) {
     if (!KINDS[kind] || (kind === 'wc' && hasFix)) return [];
     var E = edgesOf(room.pts), A = Math.abs(area(E.P));
@@ -220,7 +220,7 @@
     return out;
   }
 
-  /** Проверка расстановки: пересечения с чужими стенами, между собой, выход за контур. Пусто — всё в порядке. */
+   
   function checkBlocks(blocks, room, fl) {
     var issues = [], quads = (fl.walls || []).map(wallQuad), P = mergeCollinear(room.pts);
     blocks.forEach(function (b, i) {
@@ -231,20 +231,20 @@
     return issues;
   }
 
-  /**
-   * Радиатор под окном: не должен входить в перегородки и торцы стен. Берётся самый длинный свободный участок
-   * по длине прибора (не короче 0,35 м), иначе прибор не ставится. host — стена, у которой он стоит (её не считаем).
-   * Возвращает { x, y, w, changed, dropped }.
-   */
+   
+ 
+ 
+ 
+ 
   function fitRad(rd, walls) {
     var a = (rd.ang || 0) * Math.PI / 180, u = [Math.cos(a), Math.sin(a)], n = [-u[1], u[0]];
     var others = walls.filter(function (w) {
       var dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], L = Math.hypot(dx, dz) || 1;
       var par = Math.abs((dx / L) * u[1] - (dz / L) * u[0]) < 0.05;
       var off = Math.abs((rd.x - w.a[0]) * (-dz / L) + (rd.y - w.a[1]) * (dx / L));
-      return !(par && off < (w.t || 0.15) / 2 + 0.25);     // стена, вдоль которой стоит прибор, - хозяин
+      return !(par && off < (w.t || 0.15) / 2 + 0.25);     
     }).map(wallQuad);
-    // дверные и воротные проёмы всех стен (и «своей» тоже): радиатор в проём не ставится
+    
     walls.forEach(function (w) {
       var dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], L = Math.hypot(dx, dz) || 1, wu = [dx / L, dz / L], wn = [-wu[1], wu[0]], t = w.t || 0.15;
       (w.ops || []).forEach(function (o) {
@@ -274,16 +274,16 @@
     return { x: rd.x + u[0] * mid, y: rd.y + u[1] * mid, w: nw, changed: true, dropped: false };
   }
 
-  /** Прямоугольник, сдвинутый на (dx, dz) и повёрнутый вокруг своего центра на rot радиан (как rotation.y в three.js). */
+   
   function moveRect(rect, dx, dz, rot) {
     var c = [0, 0], cs = Math.cos(rot || 0), sn = Math.sin(rot || 0);
     rect.forEach(function (p) { c[0] += p[0] / rect.length; c[1] += p[1] / rect.length; });
     return rect.map(function (p) { var vx = p[0] - c[0], vz = p[1] - c[1]; return [c[0] + dx + vx * cs + vz * sn, c[1] + dz - vx * sn + vz * cs]; });
   }
-  /**
-   * Почему предмет-прямоугольник нельзя поставить сюда: в стене, в проходе двери, у радиатора, на другом предмете, вне комнаты
-   * (высокий - ещё и перед окном). Пустая строка - можно. others - прямоугольники других предметов, zones - комнаты этажа.
-   */
+   
+ 
+ 
+ 
   function whyNot(rect, fl, others, zones, tall) {
     var i, ko = keepouts(fl), quads = (fl.walls || []).map(wallQuad), c = [0, 0];
     for (i = 0; i < quads.length; i++) if (overlap(rect, quads[i], EPS_WALL)) return 'в стене';
@@ -300,11 +300,11 @@
   }
   function canPlace(rect, fl, others, zones, tall) { return !whyNot(rect, fl, others, zones, tall); }
 
-  /**
-   * Куда встанет радиатор длиной w, если вести его к точке pt (м): ближайшая стена, центр прибора на стороне точки,
-   * на расстоянии половины стены и 9 см (так его ставит 3D). Возврат { x, y, ang (град), ok, why }.
-   * Не ok: нет стены рядом, прибор сужается или упирается в проём и перегородку (fitRad), пересекает предмет из others.
-   */
+   
+ 
+ 
+ 
+ 
   function radSnap(pt, w, walls, others) {
     var best = null, bd = 1e18;
     walls.forEach(function (wl) {
@@ -322,7 +322,7 @@
     var res = { x: cx, y: cy, ang: ang, ok: true, why: '' };
     var ft = fitRad({ x: cx, y: cy, w: w, ang: ang }, walls);
     if (ft.dropped || ft.changed) return Object.assign(res, { ok: false, why: 'не помещается: рядом проём, угол или перегородка' });
-    // основание прибора 12 см в глубину, от стены в комнату
+    
     var rc = rectOf([cx, cy], u, n, -w / 2, w, 0.12, -0.06), i;
     for (i = 0; i < (others || []).length; i++) if (overlap(rc, others[i], 0.01)) return Object.assign(res, { ok: false, why: 'мешает предмет мебели' });
     return res;

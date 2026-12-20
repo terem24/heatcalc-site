@@ -1,17 +1,17 @@
 (function() {
-    // 0. Android-приложение: ни баннера, ни веб-аналитики.
-    //    Вопрос «принимаете ли вы cookie» — примета сайта, и в магазине именно
-    //    он первым выдаёт приложение за обёртку вокруг страницы. Согласия здесь
-    //    не спрашиваем, поэтому и счётчик не поднимаем: нет согласия — нет сбора.
-    //    Метку ставит native-ui.js, он подключён раньше и только внутри APK.
+    
+    
+    
+    
+    
     if (window.__HC_NATIVE__) {
         window.initMetrika = function() {};
         return;
     }
 
-    // 0.1 Ответ на плашку — в свой учёт визитов (анонимно, без идентификаторов, кроме
-    //     номера визита): нужно, чтобы админка показывала, у какой доли визитов вообще
-    //     может работать Метрика. Раз на визит и ответ, свои устройства (hc_noc) не пишем.
+    
+    
+    
     function reportConsent() {
         try {
             var val = localStorage.getItem('cookieConsent');
@@ -29,11 +29,11 @@
             }).catch(function() {});
         } catch (e) {}
     }
-    // визит создаётся чуть позже загрузки страницы, поэтому пробуем дважды
+    
     setTimeout(reportConsent, 4000);
     setTimeout(reportConsent, 15000);
 
-    // 1. Define Yandex.Metrika Initialization Function
+    
     window.initMetrika = function() {
         if (window.ymInitialized) return;
         window.ymInitialized = true;
@@ -45,9 +45,9 @@
             k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
         })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=109490947', 'ym');
 
-        // Страница счёта (invoice.html) показывает клиенту смету с названием объекта,
-        // адресом и контактами. Вебвизор записывает видимое на странице, поэтому
-        // там он выключен вместе с картой кликов: считаем только заходы и цели.
+        
+        
+        
         var isInvoicePage = window.location.pathname.indexOf('invoice.html') !== -1;
 
         ym(109490947, 'init', {
@@ -62,22 +62,22 @@
         });
     };
 
-    // 2. Счётчик стартует только после согласия — на всех страницах, включая счёт для
-    //    клиента: политика (п. 7.4) обещает именно это, исключений в ней нет.
+    
+    
     if (localStorage.getItem('cookieConsent') === 'accepted') {
         window.initMetrika();
         return;
     }
 
-    // 3. If not, create and inject the Cookie Consent Banner
+    
     window.addEventListener('DOMContentLoaded', function() {
-        // Double-check just in case DOM loaded after storage check
+        
         if (localStorage.getItem('cookieConsent') === 'accepted') {
             window.initMetrika();
             return;
         }
 
-        // Create style element for the banner
+        
         var style = document.createElement('style');
         style.textContent = `
             .hc-cookie-banner {
@@ -210,7 +210,7 @@
         `;
         document.head.appendChild(style);
 
-        // Create banner element
+        
         var banner = document.createElement('div');
         banner.className = 'hc-cookie-banner';
         banner.innerHTML = `
@@ -230,18 +230,18 @@
         document.body.appendChild(overlay);
         document.body.appendChild(banner);
 
-        // Trigger slide-in animation
+        
         setTimeout(function() {
             banner.classList.add('show');
             overlay.classList.add('show');
         }, 1000);
 
-        // Следующие окна (обучение, плашка про сервер) ждут ответа на куки: показываем по очереди
+        
         function answered() {
             try { window.dispatchEvent(new Event('hc:cookie-answered')); } catch (e) {}
         }
 
-        // Bind Accept Event
+        
         document.getElementById('hc-cookie-accept').addEventListener('click', function() {
             localStorage.setItem('cookieConsent', 'accepted');
             banner.classList.remove('show');
@@ -255,7 +255,7 @@
             answered();
         });
 
-        // Bind Decline Event
+        
         document.getElementById('hc-cookie-decline').addEventListener('click', function() {
             localStorage.setItem('cookieConsent', 'declined');
             banner.classList.remove('show');

@@ -1,18 +1,18 @@
-/**
- * plan_revit.js — ручное рисование стен «как в Revit»: лента с контекстной вкладкой «Изменить | Размещение стен»,
- * панель параметров (линия привязки, цепочка, смещение), строка состояния, палитра свойств, выбор рамкой
- * (слева направо — внутри, справа налево — с пересечением), Tab по цепочке, ручки на концах, временные размеры
- * (клик по числу — ввод), инструменты правки: переместить, копировать, повернуть, зеркало, подобие, выровнять,
- * подрезать, разделить, удалить, рулетка, прямоугольник. Масштаб колесом, панорама средней кнопкой.
- *
- * Сами стены, привязки и предпросмотр рисования живут в plan_walls.js (его внутренности — через G.WI).
- * Подключается после plan_walls.js и ничего не делает, если у пользователя нет доступа к стенам.
- *
- * Горячие клавиши — двухбуквенные, как в Revit (клавиша по физическому положению, раскладка не важна):
- * WA стена, RC прямоугольник, WN окно, DR дверь, MV переместить, CO копировать, RO повернуть, MM зеркало (ось —
- * стена), DM зеркало (рисовать ось), OF подобие, AL выровнять, TR подрезать, SL разделить, DE удалить, DI рулетка,
- * ZE показать всё. Esc — выйти из инструмента в «Изменить».
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function (G) {
   'use strict';
   if (!G.WI || !G.wallsEnabled) return;
@@ -24,7 +24,7 @@
   function ppm() { return W.ppm(); }
   function r1(x) { return Math.round(x * 10) / 10; }
 
-  // ── состояние ───────────────────────────────────────────────────────
+  
   var MINE = { select: 1, rect: 1, move: 1, copy: 1, rotate: 1, mirror: 1, mirrorDraw: 1, offset: 1, align: 1, trim: 1, split: 1, measure: 1 };
   var NEEDSEL = { move: 1, copy: 1, rotate: 1, mirror: 1, mirrorDraw: 1 };
   var rv = {
@@ -33,7 +33,7 @@
     tmp: null, meas: null, sd: null, dimBoxes: [], ctx: null, ang: 0, seqBuf: '', seqTimer: 0
   };
   var inSet = false;
-  // готовые типоразмеры проёмов: [название, вид, ширина, высота, подоконник], м
+  
   var PRESETS = {
     win: [['Окно 1,5 x 1,4', 'win', 1.5, 1.4, 0.8], ['Окно 1,2 x 1,4', 'win', 1.2, 1.4, 0.8], ['Окно 0,9 x 1,2', 'win', 0.9, 1.2, 0.9],
       ['Панорамное 3,0 x 2,2 (от пола)', 'win', 3, 2.2, 0], ['Панорамное 4,0 x 2,4 (от пола)', 'win', 4, 2.4, 0], ['Витраж 5,0 x 2,6 (от пола)', 'win', 5, 2.6, 0]],
@@ -54,7 +54,7 @@
     split: 'Разделить', measure: 'Рулетка', legacy: 'Размер'
   };
 
-  // ── геометрия ───────────────────────────────────────────────────────
+  
   function unit(w) { var l = dist(w.a, w.b) || 1; return [(w.b[0] - w.a[0]) / l, (w.b[1] - w.a[1]) / l]; }
   function quad(w, ex) {
     var u = unit(w), h = W.thickPx(w) / 2 + (ex || 0);
@@ -70,7 +70,7 @@
     return function (p) { var x = p[0] - c[0], y = p[1] - c[1]; return [c[0] + x * co - y * si, c[1] + x * si + y * co]; };
   }
   function moveFn(dx, dy) { return function (p) { return [p[0] + dx, p[1] + dy]; }; }
-  function segRect(a, b, r) {   // отрезок пересекает прямоугольник r = [x0,y0,x1,y1]
+  function segRect(a, b, r) {   
     function inR(p) { return p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]; }
     if (inR(a) || inR(b)) return true;
     var c = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
@@ -88,7 +88,7 @@
     return p.length ? W.bboxOf(p) : null;
   }
 
-  // ── выбор ───────────────────────────────────────────────────────────
+  
   function wById(id) { return W.wallById(id); }
   function selWalls() { return rv.sel.map(wById).filter(Boolean); }
   function cleanSel() {
@@ -105,7 +105,7 @@
     if (wi >= 0) return { t: 'w', id: W.walls()[wi].id, i: wi };
     return null;
   }
-  /** Цепочка по Tab: стены, связанные через узлы, в которых сходятся ровно две стены. */
+   
   function chainOf(id) {
     var ws = W.walls(), out = {}, stack = [id];
     function at(pt) { return ws.filter(function (w) { return W.ptEq(w.a, pt) || W.ptEq(w.b, pt); }); }
@@ -140,13 +140,13 @@
     merge(rv.sel, ws); merge(rv.selO, os);
   }
 
-  // ── правка геометрии ────────────────────────────────────────────────
+  
   function fw() { return G.F(); }
-  /**
-   * Преобразовать выбранные стены функцией T (перенос, поворот, отражение). Копия — новые стены вместе с проёмами.
-   * Перенос: узлы выбранных стен тянут за собой примыкающие стены (они растягиваются), концы чужих стен на теле
-   * выбранной переезжают на её новую линию; проёмы выбранных стен едут вместе с ними.
-   */
+   
+ 
+ 
+ 
+ 
   function transformSel(ids, T, copy) {
     var ws = W.walls(), set = {};
     ids.forEach(function (i) { set[i] = 1; });
@@ -189,7 +189,7 @@
       var V = W.lineInter(r.oth, r.pt, T(r.A), T(r.B));
       if (V && dist(V, r.pt) < 1e5) r.o[r.e] = [r1(V[0]), r1(V[1])];
     });
-    // проёмы растянутых стен остаются на месте от неподвижного конца
+    
     before.forEach(function (bf) {
       var w = bf.w, nl = dist(w.a, w.b);
       if (Math.abs(nl - bf.l) < 0.5) return;
@@ -244,7 +244,7 @@
     fw().openings = W.ops().filter(function (o) { return o.wid !== w.id || (o.o - o.w / 2 >= 0 && o.o + o.w / 2 <= nl); });
   }
 
-  // ── вид: масштаб колесом, панорама средней кнопкой ──────────────────
+  
   var view = { z: 1, x: 0, y: 0 };
   function applyView() {
     if (view.z === 1 && !view.x && !view.y) { cv.style.transform = ''; cv.style.transformOrigin = ''; cvbox.style.overflow = ''; return; }
@@ -284,7 +284,7 @@
   });
   window.addEventListener('mouseup', function (e) { if (pan && e.button === 1) { pan = null; cv.style.cursor = ''; } });
 
-  // ── интерфейс: лента, параметры, строка состояния, свойства ─────────
+  
   var css = document.createElement('style');
   css.textContent = [
     '.rv{font:12px "Segoe UI",system-ui,sans-serif;color:var(--text-main,#e5e7eb);background:var(--surface,#1f2229);border:1px solid var(--border,#3a3f4a);border-radius:6px;margin:0 0 6px;position:relative;z-index:6;user-select:none}',
@@ -525,7 +525,7 @@
     return '';
   }
 
-  // палитра свойств
+  
   var propSig = '';
   function syncProps() {
     var show = G.mode === 'wall' && (rv.tool === 'select' || rv.phase === 'pick') && (rv.sel.length || rv.selO.length);
@@ -578,11 +578,11 @@
     propSig = ''; G.draw();
   });
 
-  // ── переключение инструментов ───────────────────────────────────────
+  
   function cancelOp() { rv.phase = ''; rv.base = null; rv.typed = ''; rv.tmp = null; rv.sd = null; rv.cur = null; }
   function setTool(t) {
     cancelOp();
-    if (t === rv.tool && t !== 'select' && !NEEDSEL[t]) { /* повторный щелчок — перезапуск */ }
+    if (t === rv.tool && t !== 'select' && !NEEDSEL[t]) {   }
     rv.tool = t;
     inSet = true;
     try {
@@ -611,7 +611,7 @@
     if (t === 'rect') return 'c1';
     return '';
   }
-  // старые вызовы из панели шага «Стены» (wzBody): синхронизируем свой инструмент
+  
   var oTool = G.wallsTool, oKind = G.wallsKind, oStart = G.wallsStart, oOnMode = G.wallsOnMode;
   G.wallsTool = function (t) {
     oTool(t);
@@ -627,7 +627,7 @@
   };
   var oSetTool = W.setTool;
 
-  // ── указатель ───────────────────────────────────────────────────────
+  
   function ev(e) { return G.evPt(e); }
   function snapP(raw, e, from) { return W.snap(raw, from || null, e.altKey, !!(from && e.shiftKey)); }
   function inBox(e) { return e.target === cv; }
@@ -639,10 +639,10 @@
     closeMenu();
     e.stopImmediatePropagation();
     var raw = ev(e);
-    // ручки и тело выбранной стены: только в «Изменить»
+    
     if (rv.tool === 'select') {
       var kc = kk();
-      // клик по числу временного размера
+      
       var px = raw[0] * kc, py = raw[1] * kc;
       for (var i = 0; i < rv.dimBoxes.length; i++) {
         var b = rv.dimBoxes[i];
@@ -694,7 +694,7 @@
     if (sd.body) {
       var base = JSON.parse(sd.base); fw().walls = base; fw().openings = JSON.parse(sd.ops);
       var dx = raw[0] - sd.raw0[0], dy = raw[1] - sd.raw0[1], g = W.GRID_M * ppm();
-      if (sd.ids.length === 1) {   // одна стена тянется поперёк себя, углы остаются прямыми
+      if (sd.ids.length === 1) {   
         var s0 = wById(sd.ids[0]), u = unit(s0), d = (dx * -u[1] + dy * u[0]);
         d = Math.round(d / g) * g; sd.moved = d !== 0;
         if (d) W.moveWallBy(W.wallIndexById(sd.ids[0]), d);
@@ -766,7 +766,7 @@
   cvbox.addEventListener('dblclick', onDbl, true);
   cvbox.addEventListener('contextmenu', onCtx, true);
 
-  // контекстное меню
+  
   var menuEl = null;
   function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
   function openMenu(x, y, h) {
@@ -814,7 +814,7 @@
     el.textContent = 'X: ' + W.fm2(p[0] / ppm()) + '   Y: ' + W.fm2(p[1] / ppm()) + ' м';
   }
 
-  // ── инструменты: движение курсора ───────────────────────────────────
+  
   function toolMove(raw, e) {
     var t = rv.tool, ph = rv.phase, from = rv.base && rv.base.length === 2 && typeof rv.base[0] === 'number' ? rv.base : null;
     cv.style.cursor = 'crosshair';
@@ -851,7 +851,7 @@
     return { p: [w.a[0] + (w.b[0] - w.a[0]) * tt, w.a[1] + (w.b[1] - w.a[1]) * tt], t: 'body', wi: wi };
   }
 
-  // ── инструменты: щелчок ─────────────────────────────────────────────
+  
   function toolClick(raw, e) {
     var t = rv.tool, ph = rv.phase, cur = rv.cur ? rv.cur.p : raw;
     if (rv.chainHover) rv.chainHover = false;
@@ -901,7 +901,7 @@
     if (rv.tool === 'copy') {
       var ids = transformSel(rv.sel, moveFn(dx, dy), true);
       finishEdit('Скопировано: ' + ids.length + '.');
-      if (rv.opt.multi) { rv.phase = 'target'; return; }   // база остаётся, следующая копия
+      if (rv.opt.multi) { rv.phase = 'target'; return; }   
       rv.sel = ids; afterOneShot();
     } else {
       transformSel(rv.sel, moveFn(dx, dy), false);
@@ -955,7 +955,7 @@
       offsetCommit(w2, dd);
     }
   }
-  function offsetGraphical(raw) {   // подсказка расстояния для второго щелчка
+  function offsetGraphical(raw) {   
     var w = wById(rv.tmp && rv.tmp.id); if (!w) return 0;
     var u = unit(w); return (raw[0] - w.a[0]) * -u[1] + (raw[1] - w.a[1]) * u[0];
   }
@@ -1012,7 +1012,7 @@
     }
   }
 
-  // ── клавиатура ──────────────────────────────────────────────────────
+  
   var SEQ = { WA: 'wall', RC: 'rect', WN: 'win', DR: 'door', MV: 'move', CO: 'copy', RO: 'rotate', MM: 'mirror', DM: 'mirrorDraw', OF: 'offset', AL: 'align', TR: 'trim', SL: 'split', DE: 'delete', DI: 'measure', ZE: 'fit', ZF: 'fit' };
   function isPrefix(s) { return Object.keys(SEQ).some(function (k) { return k.indexOf(s) === 0; }); }
   function runSeq(name) {
@@ -1064,7 +1064,7 @@
       return;
     }
     var stop = function () { e.preventDefault(); e.stopImmediatePropagation(); G.draw(); };
-    // набор числа в инструментах правки
+    
     if (own() && typingTool()) {
       if (/^[0-9.,xх×*-]$/i.test(e.key) || e.key === 'Backspace') {
         if (e.key === 'Backspace') rv.typed = rv.typed.slice(0, -1); else rv.typed += e.key;
@@ -1097,7 +1097,7 @@
     if ((e.key === 'Delete' || e.key === 'Del') && (rv.tool === 'select' || pickPhase())) { if (deleteSel()) { e.preventDefault(); e.stopImmediatePropagation(); } return; }
     if (e.key === 'Tab' && own() && rv.tool === 'select') { rv.chainHover = !rv.chainHover; stop(); return; }
     if (e.key === 'Home') { resetView(); stop(); return; }
-    // двухбуквенные команды как в Revit
+    
     if (/^Key[A-Z]$/.test(e.code) && !typingTool() && !(rv.tool === 'wall' && W.isDrawing()) && !(rv.tool === 'rect' && rv.phase === 'c2' && false)) {
       var ch = e.code.slice(3);
       clearTimeout(rv.seqTimer);
@@ -1112,7 +1112,7 @@
     }
   }, true);
 
-  // ── отрисовка поверх плана ──────────────────────────────────────────
+  
   var pat = {};
   G.rvWallFill = function (cx, kind, dark) {
     var key = (G.darkPlan ? 'd' : 'l') + kind;
@@ -1150,7 +1150,7 @@
     if (!f || (f.img && !G.imgCache[G.cur])) return;
     cx.save();
     rv.dimBoxes = [];
-    // выбранные стены и проёмы
+    
     selWalls().forEach(function (w) { drawWallHighlight(cx, k, w, SELF, SELS, 2); });
     rv.selO.forEach(function (id) {
       var o = W.ops().filter(function (q) { return q.id === id; })[0], g = o && W.opGeom(o);
@@ -1159,7 +1159,7 @@
       function P(a, b) { return [g.c[0] + g.ux * a + g.nx * b, g.c[1] + g.uy * a + g.ny * b]; }
       polyPath(cx, [P(-hw, -ht), P(hw, -ht), P(hw, ht), P(-hw, ht)], k); cx.fillStyle = SELF; cx.fill(); cx.lineWidth = 2; cx.strokeStyle = SELS; cx.stroke();
     });
-    // наведение
+    
     var hh = rv.hoverHit;
     if (hh && hh.t === 'w' && own() && !rv.sd) {
       var hw0 = wById(hh.id);
@@ -1170,7 +1170,7 @@
     }
     if (own()) toolDraw(cx, k);
     drawSelDims(cx, k);
-    // ручки одной стены
+    
     if (rv.tool === 'select' && rv.sel.length === 1 && !rv.selO.length) {
       var w1 = wById(rv.sel[0]);
       if (w1) [w1.a, w1.b].forEach(function (p) {
@@ -1178,18 +1178,18 @@
         cx.beginPath(); cx.arc(p[0] * k, p[1] * k, 2, 0, 7); cx.fillStyle = SELS; cx.fill();
       });
     }
-    // рамка выбора
+    
     if (rv.sd && rv.sd.mq && rv.sd.moved) {
       var a = rv.sd.p0, b = rv.sd.p1, cross = b[0] < a[0];
       cx.beginPath(); cx.rect(Math.min(a[0], b[0]) * k, Math.min(a[1], b[1]) * k, Math.abs(b[0] - a[0]) * k, Math.abs(b[1] - a[1]) * k);
       cx.fillStyle = cross ? 'rgba(34,160,90,.10)' : 'rgba(30,144,255,.10)'; cx.fill();
       cx.lineWidth = 1.2; cx.strokeStyle = cross ? '#1f9d55' : '#1677d9'; cx.setLineDash(cross ? [6, 4] : []); cx.stroke(); cx.setLineDash([]);
     }
-    // рулетка
+    
     if (rv.meas) drawMeasure(cx, k, rv.meas.a, rv.meas.b, true);
-    // глиф привязки для своих инструментов
+    
     if (own() && rv.cur && !selecting() && rv.tool !== 'offset' && rv.tool !== 'align' && rv.tool !== 'trim' && rv.tool !== 'mirror') W.drawGlyph(cx, k, rv.cur);
-    // набранное число
+    
     cx.restore();
   }
 
@@ -1200,7 +1200,7 @@
     if (l / ppm() < 0.2) return;
     var bx = W.drawTempDim(cx, k, w.a, w.b, W.fm2(l / ppm()) + ' м', false, 34);
     if (bx) rv.dimBoxes.push({ x: bx.x, y: bx.y, w: bx.w, h: bx.h, act: function () { W.askWallLen(W.wallIndexById(w.id)); } });
-    // расстояния до ближайших параллельных стен (ось — ось), число можно править
+    
     var u = unit(w), n = [-u[1], u[0]], best = { pos: null, neg: null };
     W.walls().forEach(function (o) {
       if (o === w) return;
@@ -1307,13 +1307,13 @@
         var rw = wById(rv.tmp.id);
         if (rw) {
           var rc = rv.tmp, p0 = [rw.a[0], rw.a[1]];
-          // линия опорной грани
+          
           var off = rc.c - (rw.a[0] * rc.n[0] + rw.a[1] * rc.n[1]), q0 = [rw.a[0] + rc.n[0] * off, rw.a[1] + rc.n[1] * off], q1 = [rw.b[0] + rc.n[0] * off, rw.b[1] + rc.n[1] * off];
           cx.save(); cx.setLineDash([8, 4]); cx.lineWidth = 2; cx.strokeStyle = '#d9822b'; cx.beginPath();
           var ex = (q1[0] - q0[0]) * 3, ey = (q1[1] - q0[1]) * 3;
           cx.moveTo((q0[0] - ex) * k, (q0[1] - ey) * k); cx.lineTo((q1[0] + ex) * k, (q1[1] + ey) * k); cx.stroke(); cx.restore();
         }
-      } else if (rv.hoverHit && rv.hoverHit.t === 'w') { /* подсветка уже нарисована */ }
+      } else if (rv.hoverHit && rv.hoverHit.t === 'w') {   }
     }
     if (t === 'trim' && ph === 't2' && rv.tmp) {
       var w1 = wById(rv.tmp.id); if (w1) drawWallHighlight(cx, k, w1, 'rgba(217,130,43,.25)', '#d9822b', 2);
@@ -1342,10 +1342,10 @@
     cx.beginPath(); cx.moveTo((a[0] - ex) * k, (a[1] - ey) * k); cx.lineTo((b[0] + ex) * k, (b[1] + ey) * k); cx.stroke(); cx.restore();
   }
 
-  // рисование стены/прямоугольника: курсор тоже получает вид «Revit»
+  
   var baseDraw = G.draw;
   G.draw = function () { baseDraw.apply(this, arguments); try { rvDraw(); } catch (e) { console.error('[plan_revit]', e); } };
-  // прямоугольник: перехватываем «живой» курсор при движении, пока рисует plan_revit
+  
   G.rvState = function () { return { tool: rv.tool, phase: rv.phase, sel: rv.sel.slice(), selO: rv.selO.slice(), view: view }; };
   G.rvSetTool = setTool;
 })(window);

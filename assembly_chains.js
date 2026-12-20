@@ -1,24 +1,24 @@
-/* assembly_chains.js — цепочки по узлам котельной: что с чем стыкуется.
- *
- * Баланс из assembly_check.js говорит «на 3/4" одна наружная резьба лишняя», но не
- * где. Здесь узел описан так, как он собирается по потоку: «патрубок котла → кран →
- * фильтр → переходник на трубу». Каждая деталь — строка сметы с её концами
- * (assemblyCheck.portsOf); у соседних деталей конец одной должен ложиться на конец
- * другой: наружная резьба — во внутреннюю или в накидную гайку того же размера.
- *
- * Что находит:
- *  - стык, который не сходится: «кран НР ↔ американка НР» (с названием обеих деталей);
- *  - детали, которых для узла нет в смете («нужен переходник ВПр-НР, в смете их 3 из 4»);
- *  - детали сметы, не попавшие ни в одну цепочку (лишние или узел ещё не описан);
- *  - цепочку, которая не доходит до нужного конца (в трубу, к патрубку бака).
- *
- * Цепочки описаны по комментариям app.js (узлы В1, Т3, змеевик) и по описаниям строк
- * раздела 2.1. Узел котла описан только для котлов с известными концами подачи и
- * обратки (Haier NeoSlim 1.x); для остальных — «не описан», а не ложный «сходится».
- *
- * Глобал: window.assemblyChains; в Node — module.exports.
- * Использование: const r = assemblyChains.run(list, assemblyCheck, filter);
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function (root) {
   'use strict';
 
@@ -31,7 +31,7 @@
   }
   function endName(e) { return KIND_RU[e.kind] + (/^[SP]$/.test(e.kind) ? '' : ' ' + e.size + '"'); }
 
-  /* Строки сметы → детали с концами. Строка с q штук — q одинаковых деталей. */
+   
   function buildRows(list, ac, filter) {
     filter = filter || function (it) { return /^[12]\./.test(String(it.sectionTitle || it.group || '')); };
     var rows = [];
@@ -53,11 +53,11 @@
     var rows = buildRows(list, ac, filter);
     var out = { chains: [], notDescribed: [], unclaimed: [], missing: [], dangling: [] };
 
-    // ── поиск деталей ───────────────────────────────────────────────────
+    
     var byId = function (re) { return function (row) { return re.test(row.id); }; };
-    // Переходник на трубу: есть пресс-конец (или конец под трубу) и резьбовой конец нужного рода
-    // size — резьба переходника (у сепаратора 3/4" и 1"): без него цепочка брала первый попавшийся ВПр-НР,
-    // например 22x1 от змеевика бойлера, и сепаратор 3/4" «не стыковался»
+    
+    
+    
     var pipeFit = function (kind, size) {
       return function (row) {
         var u = row.units[0]; if (!u) return false;
@@ -79,13 +79,13 @@
     }
     function countRows(pred) { var n = 0; rows.forEach(function (r) { if (pred(r)) n += r.units.length; }); return n; }
 
-    var labels = {};   // label → { row, unit }
+    var labels = {};   
 
-    /* Выполнить цепочку: start = { end: конец, desc } | { ref: метка } | { free: true };
-       steps = [{ m: предикат, as: метка, nm: подпись }]; fin = { pipe: true } | { end } | { ref } | null */
+     
+ 
     function runChain(name, start, steps, fin) {
       var res = { name: name, ok: true, links: [], problem: null };
-      var cur = null;   // конец, от которого идём дальше: { kind, size, who }
+      var cur = null;   
       if (start.free) cur = null;
       else if (start.ref) {
         var L = labels[start.ref]; var e = L && L.unit.ends.filter(function (x) { return !x.used; })[0];
@@ -97,8 +97,8 @@
       for (var i = 0; i < steps.length; i++) {
         var st = steps[i], picked = null;
         var anyRow = false;
-        // Берём деталь с наибольшим числом свободных концов: свежая раньше начатой,
-        // иначе второй тройник ложится на первый, у которого остался один конец
+        
+        
         var bestFree = -1;
         for (var ri = 0; ri < rows.length; ri++) {
           var row = rows[ri]; if (!st.m(row)) continue;
@@ -124,7 +124,7 @@
             res.problem = 'нет детали «' + st.nm + '» — в смете её нет';
             out.missing.push({ chain: name, need: st.nm, reason: 'нет в смете' });
           } else {
-            // Деталь есть, но свободных нужного исполнения не осталось или не стыкуется
+            
             var any = null; for (var rj = 0; rj < rows.length && !any; rj++) if (st.m(rows[rj])) any = rows[rj];
             var haveFree = any && any.units.some(function (u) { return u.ends.some(function (e) { return !e.used; }); });
             var ends = any ? any.units[0].ends.map(function (e) { return KIND_RU[e.kind] + (/^[SP]$/.test(e.kind) ? '' : ' ' + e.size + '"'); }).join(' / ') : '';
@@ -140,8 +140,8 @@
         picked.inEnd.used = true;
         var rest = picked.unit.ends.filter(function (x) { return !x.used; });
         var outEnd = rest.length ? rest[0] : null;
-        // Последняя деталь ветки без продолжения (тройник, смеситель) второй конец не
-        // занимает: он нужен другим цепочкам (отвод тройника, соседний вход смесителя)
+        
+        
         var lastOpen = (i === steps.length - 1) && !fin;
         if (outEnd && !lastOpen) outEnd.used = true;
         picked.unit.claimed = true;
@@ -151,7 +151,7 @@
         if (!outEnd && i < steps.length - 1) { res.ok = false; res.problem = '«' + st.nm + '»: свободного конца для следующей детали нет'; out.chains.push(res); return; }
       }
 
-      // Концовка цепочки
+      
       if (fin && fin.pipe) {
         if (!cur || !/^[SP]$/.test(cur.kind)) {
           res.ok = false; res.problem = 'цепочка не доходит до трубы: последний конец «' + (cur ? cur.who + ' [' + endName(cur) + ']' : '—') + '» — резьба, а не пресс-гнездо';
@@ -172,7 +172,7 @@
       out.chains.push(res);
     }
 
-    // ── описание узлов ──────────────────────────────────────────────────
+    
     var tank = null;
     rows.forEach(function (r) { if (!tank && !/^Котёл/i.test(r.name || '') && r.units[0] && r.units[0].ends.some(function (e) { return e.role === 'вход ХВС'; }) && r.units[0].ends.some(function (e) { return e.role === 'змеевик'; })) tank = r; });
     var endByRole = function (row, re, size) {
@@ -181,11 +181,11 @@
     };
     var hasId = function (re) { return rows.some(function (r) { return re.test(r.id); }); };
 
-    // Котлы с известными концами патрубков: газовый Haier (подача, обратка, змеевик) и
-    // электрокотёл STATUS (подача и обратка, оба НР). Обвязка каждого — пара «американка +
-    // кран» на подаче и обратке, на обратке за краном фильтр (app.js, обвязка котла).
-    // В каскаде (больше одного котла) на каждый котёл ещё обратный клапан SVC-0011 (ВР/ВР)
-    // за краном и ниппель между ним и переходником трубы.
+    
+    
+    
+    
+    
     var boilers = rows.filter(function (r) {
       var u = r.units[0]; if (!u) return false;
       return u.ends.some(function (e) { return /подача отопления/.test(e.role); }) ||
@@ -202,7 +202,7 @@
     var fitM = { m: pipeFit('M'), nm: 'переходник ВПр-НР на трубу' };
     var sepRow = rows.filter(function (r) { return /^RFW-0070/.test(r.id); })[0] || null;
     var sepSize = sepRow ? ((sepRow.units[0] || {}).ends || [{}])[0].size : null;
-    // только 3/4": у сепаратора 1" резьба не та, что на кране 3/4", он по-прежнему врезан в трубу через два ВПр-НР
+    
     var sepBoiler = !sepRow || sepSize !== '3/4' || cascade ? null : boilers.filter(function (r) { return r.units[0].ends.some(function (e) { return /подача отопления/.test(e.role); }); })[0] || boilers[0] || null;
     boilers.forEach(function (bo) {
       var bn = bo.name, copies = bo.units.length;
@@ -213,16 +213,16 @@
         var hasFilter = rows.some(function (r) { return /^RFW-0080/.test(r.id) && !isSlime(r); });
         var supSteps = [un34, crane34];
         if (cascade && hasId(/^SVC-0011/)) { supSteps.push(chk34); supSteps.push(chkNip); }
-        // Сепаратор воздуха (один на систему, у первого котла) ввинчивается внутренней резьбой прямо в НР крана/ниппеля
-        // и дальше идёт переходник ВПр-НР на трубу — вместо ВПр-ВР (схема котла, раздел 2.1)
+        
+        
         if (sepRow && bo === sepBoiler && bi === 0) {
           supSteps.push({ m: byId(/^RFW-0070/), nm: 'сепаратор воздуха (ВР/ВР, прямо на резьбу)' });
           supSteps.push({ m: pipeFit('M', sepSize), nm: 'переходник ВПр-НР на трубу' });
         } else supSteps.push(fitF);
         if (sup) runChain(bn + ': подача отопления', { end: sup, who: bn + ' (подача)' }, supSteps, { pipe: true });
-        // у электрокотла патрубки подачи и обратки одной роли: второй берём после первого
+        
         var ret = haier ? pick(/обратка отопления/) : pick(/^подача и обратка$/);
-        var hasSlime = !hasFilter && rows.some(function (r) { return isSlime(r) && !(r.it && r.it.commonSep) && /3\/4/.test(r.name || ''); });   // сепаратор шлама ВР/ВР вместо фильтра — прямо на кран, ниже ВПр-НР
+        var hasSlime = !hasFilter && rows.some(function (r) { return isSlime(r) && !(r.it && r.it.commonSep) && /3\/4/.test(r.name || ''); });   
         if (ret) runChain(bn + ': обратка отопления' + (hasFilter ? ' (с фильтром)' : hasSlime ? ' (с сепаратором шлама)' : ''), { end: ret, who: bn + ' (обратка)' },
           hasFilter ? [un34, crane34, filt, fitF] : hasSlime ? [un34, crane34, { m: isSlime, nm: 'сепаратор шлама ВР/ВР (прямо на резьбу)' }, fitM] : [un34, crane34, fitF], { pipe: true });
         if (haier) {
@@ -235,7 +235,7 @@
     rows.forEach(function (r) { if (!boilerOther && /^Котёл/i.test(r.name || '') && boilers.indexOf(r) < 0 && r.units[0] && r.units[0].ends.length) boilerOther = r; });
     if (boilerOther) out.notDescribed.push('узел котла «' + boilerOther.name + '»: концы подачи/обратки не заданы паспортом — цепочки не строятся');
 
-    // Сепаратор воздуха и бак отопления: на трубу через ВПр-НР
+    
     rows.forEach(function (r) {
       if (/^RFW-0070/.test(r.id) && !sepBoiler) {
         r.units.forEach(function () {
@@ -244,7 +244,7 @@
         });
       }
     });
-    // Общий сепаратор шлама каскада — в разрыве общей обратки, на трубу парой ВПр-НР
+    
     rows.forEach(function (r) {
       if (isSlime(r) && r.it && r.it.commonSep) {
         r.units.forEach(function () {
@@ -259,11 +259,11 @@
       runChain('Бак отопления: на трубу', { end: he, who: htank.name }, [{ m: byId(/^SVS-0008/), nm: 'узел подключения бака SVS-0008' }, { m: pipeFit('M'), nm: 'переходник ВПр-НР на трубу' }], { pipe: true });
     }
 
-    // Бойлер косвенного нагрева: В1, Т3, змеевик
+    
     if (tank) {
       var tcold = endByRole(tank, /^вход ХВС$/), tdhw = endByRole(tank, /^выход ГВС$/), tsafe = endByRole(tank, /предохранительный/);
       var coils = tank.units[0].ends.filter(function (e) { return /змеевик/.test(e.role) && !e.used; });
-      // Змеевик: бойлер → американка → кран → [ниппель] → переходник на трубу
+      
       var nip = { m: byId(/^SFT-0004-000134/), nm: 'ниппель 1"×3/4" НР' };
       var femNip = { m: byId(/^SFT-0004-003434/), nm: 'ниппель 3/4" НР (на ВР-патрубок бойлера)' };
       var hasCoilNip = hasId(/^SFT-0004-000134/);
@@ -273,15 +273,15 @@
         coilSteps.push({ m: byId(/^SFT-0041-0000(01|34)/), nm: 'американка ВР/НР на змеевике' });
         coilSteps.push({ m: byId(/^SVB-0002-2000/), nm: 'кран шаровой на змеевике' });
         if (ce.size === '1' && hasCoilNip) coilSteps.push(nip);
-        // кран ВР/ВР отдаёт ВР: на трубу — переходник с НР (прямо на размер крана или после ниппеля)
+        
         coilSteps.push({ m: pipeFit(ce.size === '1' && hasCoilNip ? 'F' : 'M'), nm: 'переходник на трубу' });
         runChain('Змеевик бойлера, патрубок ' + (i + 1), { end: ce, who: tank.name + ' (змеевик)' }, coilSteps, { pipe: true });
       });
 
-      // В1: вход ХВС. От дома к бойлеру.
-      // Тройники 3/4" ВР: один на подмес (если есть смеситель), второй — врезка бака ГВС
-      // (если у бойлера нет своего патрубка под предохранительный клапан). Строки одного
-      // артикула склеены под ключом первой, поэтому считаем штуки, а не ищем по метке.
+      
+      
+      
+      
       var teeCount = countRows(byId(/^SFT-0020-000034/));
       var needMixTee = teeCount > 0 && !!firstRow(function (r) { return /^SVM-0/.test(r.id); });
       var tankTee = !tsafe && teeCount - (needMixTee ? 1 : 0) > 0;
@@ -292,8 +292,8 @@
       b1.push(nipS);
       if (tankTee) { b1.push({ m: byId(/^SFT-0020-000034/), nm: 'тройник 3/4" ВР (бак ГВС)', as: 'tee_tank' }); b1.push(nipS); }
       b1.push({ m: byId(/^SFT-0031-000034/), nm: 'крестовина 3/4" ВР', as: 'cross' });
-      // узел В1 висит на стене отдельно и подходит к бойлеру трубой (смета с 13.11.2026): у OptiBase выход змеевика
-      // на 120 мм выше ХВС — крестовина с предохранительным клапаном прямо на патрубке упирается в кран змеевика
+      
+      
       b1.push({ m: pipeFit('M', '3/4'), nm: 'переходник ВПр-НР 3/4" на трубу' });
       runChain('Вход ХВС (В1): узел на стене', { free: true }, b1, { pipe: true });
       var b1b = [{ m: pipeFit('F', '3/4'), nm: 'переходник ВПр-ВР 3/4" на трубу' }, { m: byId(/^SFT-0041-000034/), nm: 'американка 3/4" ВР/НР' }];
@@ -308,21 +308,21 @@
       var gt = firstRow(function (r) { return /^STW-/.test(r.id); });
       if (gt && (labels.tee_tank || labels.cross)) {
         var ge = gt.units[0].ends.filter(function (e) { return !e.used; })[0];
-        // бак висит выше узла В1 и подходит трубой (смета с 13.11.2026, по проектам котельных): у бака — узел
-        // SVS-0008 и переходник с НР 3/4", у тройника (или крестовины) — свой переходник с НР 3/4"
+        
+        
         var fitM34 = { m: pipeFit('M', '3/4'), nm: 'переходник ВПр-НР 3/4" на трубу' };
         runChain('В1: бак ГВС', { end: ge, who: gt.name }, [{ m: byId(/^SVS-0008/), nm: 'узел подключения бака SVS-0008' }, fitM34], { pipe: true });
         runChain('В1: врезка бака ГВС', { ref: labels.tee_tank ? 'tee_tank' : 'cross' }, [fitM34], { pipe: true });
       }
 
-      // Т3: выход ГВС и термосмеситель
+      
       var mixV = firstRow(function (r) { return /^SVM-0/.test(r.id); });
       if (mixV && tdhw) {
         var hot = [];
         if (tdhw.kind === 'F') hot.push({ m: byId(/^SFT-0004-003434/), nm: 'ниппель 3/4" НР (на ВР-патрубок бойлера)' });
         hot.push({ m: byId(/^SFT-0041-000034/), nm: 'американка 3/4" ВР/НР (выход ГВС)' });
         if (tdhw.size === '1') hot.push({ m: byId(/^SFT-0007-000134/), nm: 'муфта ВР 1"×НР 3/4"' });
-        // термосмеситель стоит на выходе ГВС в дом, к нему трубы (смета с 13.11.2026, по проектам котельных)
+        
         var fM34 = { m: pipeFit('M', '3/4'), nm: 'переходник ВПр-НР 3/4" на трубу' };
         hot.push({ m: pipeFit('F', '3/4'), nm: 'переходник ВПр-ВР 3/4" на трубу' });
         runChain('Т3: выход ГВС на трубу', { end: tdhw, who: tank.name + ' (выход ГВС)' }, hot, { pipe: true });
@@ -336,7 +336,7 @@
       }
     }
 
-    // Т4: рециркуляция ГВС, от разводки дома к бойлеру (app.js, «Узел Т4 по потоку»)
+    
     if (tank && firstRow(function (r) { return r.id === 'dhw_recirc_pump'; })) {
       var trec = tank.units[0].ends.filter(function (e) { return /^рециркуляция/.test(e.role) && !e.used; })[0];
       if (trec) {
@@ -354,7 +354,7 @@
       }
     }
 
-    // Детали, ни разу не попавшие в цепочку (только резьбовые, с известными концами)
+    
     rows.forEach(function (r) {
       if (!r.known || !r.units[0].ends.length) return;
       var thread = r.units[0].ends.some(function (e) { return /^[MFN]$/.test(e.kind); });
@@ -362,8 +362,8 @@
       var n = r.units.filter(function (u) { return !u.claimed && !u.ends.some(function (e) { return e.used; }); }).length;
       if (n) out.unclaimed.push({ id: r.id, name: r.name, n: n, of: r.units.length });
     });
-    // Резьбовые концы деталей, попавших в цепочки, но оставшиеся без пары. Уходящие из
-    // котельной (ext) не считаем: у них пары и не должно быть.
+    
+    
     var dang = {};
     rows.forEach(function (r) {
       r.units.forEach(function (u) {

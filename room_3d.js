@@ -1,28 +1,28 @@
-/* room_3d.js — общий вид котельной в 3D: те же узлы, что на кадрах (котлы, коллектор, бойлер), но настоящие модели (glb),
- * трубы строятся по тем же трассам, что и на плоском виде. Вращение, приближение, куб ракурсов (как в Revit),
- * прозрачность деталей по щелчку, «Зафиксировать вид» (для себя — в браузере; администратор — для всех, app_settings.room3d_views).
- *
- * Вход: Room3D.show(host, spec, app), где spec собирает room_view.js:
- *   { sig, layers: [{ kind, key, fid, off:[x,y,z] м, zones:[{ root, x0, x1, z0, z1 }] }], routes: [{ role, pp:[[px,py]..], plane }],
- *     mat, comps: { 'kind|fid|root': { kind, pk, t1, t2, ok } } }
- * Координаты как в сборщиках узлов: метры, X вправо, Y в стену, Z вверх; в three: X, Y=Z, Z=-Y (к зрителю — плюс Z).
- * Трубы: точка плоского вида px -> X = px/1500, Y = -py/1500; глубина от стены — plane (мм).
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function (G) {
   'use strict';
 
   var THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/';
-  // Тяжёлые модели лежат не на сайте (лимит GitHub Pages 1 ГБ), а в публичном репозитории моделей и отдаются через jsDelivr.
-  // Новая выгрузка = новый тег репозитория: поднять MODELS_TAG здесь. Новые разделы (тёплый пол, радиаторы...) — новые ключи карты,
-  // при нехватке места — другой репозиторий. Для проверки с диска: ?models=local (нужна папка models3d/room рядом с сайтом).
+  
+  
+  
   var MODELS_TAG = 'v11';
   var MODEL_HOSTS = { room: 'https://cdn.jsdelivr.net/gh/terem24/heatcalc-models@' + MODELS_TAG + '/room/' };
-  var GLB_DIR = (/[?&]models=local/.test(location.search) || /^(localhost|127.0.0.1)$/.test(location.hostname)) ? 'models3d/room/' : MODEL_HOSTS.room;     // на localhost — открытые файлы из папки сайта
-  // Модели на CDN зашифрованы (AES-256-GCM: «HCM1» + 12 байт вектора + шифртекст с меткой). Ключ — app.modelKey('room'): его выдаёт база
-  // только тарифу «Профи». Расшифровка в браузере; открытый файл (glTF, режим ?models=local) читается как есть.
+  var GLB_DIR = (/[?&]models=local/.test(location.search) || /^(localhost|127.0.0.1)$/.test(location.hostname)) ? 'models3d/room/' : MODEL_HOSTS.room;     
+  
+  
   var KEYS = {};
-  // Ключ берётся из базы (Supabase). На мобильном интернете база бывает недоступна или отвечает минутами — тогда вид оставался
-  // без оборудования. Поэтому: ожидание ограничено 12 с, а полученный ключ помнится на этом устройстве 3 дня (без обращения к базе).
+  
+  
   var KEY_TTL = 3 * 24 * 3600 * 1000;
   function keyCached(name) { try { var o = JSON.parse(localStorage.getItem('hc_mk_' + name)); return o && o.k && Date.now() - o.t < KEY_TTL ? o.k : null; } catch (e) { return null; } }
   function keyStore(name, hex) { try { localStorage.setItem('hc_mk_' + name, JSON.stringify({ k: hex, t: Date.now() })); } catch (e) { } }
@@ -40,13 +40,13 @@
     }
     return KEYS[name];
   }
-  // Байты моделей начинают качаться сразу при открытии вида, параллельно с библиотекой three (раньше — только после неё: цепочка
-  // «библиотека → модели → фитинги» шла строго по очереди). Результат лежит в PRE, loadGlb забирает его оттуда.
+  
+  
   var PRE = {};
   function fetchBytes(url) {
     if (!PRE[url]) {
       PRE[url] = fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).catch(function (e) {
-        // jsDelivr для репозитория моделей (>50 МБ) иногда отвечает 403/404 на ещё не прогретые файлы: берём тот же файл напрямую с GitHub
+        
         var m = url.indexOf('https://cdn.jsdelivr.net/gh/terem24/heatcalc-models@') === 0 && url.match(/@([^/]+)\/(.*)$/);
         if (!m) throw e;
         return fetch('https://raw.githubusercontent.com/terem24/heatcalc-models/' + m[1] + '/' + m[2].split('?')[0]).then(function (r) { if (!r.ok) throw e; return r.arrayBuffer(); });
@@ -57,9 +57,9 @@
   }
   function glbBuffer(url) {
     return fetchBytes(url).then(function (buf) {
-      delete PRE[url];                                                  // повторно из памяти не отдаём: дальше работает кэш браузера
+      delete PRE[url];                                                  
       var h = new Uint8Array(buf, 0, 4);
-      if (h[0] === 0x67 && h[1] === 0x6c && h[2] === 0x54 && h[3] === 0x46) return buf;                  // «glTF» — открытый файл
+      if (h[0] === 0x67 && h[1] === 0x6c && h[2] === 0x54 && h[3] === 0x46) return buf;                  
       if (h[0] !== 0x48 || h[1] !== 0x43 || h[2] !== 0x4d || h[3] !== 0x31) throw new Error('неизвестный формат модели');
       return cryptoKey('room').then(function (k) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(buf, 4, 12) }, k, new Uint8Array(buf, 16)); });
     });
@@ -67,23 +67,23 @@
   function loadGlb(gl, url, ok, err) {
     glbBuffer(url).then(function (buf) { gl.parse(buf, '', ok, err); }).catch(function (e) { if (err) err(e); });
   }
-  var GLB_V = 13;                          // версия моделей: поднимать при перевыгрузке GLB, иначе у тех, у кого вид уже открывали, останутся старые
+  var GLB_V = 13;                          
   var PXM = 1500;
-  var STUB = /^(труба|лежак|транзит|подающая труба|медная труба|выпуск)/;   // заводские патрубки: трубу системы ведём от порта сами
-  var ROLE_Z = { sup: 0.19, ret: 0.16, ld: 0.05, lr: 0.16 };   // глубины труб от стены; разница с глубиной патрубка узла обязана быть 0 или не меньше 28 мм (пара 45° не встаёт в меньший сдвиг, труба осталась бы изогнутой без фитинга): патрубки узлов 81 и 107 мм дают 31 и 53 мм; обратка на 160 мм — глубина портов коллектора, труба входит в порт без сдвига
+  var STUB = /^(труба|лежак|транзит|подающая труба|медная труба|выпуск)/;   
+  var ROLE_Z = { sup: 0.19, ret: 0.16, ld: 0.05, lr: 0.16 };   
   var ROLE_COL = { cw: 0x0891B2, sup: 0xE53935, ret: 0x1E88E5, ld: 0xF57C00, lr: 0x1E88E5 };
-  // цвета контуров: труба целиком в цвете своей роли (подача, обратка, бойлер, ХВС), как на схемах; выключено — материал системы с цветными лентами.
-  // Выбор у каждого свой (localStorage), по умолчанию включено
+  
+  
   var ROLE_NAME = [['sup', 'Подача'], ['ret', 'Обратка'], ['ld', 'Подача на бойлер'], ['cw', 'ХВС']];
   var PCOL = (function () { try { return localStorage.getItem('rv3d:pcol') !== '0'; } catch (e) { return true; } })();
-  var L = null, loading = null;      // библиотеки
-  var S = null;                      // живая сцена (одна на страницу)
+  var L = null, loading = null;      
+  var S = null;                      
   var A = null;
-  var DEF = null, defLoading = false;   // виды по умолчанию, заданные администратором (app_settings.room3d_views)
-  var SNAP = null;                   // последний кадр прежней сцены: на время пересборки лежит поверх новой, чтобы картинка не пропадала
-  var KEEP = { cov: 0, room: false };             // состояние теплоизоляции групп между пересборками сцены: 0 — закрыта, 1 — крышки сняты, 2 — сняты и задние половины
+  var DEF = null, defLoading = false;   
+  var SNAP = null;                   
+  var KEEP = { cov: 0, room: false };             
 
-  // ── библиотеки с CDN: three и расширения подключаются blob-адресами, import map не нужен (как в plan_3d.js)
+  
   function blobModule(path, fix) {
     return fetch(THREE_URL + path).then(function (r) {
       if (!r.ok) throw new Error('библиотека 3D не скачалась (' + r.status + ')');
@@ -93,7 +93,7 @@
   function loadLibs() {
     if (L) return Promise.resolve(L);
     if (loading) return loading;
-    // все файлы библиотеки качаются одновременно (текст), правка адресов и подключение — после
+    
     var P = function (p) { return fetch(THREE_URL + p).then(function (r) { if (!r.ok) throw new Error('библиотека 3D не скачалась (' + r.status + ')'); return r.text(); }); };
     var blob = function (t) { return URL.createObjectURL(new Blob([t], { type: 'text/javascript' })); };
     loading = Promise.all([
@@ -115,7 +115,7 @@
     return loading;
   }
 
-  // ── виды: свой (браузер) и по умолчанию от администратора
+  
   function lsGet(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   function loadDefaults() {
@@ -126,11 +126,11 @@
       .catch(function () { DEF = {}; defLoading = false; });
   }
   function isAdmin() { return !!(A && A.wmPreviewOn && A.wmPreviewOn()); }
-  var MEM = {};                       // камера и прозрачные детали на время сеанса: переключили вид и вернулись — всё на месте
-  function vk() { return S.spec.sig + (S.fold ? '|F' + S.fold.mode + (S.fold.side || '') : ''); }       // у угловой расстановки свой сохранённый кадр
+  var MEM = {};                       
+  function vk() { return S.spec.sig + (S.fold ? '|F' + S.fold.mode + (S.fold.side || '') : ''); }       
   function savedView(sig) { return MEM[sig] || lsGet('rv3d:' + sig) || (DEF && DEF[sig]) || null; }
 
-  // ── сборка
+  
   function css() {
     if (document.getElementById('rv3d_css')) return;
     var st = document.createElement('style'); st.id = 'rv3d_css';
@@ -147,7 +147,7 @@
       '.r3-tip{position:absolute;pointer-events:none;z-index:3;max-width:280px;padding:8px 11px;border-radius:10px;background:rgba(17,24,39,.94);color:#fff;font:12px/1.35 system-ui,Arial,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.35);opacity:0;transition:opacity .1s}' +
       '.r3-tip.on{opacity:1}.r3-tip b{display:block;font-weight:600;font-size:13px;margin-bottom:2px}.r3-tip span{opacity:.72}' +
       '.r3-load{position:absolute;inset:0;z-index:7;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;font:500 14px system-ui,Arial,sans-serif;color:#475569;background:#fff}' +
-      /* заставка: мягкие размытые пятна света под логотипом и стекло поверх них, чтобы первый экран не был пустым; в ночной теме тёмная */
+       
       '.r3-load{overflow:hidden;background:linear-gradient(160deg,#F8FAFC,#E2E8F0);transition:opacity .4s ease-out}' +
       '.r3-load:before,.r3-load:after{content:"";position:absolute;width:55%;aspect-ratio:1;border-radius:50%;filter:blur(60px);opacity:.55;animation:r3drift 7s ease-in-out infinite alternate;pointer-events:none}' +
       '.r3-load:before{left:-8%;top:-12%;background:#FDBA74}.r3-load:after{right:-10%;bottom:-18%;background:#7DD3FC;animation-delay:-3s}' +
@@ -161,7 +161,7 @@
       '@keyframes r3drift{from{transform:translate(0,0) scale(1)}to{transform:translate(12%,8%) scale(1.15)}}' +
       '.r3-load img,.r3-busy img{width:44px;height:44px;object-fit:contain;animation:r3pulse 1.6s ease-in-out infinite}' +
       '@keyframes r3pulse{0%,100%{transform:scale(.88);opacity:.55}50%{transform:scale(1);opacity:1}}' +
-      /* пересборка сцены (замена оборудования, поворот бойлера): прежний кадр остаётся на экране, поверх — маленький значок загрузки, без мигания */
+       
       '.r3 canvas.r3-snap{position:absolute;inset:0;z-index:1;transition:opacity .35s ease-out;pointer-events:none}' +
       '.r3-busy{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:8;display:flex;align-items:center;gap:8px;padding:6px 14px 6px 8px;border-radius:99px;background:rgba(15,23,42,.88);color:#fff;font:12.5px system-ui,Arial,sans-serif;pointer-events:none}' +
       '.r3-busy img{width:26px;height:26px}' +
@@ -171,8 +171,8 @@
       '.r3-cube .f:hover{background:#BFDBFE}' +
       '.r3-lbl{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}' +
       '.r3-hint{position:absolute;right:12px;bottom:10px;font:11px system-ui,Arial,sans-serif;color:#64748B}' +
-      /* навигация: «домой» слева от куба, ракурсы 1–N столбиком справа внизу; легенда цветов труб слева внизу */
-      /* все кнопки на сцене (домой, ракурсы, помещение, легенда) — одного вида: высота 34, скругление 10, одна рамка и тень, как панель сверху */
+       
+       
       '.r3-home,.r3-views button,.r3-roomb,.r3-leg{border:1px solid rgba(15,23,42,.12);border-radius:10px;background:rgba(255,255,255,.94);color:#334155;box-shadow:0 2px 8px rgba(15,23,42,.12);box-sizing:border-box;font:500 12.5px system-ui,Arial,sans-serif;cursor:pointer;transition:background .12s,color .12s,box-shadow .12s}' +
       '.r3-home{position:absolute;z-index:2;right:106px;top:22px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;padding:0}' +
       '.r3-home svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}' +
@@ -183,7 +183,7 @@
       '.r3-leg{position:absolute;z-index:2;left:12px;bottom:12px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;min-height:34px;padding:6px 12px;user-select:none;max-width:calc(100% - 90px)}' +
       '.r3-leg.off{color:#64748B}' +
       '.r3-leg span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.r3-leg i{width:16px;height:5px;border-radius:3px}' +
-      /* помещение: кнопка с итогом проверки над легендой, панель слева */
+       
       '.r3-roomb{position:absolute;z-index:3;left:12px;bottom:54px;display:flex;align-items:center;gap:8px;height:34px;padding:0 12px}' +
       '.r3-roomb i{width:8px;height:8px;border-radius:50%;background:#16A34A}.r3-roomb.warn i{background:#F59E0B}.r3-roomb.bad i{background:#EF4444}.r3-roomb.bad{color:#B91C1C}.r3-roomb.on{background:#2563EB;border-color:#2563EB;color:#fff}.r3-roomb.on i{box-shadow:0 0 0 2px #fff}' +
       '.r3-room{position:absolute;z-index:6;left:12px;top:70px;bottom:84px;width:330px;overflow:auto;padding:10px 12px 12px;border-radius:12px;background:rgba(15,23,42,.92);color:#fff;font:12.5px/1.35 system-ui,Arial,sans-serif;box-shadow:0 6px 22px rgba(15,23,42,.35)}' +
@@ -208,7 +208,7 @@
       '.r3-tg{position:absolute;z-index:5;transform:translate(-50%,-100%);display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:12px;background:rgba(15,23,42,.9);color:#fff;font:12px system-ui,Arial,sans-serif;box-shadow:0 4px 16px rgba(15,23,42,.3)}' +
       '.r3-tg button{width:32px;height:32px;border:0;border-radius:9px;background:#2563EB;color:#fff;font-size:18px;line-height:1;cursor:pointer}.r3-tg button:hover{background:#1D4ED8}.r3-tg button.sw{background:#475569}.r3-tg button.sw:hover{background:#334155}' +
       '.r3-msg{max-width:calc(100% - 24px);white-space:normal;text-align:center}' +
-      /* телефон: панель значков в окне занимает верхние ~60 px, куб ракурсов и плашки опускаются под неё, плашки выбора насоса компактнее */
+       
       '@media (max-width:700px){' +
       '.r3-cube{top:104px;right:8px;width:68px;height:68px;perspective:340px}.r3-cube .cb{left:13px;top:13px}' +
       '.r3-pkbar{top:104px;left:8px;right:84px;transform:none;gap:8px;padding:7px 10px;font-size:12.5px}.r3-pkbar span{flex:1;min-width:0}' +
@@ -235,7 +235,7 @@
     var wrap = document.createElement('div'); wrap.className = 'r3';
     var snap = SNAP; SNAP = null;
     var LOGO = '<img src="img/logo_hc_flame.png" alt="">';
-    // первая загрузка — полноэкранная заставка с логотипом; пересборка поверх готового вида — прежний кадр и значок в углу, картинка не пропадает
+    
     wrap.innerHTML = (snap ? '<div class="r3-busy">' + LOGO + '<span>Обновляю 3D…</span></div>' : '<div class="r3-load">' + LOGO + '<span>Загружаю 3D-модели…</span></div>') +
       '<svg class="r3-lbl"></svg><div class="r3-cube"><div class="cb"></div></div>' +
       '<button type="button" class="r3-home" title="Исходный вид" aria-label="Исходный вид"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h12V9.5"/></svg></button><div class="r3-views"></div><button type="button" class="r3-roomb"></button><div class="r3-room" style="display:none"></div><div class="r3-leg" style="display:none" title="Цвета контуров: щёлкните, чтобы включить или выключить"></div>' +
@@ -247,7 +247,7 @@
       var d = document.createElement('div'); d.className = 'f'; d.textContent = f[0]; d.style.transform = f[1]; d.setAttribute('data-i', i); cb.appendChild(d);
     });
     S = { spec: spec, wrap: wrap, host: host, T: null, hid: {}, comps: {}, mode: false, ready: false, raf: 0, pins: {}, lhover: null, coversOpen: KEEP.cov > 0, backOff: KEEP.cov > 1 };
-    // модели и ключ расшифровки качаются параллельно с библиотекой; ошибки здесь глотаем — их покажет сама загрузка в setup
+    
     try {
       spec.layers.forEach(function (Ly) { fetchBytes(GLB_DIR + Ly.kind + '_' + Ly.key + '.glb?v=' + GLB_V).catch(function () { }); });
       cryptoKey('room').catch(function () { });
@@ -267,10 +267,10 @@
     var pm = new T.PMREMGenerator(r); scene.environment = pm.fromScene(new lib.RE(), 0.04).texture;
     var cam = new T.PerspectiveCamera(30, 1, 0.05, 60);
     var ctl = new lib.OC(cam, r.domElement); ctl.enableDamping = true; ctl.dampingFactor = 0.12; ctl.screenSpacePanning = true;
-    ctl.touches = { ONE: T.TOUCH.ROTATE, TWO: T.TOUCH.DOLLY_PAN };      // палец — вращать, два пальца — приблизить и сдвинуть
-    // как в Revit: зажатое колесо — сдвиг (листать влево-вправо, вверх-вниз), правая тоже сдвиг, колесо крутится — зум
+    ctl.touches = { ONE: T.TOUCH.ROTATE, TWO: T.TOUCH.DOLLY_PAN };      
+    
     ctl.mouseButtons = { LEFT: 0, MIDDLE: 2, RIGHT: 2 };
-    r.domElement.addEventListener('mousedown', function (e) { if (e.button === 1) e.preventDefault(); });   // без значка автопрокрутки браузера
+    r.domElement.addEventListener('mousedown', function (e) { if (e.button === 1) e.preventDefault(); });   
     r.domElement.addEventListener('auxclick', function (e) { if (e.button === 1) e.preventDefault(); });
     ctl.minDistance = 0.25; ctl.maxDistance = 14;
     var sun = new T.DirectionalLight(0xffffff, 1.5); sun.position.set(-2.2, 3.2, 3.5); sun.castShadow = true;
@@ -284,7 +284,7 @@
         loadGlb(gl, GLB_DIR + Ly.kind + '_' + Ly.key + '.glb?v=' + GLB_V, function (g) { res({ L: Ly, g: g }); }, function (e) { console.warn('[3D] модель не загрузилась:', Ly.kind + '_' + Ly.key, e && e.message || e); S.why = S.why || String(e && e.message || e); res({ L: Ly, g: null }); });
       });
     });
-    // нержавеющие пресс-фитинги по плану труб: угольники, тройники, муфты нужных размеров (room_fit.js); для других систем остаются шарики
+    
     var fb = (window.app && window.app.state && window.app.state.brandMode === 'rommer') ? '_r' : '';
     S.fit = {};
     return Promise.all(jobs).then(function (rs) {
@@ -292,13 +292,13 @@
       rs.forEach(function (x) { if (!x.g) { miss.push(x.L.kind + '_' + x.L.key); return; } place(x.L, x.g.scene); });
       S.miss = miss;
       stretchLoops();
-      applyTankRot();        // поворот бойлера меняет его габарит: ряд режется уже с учётом поворота
-      foldSetup();           // не помещается на одной стене — часть оборудования уходит на боковую стену (Г и П)
-      // порты узлов (устья с резьбой) известны только после загрузки моделей: по ним труба получает переходник на резьбу, а проверка — места стыка
+      applyTankRot();        
+      foldSetup();           
+      
       S.mouths = collectMouths();
       S.plan = planPipes(spec, T, S.mouths);
-      S.bad = spec.rot ? violations(S.plan, T, spec.side === 'l') : [];          // слева от котла проверяются все трассы, а не только новые трубы бойлера
-      S.bad = S.bad || [];          // проверка сборки новых труб бойлера: пересечения, углы без фитинга, нехватка прямого участка
+      S.bad = spec.rot ? violations(S.plan, T, spec.side === 'l') : [];          
+      S.bad = S.bad || [];          
       if (S.bad.length) console.warn('[3D] поворот бойлера не собирается:', S.bad.map(function (v) { return v.t + ' ' + (v.msg || ''); }));
       var keys = {}, fj = []; S.plan.places.forEach(function (pl) { keys[pl.key] = 1; });
       Object.keys(keys).forEach(function (k) {
@@ -316,7 +316,7 @@
         msg(nb ? 'Бойлер слева от котла: замечаний сборки ' + nb + ', места видны по кнопке «Проверка сборки»' : 'Бойлер слева от котла: пересечений нет, трубы собираются');
         if (nb) console.warn('[3D] бойлер слева не собирается:', S.bad.map(function (v) { return v.t + ' ' + (v.msg || ''); }));
       }
-      // прежний кадр уходит плавно, когда новый уже нарисован (первый кадр — в следующем rAF)
+      
       var sn = S.wrap.querySelector('.r3-snap'), bz = S.wrap.querySelector('.r3-busy');
       if (sn || bz) requestAnimationFrame(function () { requestAnimationFrame(function () {
         if (sn) { sn.style.opacity = '0'; setTimeout(function () { sn.remove(); }, 420); }
@@ -325,8 +325,8 @@
     });
   }
 
-  // порты узлов: устья резьбовых гнёзд «устье_<размер>[_ВР|НР]» из моделей (tools/render_*_node.py); размер без указания — G3/4
-  // (сепаратор). Положение — центр устья в мире; направление трубы берётся по самой трубе
+  
+  
   function collectMouths() {
     var T = S.T, out = [];
     S.root.updateMatrixWorld(true);
@@ -343,15 +343,15 @@
   [[22, '1', 'M'], [22, '34', 'M'], [22, '34', 'F'], [22, '12', 'M'], [22, '12', 'F'], [28, '1', 'M'], [28, '1', 'F'], [28, '34', 'M'], [28, '34', 'F'],
    [35, '1', 'M'], [35, '1', 'F'], [35, '114', 'M'], [35, '114', 'F'], [42, '112', 'M'], [42, '112', 'F']].forEach(function (a) { ADP_OK['adp_' + a[0] + 'x' + a[1] + '_' + a[2]] = 1; });
 
-  // деталь узла: на своё место, заводские патрубки скрыть, детали разложить по компонентам сметы
+  
   function place(Ly, obj) {
     var T = S.T, host = obj;
     if (Ly.kind === 'dhw' && Ly.fid === 'w0' && Ly.piv) {
-      // бойлер на поворотной оси: вертикаль через центр корпуса (в модели x = 0, глубина = радиус + 50 мм от стены), сдвиг по глубине dz
+      
       var pivot = new T.Group(); pivot.position.set(0, 0, Ly.piv); obj.position.set(0, 0, -Ly.piv); pivot.add(obj);
       var hold = new T.Group(); hold.position.set(Ly.off[0], Ly.off[2] + (Ly.dy || 0), Ly.dz || 0); hold.add(pivot);
       S.tankPivot = pivot; S.tankHold = hold; host = hold;
-    } else obj.position.set(Ly.off[0], Ly.off[2], 0);     // глубину не сдвигаем: на плоском виде узлы приведены в одну плоскость, а в 3D патрубки лежат на своих расстояниях от стены
+    } else obj.position.set(Ly.off[0], Ly.off[2], 0);     
     (S.lobj = S.lobj || {})[Ly.fid] = obj;
     S.root.add(host); host.updateMatrixWorld(true);
     var lkey = Ly.kind === 'dhw' && /^ex/.test(Ly.fid || '') ? 'dhw:' + Ly.fid : Ly.kind;
@@ -360,21 +360,21 @@
     var zs = Ly.zones || [];
     var hideStub = Ly.kind === 'boiler' || (Ly.kind === 'dhw' && !/^ex/.test(Ly.fid || ''));
     obj.traverse(function (o) {
-      if (!o.isMesh) { if (/^port_/.test(o.name)) (S.ports = S.ports || []).push(o); return; }       // метки патрубков бойлера для подписей: идут вместе с корпусом при повороте
+      if (!o.isMesh) { if (/^port_/.test(o.name)) (S.ports = S.ports || []).push(o); return; }       
       if (hideStub && STUB.test(o.name.replace(/_\d+$/, ''))) { o.visible = false; o.userData.stub = true; return; }
       o.castShadow = true; o.receiveShadow = true;
-      // передняя крышка теплоизоляции группы: закрыта по умолчанию, не часть компонентов сметы (щёлкается отдельно)
+      
       if (/^(крышка[_ ]группы|наклейка[_ ]STOUT[_ ]на[_ ]крышке|плашка[_ ]ROMMER[_ ]на[_ ]крышке)/.test(o.name.replace(/_?\d+$/, ''))) { o.userData.cover = Ly.fid; (S.covers = S.covers || []).push(o); o.visible = !S.coversOpen; return; }
-      // задняя половина теплоизоляции группы (задняя стенка, боковины, дно, верх): снимается отдельно от крышки, вторым щелчком / вторым нажатием кнопки.
-      // Материал свой, со сдвигом глубины назад: на стыках с крышкой и подложкой поверхности лежат в долях миллиметра друг от друга и мерцали
+      
+      
       if (Ly.kind === 'hydro' && /^кожух[_ ](задняя[_ ]стенка|боковая[_ ]стенка|верх|дно)/.test(o.name.replace(/_?\d+$/, ''))) {
         o.userData.shell = Ly.fid; (S.shells = S.shells || []).push(o); o.visible = !S.backOff;
         var shm = (Array.isArray(o.material) ? o.material : [o.material]).map(function (m) { var c = m.clone(); c.polygonOffset = true; c.polygonOffsetFactor = 1; c.polygonOffsetUnits = 1; return c; });
         o.material = Array.isArray(o.material) ? shm : shm[0];
       }
-      // сервопривод и его ручка стоят под крышкой группы: при закрытой крышке не видны (syncServos), открылась — появились
+      
       if (Ly.kind === 'hydro' && /^(сервопривод|ручка|указатель|значок[_ ]|точка[_ ]|окошко)/.test(o.name.replace(/_?\d+$/, ''))) { o.userData.servo = Ly.fid; (S.servos = S.servos || []).push(o); }
-      // наклейки (логотипы, экраны, шкалы) — прозрачные плоскости в доле миллиметра над корпусом: без тени и со смещением глубины, иначе мерцают
+      
       var m0 = Array.isArray(o.material) ? o.material[0] : o.material;
       if (m0 && m0.transparent && m0.map) { o.castShadow = false; m0.depthWrite = false; m0.polygonOffset = true; m0.polygonOffsetFactor = -2; m0.polygonOffsetUnits = -2; }
       var b = new T.Box3().setFromObject(o), c = b.getCenter(new T.Vector3());
@@ -388,7 +388,7 @@
     });
   }
 
-  // детали одного класса, лежащие рядом, — одна деталь сметы (насос, группа, кран); разнесённые — разные: прозрачность и подсветка у каждой своя
+  
   function split() {
     var out = {};
     Object.keys(S.comps).forEach(function (key) {
@@ -419,33 +419,33 @@
     });
   }
 
-  // трубы системы по трассам плоского вида: горизонтали и вертикали на своей глубине от стены
+  
   function psys(m) { return (window.RoomPipe && window.RoomPipe.sys(m)) || { od: 22, k: m === 'ppr' ? 'ppr' : 'ss' }; }
 
-  // ── план труб и фитингов. Без моделей: нужен заранее, чтобы знать, какие glb загружать.
-  // Размеры деталей и правила стыка — room_fit.js (паспорт ROMMER): угольник 90° в углу трубы, пара угольников 45° при смещении по глубине,
-  // переходной тройник на отводе другого размера, угольник меньшего размера и переходные муфты при стыке разных размеров.
+  
+  
+  
   var GRPS = { sup: 'h', ld: 'h', ret: 'c', lr: 'c' };
   function planPipes(spec, T, mouths) {
     var PS = psys(spec.mat), steel = PS.k === 'ss' && !!window.RoomFit, built = [], places = [], seen = {}, RF = window.RoomFit, MMV = 0.001;
-    // подача на 190 мм и обратка на 160 мм разнесены на 30 мм — это под трубу 22 (зазор 6 мм между стенками, пара 45° на сдвиг 28 мм).
-    // Магистрали 28 мм и толще (дом от ~250 м²) в 30 мм не расходятся: стояк подачи упирался в обратку, а переход 190 -> 160 у коллектора
-    // некуда было поставить. Тогда подача уходит глубже: обратка + наружный диаметр + 12 мм (28 -> 200 мм, 35 -> 207 мм)
+    
+    
+    
     var odMain = 0;
     spec.routes.forEach(function (rt) { if ((rt.role === 'sup' || rt.role === 'ret') && !rt.p3 && rt.z3 == null) odMain = Math.max(odMain, rt.od || PS.od || 0); });
     var supZ = odMain > 22 ? Math.max(ROLE_Z.sup, ROLE_Z.ret + (odMain + 12) / 1000) : ROLE_Z.sup;
     var dirv = function (a, b) { return b.clone().sub(a).normalize(); };
     var perp = function (u) { var v = new T.Vector3().crossVectors(u, Math.abs(u.x) < 0.9 ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0)); return v.normalize(); };
-    // точки трассы: первый и последний участки лежат на глубине патрубка (d0, d1), остальное — на глубине своей роли;
-    // переход по глубине — в ближайшем к патрубку углу, так что труба входит в патрубок строго по его оси
+    
+    
     var buildPts = function (rt) {
       if (rt.p3) return rt.p3.map(function (q) { return new T.Vector3(q[0], q[1], q[2]); });
       var zp = rt.z3 != null ? rt.z3 : rt.role === 'cw' ? (rt.plane || 100) / 1000 : rt.role === 'sup' ? supZ : (ROLE_Z[rt.role] || 0.1), pp = rt.pp, n = pp.length, pts = [], V = function (i, z) { return new T.Vector3(pp[i][0] / PXM, -pp[i][1] / PXM, z); };
       var d0 = rt.d0 == null ? null : rt.d0, d1 = rt.d1 == null ? null : rt.d1;
       pts.push(V(0, d0 == null ? zp : d0));
       if (n === 2) {
-        // труба из двух точек с портами на другой глубине: ступень (пара 45°) делается не на самом конце, а в 5 см от него по трубе,
-        // чтобы было где встать угольникам; без этого труба промахивалась мимо порта на разницу глубин
+        
+        
         var L2 = Math.hypot(pp[1][0] - pp[0][0], pp[1][1] - pp[0][1]) / PXM, ux = (pp[1][0] - pp[0][0]) / PXM / (L2 || 1), uy = -(pp[1][1] - pp[0][1]) / PXM / (L2 || 1);
         var W = function (k, z) { return new T.Vector3(pp[0][0] / PXM + ux * k, -pp[0][1] / PXM + uy * k, z); };
         var s0 = Math.min(0.05, L2 / 3);
@@ -461,8 +461,8 @@
       }
       return pts.filter(function (pt, i) { return i === 0 || pt.distanceTo(pts[i - 1]) > 1e-4; });
     };
-    // трасса, которая доходит до конца магистрали и возвращается по ней назад к ответвлению, — на деле две трубы: магистраль и ответвление от её середины
-    // (на плоском виде это одна ломаная, а в 3D возврат ложился бы трубой на трубу и давал угол без фитинга); ответвление встаёт на тройник
+    
+    
     (function () {
       var out = [];
       spec.routes.forEach(function (rt) {
@@ -482,12 +482,12 @@
       spec.routes = out;
     })();
     spec.routes.forEach(function (rt) { var od = rt.od || PS.od; built.push({ rt: rt, pts: buildPts(rt), cut: [], rad: od / 2000, s: od, nom: rt.nom || od, ok: steel && RF.ok(od) }); });
-    if (S.fold) built.forEach(function (r) { r.pts = S.fold.pts(r.pts); });       // угловая расстановка: точки труб — тем же поворотом, что и узлы
+    if (S.fold) built.forEach(function (r) { r.pts = S.fold.pts(r.pts); });       
     var put = function (key, P, u, v, tag, sc) {
       var k = key + '|' + P.x.toFixed(3) + '|' + P.y.toFixed(3) + '|' + P.z.toFixed(3) + (tag || '');
       if (seen[k]) return; seen[k] = 1; places.push({ key: key, P: P.clone(), u: u.clone(), v: v.clone(), sc: sc || 1 });
     };
-    // муфты на плече: от торца раструба узла наружу по направлению dir, большой раструб — к узлу или от него
+    
     var putArm = function (P, dir, tip, cps) {
       cps.forEach(function (c) {
         var cen = tip + c.from + c.len / 2, u = c.bigOut ? dir : dir.clone().negate();
@@ -496,10 +496,10 @@
     };
     var cutAt = function (r, i) { return r.cut[i] || 0; };
     {
-      // 1) смещение по глубине: пара угольников 45° вместо ножки под 90°. У ППР, металлопластика и стабильной трубы фитингов нет
-      // (угол — изгиб трубы), но место перехода выбирается так же: иначе стояк на глубине порта проходит сквозь магистраль
+      
+      
       built.forEach(function (r) {
-        if (!(r.ok || (!steel && r.s > 0)) || r.rt.p3) return;     // трассы повёрнутого бойлера уже с готовыми углами: заход на патрубок по его оси, а не косой отвод
+        if (!(r.ok || (!steel && r.s > 0)) || r.rt.p3) return;     
         var e45 = r.ok ? RF.e45(r.s) : null, c45 = e45 ? e45.cut * MMV : r.s * 0.6 * MMV, c90 = e45 ? RF.elbow(r.s, r.s).armA.cut * MMV : r.s * MMV, pts = r.pts, i = 1, guard = 0;
         while (i < pts.length - 1 && guard++ < 20) {
           var P = pts[i], Q = pts[i + 1], dl = Q.clone().sub(P), D = Math.abs(dl.z), hasB = i + 2 < pts.length;
@@ -508,16 +508,16 @@
           if (Math.abs(ad.z) > 0.02 || (bd && Math.abs(bd.z) > 0.02)) { i++; continue; }
           var perpC = bd ? Math.abs(ad.dot(bd)) < 0.02 : true, s0 = perpC ? c90 + c45 + 0.01 : c45 + 0.02, tail = c45 + c90 + 0.01;
           var Lb = hasB ? Q.distanceTo(pts[i + 2]) : 0, La = P.distanceTo(pts[i - 1]), J1, J2;
-          // пара 45° со своим диагональным отрезком не должна ложиться на чужую трубу или фитинг: сдвигаем её вдоль участка шагом 10 мм,
-          // пока диагональ и оба угольника не освободятся (труба не пересекает фитинг и другую трубу, сборка физически возможна)
+          
+          
           var jogTry = function (after, off) {
             var a1, a2;
             if (after) { a1 = P.clone().add(bd.clone().multiplyScalar(s0 + off)); a2 = Q.clone().add(bd.clone().multiplyScalar(s0 + D + off)); }
             else { a1 = P.clone().sub(ad.clone().multiplyScalar(s0 + D + off)); a2 = Q.clone().sub(ad.clone().multiplyScalar(s0 + off)); }
             return [a1, a2];
           };
-          // участки трубы по обе стороны пары (до первого угольника и после второго) тоже не должны ложиться на чужую трубу: стояк на другой глубине
-          // проходит мимо магистрали с зазором не меньше 6 мм между стенками, иначе пару надо увести за магистраль
+          
+          
           var jogLegs = function (after, jj) {
             return after ? [[P, jj[0]], [jj[1], hasB ? pts[i + 2] : jj[1]]] : [[pts[i - 1], jj[0]], [jj[1], Q]];
           };
@@ -527,7 +527,7 @@
               if (o === r) return true;
               for (var kq = 0; kq < o.pts.length - 1; kq++) {
                 var C1 = o.pts[kq], C2 = o.pts[kq + 1];
-                if (ptSeg(A, C1, C2) < 0.012 || ptSeg(B, C1, C2) < 0.012 || ptSeg(C1, A, B) < 0.012 || ptSeg(C2, A, B) < 0.012) continue;      // стык
+                if (ptSeg(A, C1, C2) < 0.012 || ptSeg(B, C1, C2) < 0.012 || ptSeg(C1, A, B) < 0.012 || ptSeg(C2, A, B) < 0.012) continue;      
                 if (segDist(A, B, C1, C2) < r.rad + o.rad + 0.006) return false;
               }
               return true;
@@ -539,7 +539,7 @@
               for (var kq = 0; kq < o.pts.length - 1; kq++) {
                 var C1 = o.pts[kq], C2 = o.pts[kq + 1];
                 if (segDist(a1, a2, C1, C2) < r.rad + o.rad + 0.012) return false;
-                if (ptSeg(a1, C1, C2) < o.rad + 0.019 || ptSeg(a2, C1, C2) < o.rad + 0.019) return false;      // корпус пресс-фитинга 22 — радиус около 17 мм
+                if (ptSeg(a1, C1, C2) < o.rad + 0.019 || ptSeg(a2, C1, C2) < o.rad + 0.019) return false;      
               }
               return true;
             }) && legs.every(function (lg) { return legFree(lg[0], lg[1]); });
@@ -551,7 +551,7 @@
           var jg = null, jAfter = false;
           if (hasB && Lb >= s0 + D + tail) { jg = pickJog(true, Lb - (s0 + D + tail)); jAfter = !!jg; }
           if (!jg && La >= s0 + D + tail) jg = pickJog(false, La - (s0 + D + tail));
-          if (!jg && hasB && Lb >= s0 + D + tail) { jg = jogTry(true, 0); jAfter = true; }      // свободного места нет: ставим как раньше, проверка сборки покажет нарушение
+          if (!jg && hasB && Lb >= s0 + D + tail) { jg = jogTry(true, 0); jAfter = true; }      
           else if (!jg && La >= s0 + D + tail) jg = jogTry(false, 0);
           if (jg) {
             J1 = jg[0]; J2 = jg[1];
@@ -568,7 +568,7 @@
           put(e45.key, J2p, dirv(J2p, J1p), dirv(J2p, pts[k + 2]), 'b');
         });
       });
-      // 2) углы внутри трассы: угольник 90° размера трубы
+      
       built.forEach(function (r) {
         if (!r.ok) return;
         var el = RF.elbow(r.s, r.s), c = el.armA.cut * MMV, pts = r.pts, n = pts.length;
@@ -580,7 +580,7 @@
           r.cut[j] = c; put(el.key, pts[j], a.clone().negate(), b);
         }
       });
-      // 3) концы трасс: тройник на чужой трубе, угольник на стыке двух концов (при разных размерах — меньшего размера и муфты)
+      
       built.forEach(function (r) {
         var n = r.pts.length; if (n < 2 || !r.ok) return;
         [0, n - 1].forEach(function (e) {
@@ -589,7 +589,7 @@
           built.some(function (o) {
             if (o === r || !o.ok || GRPS[o.rt.role] !== GRPS[r.rt.role]) return false;
             var m = o.pts.length, oe, k;
-            for (oe = 0; oe < 2; oe++) {                      // конец к концу
+            for (oe = 0; oe < 2; oe++) {                      
               var oi = oe ? m - 1 : 0, onb = oe ? m - 2 : 1;
               if (o.pts[oi].distanceTo(P) > 0.004 || o.cut[oi]) continue;
               var od = dirv(P, o.pts[onb]);
@@ -601,7 +601,7 @@
               putArm(P, nd, el.tip, el.armA.cps); putArm(P, od, el.tip, el.armB.cps);
               return true;
             }
-            for (k = 0; k < m - 1; k++) {                      // конец в середину чужой трубы
+            for (k = 0; k < m - 1; k++) {                      
               var A = o.pts[k], B = o.pts[k + 1], ab = B.clone().sub(A), L2 = ab.lengthSq(); if (L2 < 1e-8) continue;
               var t = P.clone().sub(A).dot(ab) / L2; if (t < 0.02 || t > 0.98) continue;
               var Q = A.clone().add(ab.clone().multiplyScalar(t)); if (Q.distanceTo(P) > 0.004) continue;
@@ -618,10 +618,10 @@
         });
       });
     }
-    // 4) концы труб на резьбовых портах узлов: переходник ВПр-НР (порт с гнездом ВР) или ВПр-ВР (порт с наружной резьбой) по каталогу SSS-2021/2022;
-    // переходник ввинчивается в порт, торец трубы уходит в раструб на 13 мм от плоскости устья
-    // у ППР, металлопластика и стабильной трубы трубы толще (22 -> Ø32, Ø26, Ø25): переходник на порту берётся по логическому типоразмеру трассы
-    // (модель одна на все системы), остальные стыки этих систем остаются без фитингов (угол - скруглённый изгиб)
+    
+    
+    
+    
     if (RF && mouths) {
       built.forEach(function (r) {
         var nm = r.nom || r.s;
@@ -643,9 +643,9 @@
     return { built: built, places: places, PS: PS, steel: steel };
   }
 
-  // ── проверка сборки: трасса, которую нельзя собрать из фитингов каталога, не показывается (сфера на углу — не деталь каталога).
-  // Проверяются только трассы с p3 (новые трубы повёрнутого бойлера): угол без угольника, участок короче суммы вылетов двух фитингов
-  // (труба не помещается между раструбами), пересечение с чужой трубой (зазор меньше 6 мм между стенками).
+  
+  
+  
   function segDist(p1, q1, p2, q2) {
     var d1 = q1.clone().sub(p1), d2 = q2.clone().sub(p2), r = p1.clone().sub(p2), a = d1.dot(d1), e = d2.dot(d2), f = d2.dot(r), s, t;
     if (a < 1e-12 && e < 1e-12) return r.length();
@@ -666,7 +666,7 @@
     var ab = b.clone().sub(a), L2 = ab.lengthSq(), t = L2 < 1e-12 ? 0 : Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / L2));
     return p.distanceTo(a.clone().add(ab.multiplyScalar(t)));
   }
-  // all = true: проверить и все трассы (а не только новые трубы бойлера) — для отладки и сверки раскладки по глубине
+  
   function violations(plan, T, all) {
     var bad = [], B = plan.built, HUB = 0.020;
     B.forEach(function (b, bi) {
@@ -679,10 +679,10 @@
       B.forEach(function (o, oi) {
         if (oi === bi || (all && oi < bi)) return;
         var ends = [pts[0], pts[n - 1]], oe = [o.pts[0], o.pts[o.pts.length - 1]];
-        if (ends.some(function (e) { return oe.some(function (q) { return e.distanceTo(q) < 0.006; }); })) return;      // трассы сходятся в одной точке: стык, не пересечение
+        if (ends.some(function (e) { return oe.some(function (q) { return e.distanceTo(q) < 0.006; }); })) return;      
         for (j = 0; j < n - 1; j++) for (var k = 0; k < o.pts.length - 1; k++) {
           var A1 = pts[j], A2 = pts[j + 1], C1 = o.pts[k], C2 = o.pts[k + 1];
-          if (ptSeg(A1, C1, C2) < 0.012 || ptSeg(A2, C1, C2) < 0.012 || ptSeg(C1, A1, A2) < 0.012 || ptSeg(C2, A1, A2) < 0.012) continue;      // стык: конец одной трубы лежит на другой
+          if (ptSeg(A1, C1, C2) < 0.012 || ptSeg(A2, C1, C2) < 0.012 || ptSeg(C1, A1, A2) < 0.012 || ptSeg(C2, A1, A2) < 0.012) continue;      
           var d = segDist(A1, A2, C1, C2), lim = b.rad + o.rad + 0.006;
           if (d < lim) bad.push({ t: 'cross', ri: bi, other: oi, at: [j, k], p: A1.clone().add(A2).multiplyScalar(0.5), msg: 'Трубы пересекаются или стоят вплотную: ' + Math.round(d * 1000) + ' мм между осями, нужно не меньше ' + Math.round(lim * 1000) });
         }
@@ -691,13 +691,13 @@
     return bad;
   }
 
-  // ── проверка правильности сборки (кнопка «Проверка сборки»): подсветка красным мест, где собрать нельзя или нечем:
-  // труба никуда не подключена, на резьбовом порту нет переходника, угол без фитинга, труба пересекает трубу, участок короче вылетов фитингов;
-  // жёлтым — свободные порты оборудования (не ошибка, но не подключены)
+  
+  
+  
   function assemblyIssues() {
     var T = S.T, plan = S.plan, B = plan.built, out = [], socks = [];
     S.root.traverse(function (o) {
-      if (o.isMesh && o.visible && /^(раструб|кольцо_пресс|труба)/.test(o.name)) socks.push(new T.Box3().setFromObject(o));     // раструб переходника или труба-выпуск самого узла
+      if (o.isMesh && o.visible && /^(раструб|кольцо_пресс|труба)/.test(o.name)) socks.push(new T.Box3().setFromObject(o));     
     });
     var onPipe = function (P, skip) {
       return B.some(function (o, oi) {
@@ -710,8 +710,8 @@
       var n = b.pts.length;
       [0, n - 1].forEach(function (e) {
         var P = b.pts[e];
-        if (b.cut[e] || onPipe(P, bi)) return;                                     // фитинг или другая труба
-        if (socks.some(function (bx) { return bx.distanceToPoint(P) < 0.035; })) return;     // раструб переходника в самой модели узла
+        if (b.cut[e] || onPipe(P, bi)) return;                                     
+        if (socks.some(function (bx) { return bx.distanceToPoint(P) < 0.035; })) return;     
         var mo = null; (S.mouths || []).forEach(function (q) { if (q.P.distanceTo(P) < 0.02) mo = q; });
         if (mo) out.push({ lvl: 'bad', P: P.clone(), text: 'На порту ' + portThrText(mo) + ' нет переходника на трубу Ø' + b.s });
         else out.push({ lvl: 'bad', P: P.clone(), text: 'Труба Ø' + b.s + ' никуда не подключена' });
@@ -748,7 +748,7 @@
   }
   function checkOn() { return !!(S && S.chk); }
 
-  // трубы системы по трассам плоского вида: горизонтали и вертикали на своей глубине от стены; концы — по плану фитингов (труба входит в раструб)
+  
   function pipes() {
     var T = S.T, plan = S.plan, steel = plan.steel;
     var hex = (window.RoomPipe && window.RoomPipe.hex[plan.PS.k]) || 0xC9CFD5;
@@ -764,22 +764,22 @@
         var a0 = pts[i], b0 = pts[i + 1], dv = b0.clone().sub(a0).normalize(), a = a0, b = b0;
         if (a0.distanceTo(b0) < 1e-4) continue;
         var sgo = { role: rt.role, ri: S.spec.routes.indexOf(rt), a: a0.clone(), b: b0.clone() }; (S.segs = S.segs || []).push(sgo);
-        if (bt.cut[i]) a = a0.clone().add(dv.clone().multiplyScalar(bt.cut[i]));       // труба входит в раструб фитинга, а не торчит сквозь изгиб
+        if (bt.cut[i]) a = a0.clone().add(dv.clone().multiplyScalar(bt.cut[i]));       
         if (bt.cut[i + 1]) b = b0.clone().sub(dv.clone().multiplyScalar(bt.cut[i + 1]));
         var len = a.distanceTo(b); if (len < 1e-4 || a.clone().sub(b).dot(dv) > 0) continue;
         var cy = new T.Mesh(new T.CylinderGeometry(bt.rad, bt.rad, len, 20, 1), mat);
         cy.position.copy(a).add(b).multiplyScalar(0.5);
         cy.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dv);
         cy.castShadow = true; cy.receiveShadow = true; cy.userData.pipe = rt.role; cy.userData.seg = sgo; g.add(cy);
-        if (!PCOL) for (var d = 0.12; d < len - 0.08; d += 0.26) {          // цветные ленты-маркеры потока: красная — подача, синяя — обратка
+        if (!PCOL) for (var d = 0.12; d < len - 0.08; d += 0.26) {          
           var ring = new T.Mesh(new T.CylinderGeometry(bt.rad * 1.12, bt.rad * 1.12, 0.012, 20, 1), band);
           ring.position.copy(a).add(dv.clone().multiplyScalar(d)); ring.quaternion.copy(cy.quaternion); g.add(ring);
         }
       }
       for (var j = 1; j < pts.length - 1; j++) { if (bt.cut[j]) continue; var sp = new T.Mesh(new T.SphereGeometry(steel ? bt.rad : bt.rad * 1.12, 20, 14), mat); sp.position.copy(pts[j]); sp.castShadow = true; g.add(sp); }
     });
-    // ППР, металлопластик, стабильная труба: у угла и у отвода от магистрали фитинг виден муфтой-раструбом на каждом плече (штатные детали этих систем
-    // отдельных моделей не имеют): на углу - по муфте на оба плеча, у отвода - муфта на магистрали и на самом отводе
+    
+    
     if (!steel) {
       var hexN = (window.RoomPipe && window.RoomPipe.hex[plan.PS.k]) || 0xC9CFD5;
       var cm = new T.MeshStandardMaterial({ color: hexN, metalness: plan.PS.k === 'mp' ? 0.35 : 0.0, roughness: plan.PS.k === 'mp' ? 0.35 : 0.5 });
@@ -813,7 +813,7 @@
     plan.places.forEach(function (pl) {
       var src = S.fit && S.fit[pl.key]; if (!src) return;
       var o = src.clone(true), U = pl.u, V = pl.v;
-      if (/^e45_/.test(pl.key)) {              // угольник 45°: плечи в модели — вдоль +X и под 135° к нему; приводим к осям мира
+      if (/^e45_/.test(pl.key)) {              
         var c = Math.cos(Math.PI / 4), Y = V.clone().add(U.clone().multiplyScalar(c)).multiplyScalar(1 / Math.sin(Math.PI / 4));
         if (Y.lengthSq() < 1e-6) return;
         V = Y.normalize();
@@ -828,7 +828,7 @@
     S.root.add(g); S.pipeGroup = g;
     legend();
   }
-  // легенда цветов: только роли, что есть в этой сборке (обратка бойлера рисуется как обратка)
+  
   function legend() {
     var el = S.wrap.querySelector('.r3-leg'); if (!el) return;
     if (!S.plan.built.length) { el.style.display = 'none'; return; }
@@ -838,22 +838,22 @@
     el.innerHTML = ROLE_NAME.filter(function (r) { return has[r[0]]; }).map(function (r) { return '<span><i style="background:#' + ('00000' + ROLE_COL[r[0]].toString(16)).slice(-6) + '"></i>' + r[1] + '</span>'; }).join('');
     el.style.display = el.innerHTML ? '' : 'none';
   }
-  // переключение цветов: трубы строятся заново по тому же плану, видимость группы (скрыта на время выбора насоса) сохраняется
+  
   function setPcol(on) {
     PCOL = !!on; try { localStorage.setItem('rv3d:pcol', PCOL ? '1' : '0'); } catch (e) { }
     if (!S || !S.ready || !S.pipeGroup) return;
     var old = S.pipeGroup, vis = old.visible;
     S.root.remove(old);
-    old.traverse(function (o) { if (o.isMesh && o.geometry && /^(Cylinder|Sphere)Geometry$/.test(o.geometry.type)) o.geometry.dispose(); });          // фитинги — клоны общих моделей, их не трогаем
+    old.traverse(function (o) { if (o.isMesh && o.geometry && /^(Cylinder|Sphere)Geometry$/.test(o.geometry.type)) o.geometry.dispose(); });          
     pipes(); S.pipeGroup.visible = vis;
   }
 
-  // стена и пол: светло-серый фон по размеру сцены, как на кадрах
-  // фон: светлая тема - белый, ночная - тёмный; стена из материала (кирпич, блоки, брус) - выбор в RoomView (state.roomWall)
+  
+  
   function bgNow() { return (window.RoomView && window.RoomView.isDark && window.RoomView.isDark()) ? 0x24272C : 0xFFFFFF; }
-  // Отделка комнаты: внутренние грани стен — материал из RoomView (кирпич, блоки, брус) или ровная светлая стена; срезы стен и плиты пола —
-  // тёмные, как разрез на чертеже. Плитка материала у каждого куска стены своя, но со сдвигом по мировым координатам: швы кладки
-  // продолжаются через проёмы окна и двери
+  
+  
+  
   function applyWall() {
     if (!S || !S.wallMesh) return;
     var T = S.T, RV = window.RoomView, dk = !!(RV && RV.isDark && RV.isDark()), kind = (RV && RV.wallKind && A) ? RV.wallKind(A) : 'off';
@@ -867,27 +867,27 @@
       var o = { roughness: 0.95, metalness: 0, toneMapped: false };
       if (cv) {
         var tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.wrapS = tx.wrapT = T.RepeatWrapping; tx.anisotropy = 8;
-        // u идёт вдоль оси вперёд (sg > 0) или назад (sg < 0): повтор со знаком, сдвиг от мирового начала — кладка без разрыва между кусками
+        
         tx.repeat.set(pt.sg * pt.uL / TL, pt.vL / TL);
         tx.offset.set((pt.sg > 0 ? pt.uA : pt.uA + pt.uL) / TL, pt.vA / TL);
         o.map = tx; o.color = 0xC8C8C8;
-      } else o.color = dk ? 0x30343A : 0xE3E5E8;          // ровная стена светлее пола, но не сливается с белым фоном
+      } else o.color = dk ? 0x30343A : 0xE3E5E8;          
       pt.mesh.material[pt.idx] = new T.MeshStandardMaterial(o);
     });
     var fm = S.room.floor.material[2]; if (fm !== cut) fm.dispose();
     S.room.floor.material[2] = new T.MeshStandardMaterial({ color: dk ? 0x1E2024 : 0xC9CDD2, roughness: 0.9, metalness: 0, toneMapped: false });
     S.wrap.style.background = '#' + ('000000' + bgNow().toString(16)).slice(-6);
   }
-  // Петли тёплого пола у коллектора, сдвинутого вверх или вниз, должны доходить до пола: труба петли растягивается по вертикали, а колено с горизонтальным
-  // участком, фиксатор 90° и втулка опускаются вместе с её нижним концом. Пол - на 8 см ниже самой нижней детали остального оборудования (как у wall()).
-  // уровень пола: напольный бойлер стоит на полу (низ его модели), без бойлера — 8 см ниже самой нижней детали настенного оборудования
+  
+  
+  
   function floorLevel(y0) { var d = S.lbox && S.lbox.dhw; return d && !d.isEmpty() ? Math.min(d.min.y, y0) : y0 - 0.08; }
   function stretchLoops() {
     var T = S.T, others = Object.keys(S.lbox || {}).filter(function (k) { return k !== 'ufhmix'; });
     if (!others.length || !S.lobj) return;
     var y0 = Infinity; others.forEach(function (k) { y0 = Math.min(y0, S.lbox[k].min.y); });
     S.floorY = floorLevel(y0);
-    var VER = /^труба_петли(\.?\d+|_\d+)?$/, LOW = /^(труба_петли,_отвод|фиксатор_90|втулка)(\.?\d+|_\d+)?$/;      // three.js убирает точку из имён: «труба петли.001» приходит как «труба_петли001»
+    var VER = /^труба_петли(\.?\d+|_\d+)?$/, LOW = /^(труба_петли,_отвод|фиксатор_90|втулка)(\.?\d+|_\d+)?$/;      
     S.spec.layers.forEach(function (Ly) {
       var obj = Ly.kind === 'ufhmix' && S.lobj[Ly.fid]; if (!obj) return;
       obj.updateMatrixWorld(true);
@@ -898,9 +898,9 @@
         else if (LOW.test(o.name)) { low.push(o); if (/отвод/.test(o.name)) run = Math.min(run, b.setFromObject(o).min.y); }
       });
       if (!ver.length || run === Infinity) return;
-      var d = run - S.floorY;                                   // на сколько опустить нижний конец петли (м); меньше нуля - поднять
+      var d = run - S.floorY;                                   
       var lmin = Infinity; ver.forEach(function (o) { var bb = b.setFromObject(o); lmin = Math.min(lmin, bb.max.y - bb.min.y); });
-      d = Math.max(d, -(lmin - 0.08));                          // труба не короче 8 см
+      d = Math.max(d, -(lmin - 0.08));                          
       if (Math.abs(d) < 0.002) return;
       ver.forEach(function (o) {
         var bb = b.setFromObject(o), L = bb.max.y - bb.min.y, k = (L + d) / L, top = bb.max.y - obj.position.y;
@@ -912,25 +912,25 @@
       S.lbox.ufhmix = new T.Box3().setFromObject(obj);
     });
   }
-  // ── комната котельной. Оборудование всегда у «своей» стены (задняя в сцене, плоскость z = 0); комната задаётся в её же координатах:
-  // L — длина стены с оборудованием, D — глубина (до стены напротив), H — высота. Стены: b — за оборудованием, f — напротив, l и r — слева и справа.
-  // Проёмы (дверь, окно) — на любой стене, положение — от угла: на b и f от левого угла, на l и r от угла у стены с оборудованием.
-  // Размеры — из state.boilerRoom (панель «Помещение»); пусто — комната подбирается под оборудование. Источник «план дома» и «карточка
-  // помещения» подключаются следующим шагом, сюда приходят те же поля. Стены и проёмы не участвуют в выборе деталей мышью;
-  // стена между камерой и оборудованием прячется (roomCull)
+  
+  
+  
+  
+  
+  
   var ROOM = { t: 0.12, slab: 0.12, door: [0.85, 2.05], win: [1.1, 1.2, 0.9], pass: 0.7 };
   var WALL_NAME = { b: 'за оборудованием', f: 'напротив оборудования', l: 'слева', r: 'справа' };
   function r2(v) { return Math.round(v * 100) / 100; }
   function nf(v) { return String(r2(v)).replace('.', ','); }
   function eqInfo() {
-    if (S.fold) { var g = S.fold.Bg; return { w: g.len, top: S.fold.top, depth: g.dep, x0: g.x0 }; }       // угловая расстановка: габарит — оборудование на задней стене
+    if (S.fold) { var g = S.fold.Bg; return { w: g.len, top: S.fold.top, depth: g.dep, x0: g.x0 }; }       
     var b = S.eqBox, fy = S.fy;
     return { w: b.max.x - b.min.x, top: b.max.y - fy, depth: Math.max(0, b.max.z - S.zb), x0: b.min.x };
   }
-  // Зазоры до стен, потолка и пола по паспортам. Нет данных в паспорте — минимум 10 см (решение владельца 05.12.2026).
-  // Котлы STOUT STATUS: паспорт, п. 6.1, рис. 6 — сбоку от стен 0,5 м, до потолка 0,8 м, до пола 0,8 м (для обслуживания).
-  // Бойлер STOUT SWH (OptiBase): паспорт, разд. «Монтаж» — до стены не менее 50 мм, над бойлером не менее 1 м (чистка, анод).
-  // Haier, ROMMER и прочие узлы — паспорт с расстояниями не найден, берём минимум.
+  
+  
+  
+  
   var CLEAR_MIN = 0.1;
   function clearOf(Ly) {
     if (Ly.kind === 'boiler' && /^status/.test(Ly.key)) return { n: 'Котёл STOUT STATUS', side: 0.5, top: 0.8, bot: 0.8, pass: true, src: 'паспорт котла, рис. 6' };
@@ -940,20 +940,20 @@
     var nm = { boiler: 'Котёл', hydro: 'Коллектор с группами', ufhmix: 'Узел подмеса', dhw: 'Расширительный бак' }[Ly.kind];
     return nm ? { n: nm, side: CLEAR_MIN, top: CLEAR_MIN, bot: 0, src: 'паспорт не найден, минимум 10 см' } : null;
   }
-  // узлы сцены с их зазорами (габарит — по модели); считаются один раз после сборки
+  
   function clearItems() {
     if (S.clr) return S.clr;
     var T = S.T, out = [];
     (S.spec.layers || []).forEach(function (Ly) {
       var o = S.lobj && S.lobj[Ly.fid], c = clearOf(Ly); if (!o || !c) return;
-      // у котла паспорт меряет от корпуса, а не от кранов и труб под ним: берётся деталь «корпус_котла», если она есть в модели
+      
       var body = null; if (Ly.kind === 'boiler') o.traverse(function (m) { if (!body && m.isMesh && /^корпус_котла/.test(m.name)) body = m; });
       var b = new T.Box3().setFromObject(body || o); if (b.isEmpty()) return;
       out.push(Object.assign({ b: b, fid: Ly.fid }, c));
     });
     return (S.clr = out);
   }
-  // сколько места нужно слева и справа от габарита оборудования, чтобы каждый узел отстоял от стены на свой зазор, и высота с зазором до потолка
+  
   function clearNeed() {
     var e = eqInfo(), L = 0, R = 0, H = 0, bx = S.eqBox;
     clearItems().forEach(function (it) {
@@ -964,14 +964,14 @@
     return { L: Math.max(0, L), R: Math.max(0, R), H: Math.max(H, e.top) };
   }
   function roomDefault() {
-    if (S.fold && S.fold.def) return JSON.parse(JSON.stringify(S.fold.def));       // размеры по умолчанию считаются по плоскому ряду, при угловой расстановке остаются теми же
+    if (S.fold && S.fold.def) return JSON.parse(JSON.stringify(S.fold.def));       
     var e = eqInfo(), cn = clearNeed(), L = Math.max(2.6, r2(e.w + Math.max(cn.L, 0.55) + Math.max(cn.R, 0.55))), D = Math.max(2.4, r2(e.depth + 1.8)), H = Math.max(2.7, r2(cn.H + 0.05));
     return { L: L, D: D, H: H, auto: true, off: r2(Math.max(cn.L, (L - e.w) / 2)),
       door: { wall: 'l', at: r2(Math.max(0.3, D - 1.2)), w: ROOM.door[0] },
       win: { wall: 'r', at: r2(Math.max(0.3, Math.min(D - 0.8, D * 0.55) - ROOM.win[0] / 2)), w: ROOM.win[0], sill: ROOM.win[2], h: ROOM.win[1] } };
   }
   function wallLen(c, w) { return w === 'b' || w === 'f' ? c.L : c.D; }
-  // настройки помещения: сохранённые в смете или подобранные; числа приводятся в разумные пределы, проём — в пределы своей стены
+  
   function roomCfg() {
     var d = roomDefault(), s = A && A.state && A.state.boilerRoom, c = d;
     if (s && typeof s === 'object') {
@@ -988,10 +988,10 @@
     if (c.auto) c.off = autoOff(c);
     return c;
   }
-  // ── связка с карточкой помещения «Котельная» (расчёт по комнатам). Карточка — главный источник: площадь, окна, высота этажа.
-  // Длины стены в карточке нет, она хранится там же полем boilerL (длина стены с оборудованием); глубина = площадь / длина.
-  // Окно на виде — первое окно карточки (ширина, высота, подоконник); на какой стене и где оно — раскладка вида (state.boilerRoom).
-  // Правка длины, глубины или окна в 3D пишется в карточку и пересчитывает смету; правка площади в карточке меняет глубину на виде
+  
+  
+  
+  
   function boilerCard() {
     var st = A && A.state; if (!st || !st.detailedRooms || !Array.isArray(st.rooms)) return null;
     return st.rooms.filter(function (r) { return (r.roomKind || (A.detectRoomKind && A.detectRoomKind(r.name))) === 'boiler'; })[0] || null;
@@ -1010,7 +1010,7 @@
       w: parseFloat(w.width) || 1, h: A.winHeight ? A.winHeight(w) : ROOM.win[1], sill: A.winSill ? A.winSill(w) : ROOM.win[2] };
     c.card = { name: r.name || 'Котельная', area: area, nWin: ws.reduce(function (n, x) { return n + (parseInt(x.count) || 1); }, 0) };
   }
-  // изменения вида → в карточку: длина стены, площадь, первое окно (добавить, убрать, ширина); затем пересчёт сметы
+  
   function cardWrite(c) {
     var r = boilerCard(); if (!r) return false;
     r.boilerL = r2(c.L);
@@ -1023,13 +1023,13 @@
     try { A.syncRoomsToState(); A.renderRoomsUI(); A.render(); } catch (e) { console.warn('[3D] карточка котельной не обновилась:', e); }
     return true;
   }
-  // все проёмы помещения: дверь, окно и остальные из плана дома (k: door, win, gate)
+  
   function opsOf(c) { return [c.door, c.win].concat(c.more || []).filter(Boolean); }
-  // ── связка с планом дома: зона «Котельная» редактора планов. План главнее карточки: контур, высота этажа, окна и двери берутся
-  // оттуда, в 3D они только показываются, менять — в плане («Изменить в плане»). Своё у вида — какая сторона контура служит
-  // стеной с оборудованием (state.boilerRoom.pw, номер стороны) и сдвиг оборудования вдоль неё.
-  // Комната вида — прямоугольник: стена с оборудованием — выбранная сторона, глубина — до дальней точки контура.
-  // Непрямоугольный контур упрощается до описанного прямоугольника, панель об этом пишет
+  
+  
+  
+  
+  
   function planZone() {
     var P = A && A.currentPlans && A.currentPlans(), fl = (P && P.floors) || [];
     for (var i = 0; i < fl.length; i++) {
@@ -1045,11 +1045,11 @@
     p.forEach(function (a, i) {
       var b = p[(i + 1) % p.length], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); if (l < 0.05) return;
       var u = [dx / l, dy / l];
-      out.push({ n: out.length, a: a, b: b, len: l, u: u, nv: a2 > 0 ? [-u[1], u[0]] : [u[1], -u[0]] });      // nv — внутрь помещения
+      out.push({ n: out.length, a: a, b: b, len: l, u: u, nv: a2 > 0 ? [-u[1], u[0]] : [u[1], -u[0]] });      
     });
     return { pts: p, sides: out };
   }
-  // проёмы плана в системе комнаты со стороной s за оборудованием: u — вправо вдоль неё, v — вглубь
+  
   function planLayout(pz, ps, s) {
     var r = [s.nv[1], -s.nv[0]], us = ps.pts.map(function (q) { return (q[0] - s.a[0]) * r[0] + (q[1] - s.a[1]) * r[1]; });
     var u0 = Math.min.apply(null, us), L = Math.max.apply(null, us) - u0;
@@ -1074,7 +1074,7 @@
     var ps = planSides(pz); if (!ps.sides.length) return false;
     var ew = S && S.flat ? S.flat.w : S && S.eqBox ? eqInfo().w : 1, lays = ps.sides.map(function (s) { return planLayout(pz, ps, s); });
     var pw = c.pw != null && ps.sides[c.pw] ? c.pw : -1;
-    if (pw < 0) {          // сторона по умолчанию: оборудование помещается, за ним нет проёмов, длиннее; не помещается нигде — самая длинная
+    if (pw < 0) {          
       var sc = function (i) { var s = ps.sides[i], fr = !lays[i].ops.some(function (o) { return o.wall === 'b'; }); return s.len >= ew ? 1000 + (fr ? 100 : 0) + s.len : s.len * 10 + (fr ? 1 : 0); };
       pw = 0; ps.sides.forEach(function (s, i) { if (sc(i) > sc(pw)) pw = i; });
     }
@@ -1086,39 +1086,39 @@
       sides: ps.sides.map(function (s, i) { var b = lays[i].ops.filter(function (o) { return o.wall === 'b'; }); return { len: r2(s.len), t: b.length ? b.map(function (o) { return o.k === 'win' ? 'окно' : o.k === 'gate' ? 'ворота' : 'дверь'; }).join(', ') : '' }; }) };
     return true;
   }
-  // прямоугольники, занятые оборудованием (в координатах сцены): узлы и отрезки труб — по ним проверяется заход на окно и дверь
+  
   function eqRects() {
     var out = [], T = S.T;
     Object.keys(S.lbox || {}).forEach(function (k) { var b = S.lbox[k]; if (b && !b.isEmpty()) out.push(b); });
     (S.segs || []).forEach(function (s) { var b = new T.Box3().setFromPoints([s.a, s.b]); b.expandByScalar(0.02); out.push(b); });
     return out;
   }
-  // проём на стене за оборудованием задевает оборудование, если оно сдвинуто на off от левого угла
+  
   function backHits(c, off, o, pad) {
     if (!o || o.wall !== 'b') return false;
     pad = pad || 0;
     var e = eqInfo(), x0 = e.x0 - off, ua = x0 + o.at - pad, ub = x0 + o.at + o.w + pad, ya = S.fy + (o.k === 'win' ? o.sill : 0), yb = S.fy + (o.k === 'win' ? o.sill + o.h : (o.h || ROOM.door[1]));
     return eqRects().some(function (b) { if (S.fold && b.min.z > S.zb + 0.3) return false; return b.max.x > ua && b.min.x < ub && b.max.y > ya && b.min.y < yb; });
   }
-  // авторасстановка: оборудование по центру стены; мешает окно или дверь за ним — ближайшее к центру свободное место
+  
   function autoOff(c) {
     if (S.fold) return r2(S.fold.offFor(c.L));
     var e = eqInfo(), cn = clearNeed(), mid = (c.L - e.w) / 2, best = null;
     if (mid < 0) return r2(mid);
     for (var off = 0.05; off <= c.L - e.w - 0.05 + 1e-6; off += 0.05) {
-      if (off < cn.L - 1e-3 || c.L - e.w - off < cn.R - 1e-3) continue;          // зазоры до боковых стен по паспортам
+      if (off < cn.L - 1e-3 || c.L - e.w - off < cn.R - 1e-3) continue;          
       if (openIssues(c, off, 0.05).some(function (x) { return x.lvl === 'bad'; })) continue;
       if (best === null || Math.abs(off - mid) < Math.abs(best - mid)) best = off;
     }
     return r2(best === null ? mid : best);
   }
-  // окно и дверь против оборудования, сдвинутого на off: pad > 0 — с запасом (для авторасстановки), pad < 0 — допуск (для проверки)
+  
   function openIssues(c, off, pad) {
     var e = eqInfo(), out = [], push = function (lvl, t) { out.push({ lvl: lvl, t: t }); }, rgt = c.L - (off + e.w);
     opsOf(c).forEach(function (o) {
       var q = [o.k === 'win' ? 'win' : 'door', o.k === 'win' ? 'Окно' : o.k === 'gate' ? 'Ворота' : 'Дверь'];
       if (backHits(c, off, o, pad)) push('bad', q[1] + ' на стене за оборудованием: оборудование его закрывает');
-      // дверь при открытии описывает квадрат со стороной в ширину полотна; оборудование в нём — дверь упрётся
+      
       if (q[0] === 'door') {
         var sw = o.w + pad;
         var hit = o.wall === 'l' ? off < sw && o.at < e.depth + pad : o.wall === 'r' ? rgt < sw && o.at < e.depth + pad
@@ -1129,11 +1129,11 @@
     });
     return out;
   }
-  // ── Угловая расстановка. Оборудование собрано плоским рядом вдоль задней стены. Не помещается на стене — ряд режется по зазору между узлами
-  // (узлы, что стоят друг над другом, остаются вместе): часть уходит на боковую стену (Г — одна, П — обе) поворотом на 90° вокруг вертикали.
-  // Трубы строятся по плоскому ряду как раньше, затем их точки переносятся тем же поворотом; труба, пересекающая разрез, получает угол
-  // в углу комнаты (на глубине своей роли от стены), так что обвязка собирается обычными фитингами.
-  // Зазоры: у угла не меньше FOLD_CORNER (место под угольники труб), между узлом на задней стене и боковой группой — FOLD_PIPE_GAP.
+  
+  
+  
+  
+  
   var FOLD_CORNER = 0.35, FOLD_PIPE_GAP = 0.30;
   function nodeList() {
     var T = S.T, out = [];
@@ -1162,12 +1162,12 @@
     });
     return { nodes: nodes, x0: x0, x1: x1, len: x1 - x0, dep: dep, top: top, L: Math.max(0, L), R: Math.max(0, R) };
   }
-  // разрез: слева [0, iL) — на левую стену, [iL, iR) — задняя стена, [iR, m) — на правую
+  
   function foldEval(cl, iL, iR, c) {
     var m = cl.length, Lg = iL > 0 ? grpStat(cl.slice(0, iL)) : null, Bg = grpStat(cl.slice(iL, iR)), Rg = iR < m ? grpStat(cl.slice(iR)) : null;
     var gapL = Lg ? Math.max(FOLD_PIPE_GAP, Lg.dep + Bg.L) : Bg.L, gapR = Rg ? Math.max(FOLD_PIPE_GAP, Rg.dep + Bg.R) : Bg.R;
-    // Узел не может висеть на окне или двери: группа на боковой стене сдвигается вдоль неё в ближайшее свободное место (отступ от проёма 10 см),
-    // группа на задней — вдоль задней. Нет свободного места — вариант не годится
+    
+    
     var ops = opsOf(c), blocked = function (wall, a, b, pad) { return ops.some(function (o) { return o.wall === wall && o.at - pad < b && o.at + o.w + pad > a; }); };
     var blk = 0, start = function (wall, g, d0, far) {
       var last = c.D - g.len - far;
@@ -1190,7 +1190,7 @@
     var cl = clustersOf(nodeList()), m = cl.length; if (m < 2) return null;
     var opsOn = function (w) { return opsOf(c).filter(function (o) { return o.wall === w; }).length; };
     var sides = c.cside ? [c.cside] : (opsOn('r') <= opsOn('l') ? ['r', 'l'] : ['l', 'r']);
-    // окно или дверь на стене, куда уходит группа, на её отрезке — помеха: такой вариант хуже, чем свободная стена
+    
     var clash = function (r) {
       var n = 0;
       [['l', r.Lg, r.dL], ['r', r.Rg, r.dR]].forEach(function (g) {
@@ -1220,10 +1220,10 @@
     };
     if (force === 'G') return tryG();
     if (force === 'P') return tryP();
-    // Г или П: подходящий вариант без окон и дверей на пути, при равенстве — Г (меньше переносов)
+    
     var all = [tryG(), tryP()].filter(Boolean); if (!all.length) return null;
     var pool = all.filter(function (r) { return r.ok; });
-    if (!pool.length) return all.reduce(function (a, b) { return b.deficit < a.deficit ? b : a; });       // места нет нигде: показывается наименее плохая раскладка, ошибки — красным
+    if (!pool.length) return all.reduce(function (a, b) { return b.deficit < a.deficit ? b : a; });       
     pool.forEach(function (r) { r.clash = clash(r); });
     return pool.reduce(function (a, b) { return b.clash < a.clash ? b : a; });
   }
@@ -1236,7 +1236,7 @@
   function foldApply(F, c) {
     var T = S.T, zb = S.zb, Lg = F.Lg, Bg = F.Bg, Rg = F.Rg;
     F.offFor = function (L) {
-      if (F.offBest != null) return F.offBest;          // место на задней стене выбрано в обход окон и дверей
+      if (F.offBest != null) return F.offBest;          
       if (F.mode === 'P') return F.gapL + Math.max(0, L - F.gapL - Bg.len - F.gapR) / 2;
       if (F.side === 'l') return F.gapL;
       return Math.max(F.gapL, L - Bg.len - F.gapR);
@@ -1261,7 +1261,7 @@
       return p.clone();
     };
     var corner = function (r, d, y) { return r === 'r' ? new T.Vector3(x1 - (d - zb), y, d) : new T.Vector3(x0 + (d - zb), y, d); };
-    // путь между областями идёт слева направо l -> b -> r; на каждой границе — угол на глубине трубы
+    
     var ORD = { l: 0, b: 1, r: 2 };
     F.pts = function (pts) {
       var out = [], prev = null, pr = null;
@@ -1278,8 +1278,8 @@
     F.top = F.top || Math.max(Bg.top, Lg ? Lg.top : 0, Rg ? Rg.top : 0);
     S.fold = F;
   }
-  function flatFits(c) { var f = S.flat; return f.cnL + f.w + f.cnR + 0.12 <= c.L + 0.005; }       // 12 см запаса: фитинги и концы труб выступают за габарит узлов
-  // по одной стене: свободное от окон и дверей место есть (автосдвиг или заданное смещение)
+  function flatFits(c) { var f = S.flat; return f.cnL + f.w + f.cnR + 0.12 <= c.L + 0.005; }       
+  
   function wallFree(c) { var off = c.auto ? autoOff(c) : c.off; return !openIssues(c, off, 0.05).some(function (x) { return x.lvl === 'bad'; }); }
   function wantFold(c) { return c.layout === 'G' || c.layout === 'P' || (c.layout !== 'wall' && (!flatFits(c) || !wallFree(c))); }
   function foldSetup() {
@@ -1298,7 +1298,7 @@
     if (!F) { S.foldFail = true; return; }
     F.def = def; foldApply(F, c);
   }
-  // полный пересбор сцены (панель «Помещение»: смена компоновки, длины, глубины, смещения — оборудование и трубы переставляются)
+  
   var FORCE = false;
   function rebuildScene() {
     if (!S || !S.host) return;
@@ -1306,7 +1306,7 @@
     FORCE = true; try { show(h, sp, A); } finally { FORCE = false; }
   }
 
-  // проверка «помещается ли»: каждая строка — уровень (bad — не встанет, warn — неудобно, ok) и текст
+  
   function wallCheck(c) {
     var e = eqInfo(), out = [], push = function (lvl, t) { out.push({ lvl: lvl, t: t }); };
     if (c.off < -0.005 || c.off + e.w > c.L + 0.005) push('bad', 'Оборудование шириной ' + nf(e.w) + ' м не помещается на стене ' + nf(c.L) + ' м' + (e.w <= c.L ? ': сдвиньте его или включите «Авто»' : ': расставьте углом — «Г-образно» или «П-образно» в разделе «Расстановка»'));
@@ -1317,7 +1317,7 @@
     if (pass < 0) push('bad', 'Глубина помещения ' + nf(c.D) + ' м меньше глубины оборудования ' + nf(e.depth) + ' м');
     else if (pass < ROOM.pass) push('warn', 'Проход перед оборудованием ' + nf(pass) + ' м: для обслуживания нужно не меньше ' + nf(ROOM.pass) + ' м (по практике монтажа)');
     else push('ok', 'Проход перед оборудованием ' + nf(pass) + ' м');
-    // зазоры каждого узла до боковых стен, потолка и пола — по паспорту, без паспорта 10 см
+    
     var x0 = S.eqBox.min.x - c.off, x1 = x0 + c.L, yt = S.fy + c.H, bad0 = out.length;
     clearItems().forEach(function (it) {
       var m = [], ok = function (have, need, what) { if (have < need - 0.005) m.push(what + ' ' + nf(Math.max(0, have)) + ' м, нужно не меньше ' + nf(need)); };
@@ -1332,7 +1332,7 @@
     os.forEach(function (p, i) { os.slice(i + 1).forEach(function (q) { if (p.wall === q.wall && p.at < q.at + q.w && q.at < p.at + p.w) push('bad', 'Проёмы на стене ' + WALL_NAME[p.wall] + ' перекрывают друг друга'); }); });
     return out;
   }
-  // ── общая проверка помещения: стена или угловая расстановка, затем выход за стены (с подсветкой красным) и нормы для газового котла
+  
   var NODE_NAME = { boiler: 'Котёл', hydro: 'Коллектор с группами', ufhmix: 'Узел подмеса', head: 'Головная часть котла' };
   function nodeName(Ly) { return Ly.kind === 'dhw' ? (/^ex/.test(Ly.fid || '') ? 'Расширительный бак' : 'Бойлер') : (NODE_NAME[Ly.kind] || 'Узел'); }
   function dedupe(out) { var seen = {}; return out.filter(function (x) { var k = x.lvl + '|' + x.t; if (seen[k]) return false; seen[k] = 1; return true; }); }
@@ -1342,11 +1342,11 @@
     gasCheck(c, out);
     return dedupe(out);
   }
-  // каждый узел и труба внутри помещения: выход за стену, потолок или переднюю стену — ошибка, узел подсвечивается красным
+  
   function hitCheck(c, out, R) {
     var push = function (lvl, t) { out.push({ lvl: lvl, t: t }); };
     var tol = 0.01, x0 = R.x0, x1 = x0 + c.L, zb = S.zb, zD = zb + c.D, y1 = S.fy + c.H, nodes = nodeList(), hits = {};
-    out.forEach(function (x) { if (x.fid) hits[x.fid] = 1; });          // узел, что закрывает окно или дверь, тоже красный
+    out.forEach(function (x) { if (x.fid) hits[x.fid] = 1; });          
     var hint = S.fold ? ': увеличьте помещение или смените компоновку' : ': включите расстановку углом («Г-образно» или «П-образно») или увеличьте помещение';
     nodes.forEach(function (n) {
       var b = n.b, m = [], ov = function (v, w, t) { if (v > (t || tol)) m.push(w + ' на ' + nf(v) + ' м'); };
@@ -1373,7 +1373,7 @@
     if (bad.length) push('bad', 'Трубы выходят за стены помещения (участков: ' + bad.length + ')' + hint);
     R.hits = Object.keys(hits); R.hitSegs = bad;
   }
-  // красная подсветка узлов и труб, что вышли за стены; прежняя снимается
+  
   function applyHits(R) {
     var T = S.T;
     (S.hitMesh || []).forEach(function (o) { if (o.userData.rm) { o.material = o.userData.rm; o.userData.rm = null; } });
@@ -1387,7 +1387,7 @@
     (R.hits || []).forEach(function (fid) { var h = S.lhost && S.lhost[fid]; if (h) h.traverse(function (o) { if (o.isMesh && o.visible) red(o); }); });
     if (S.pipeGroup && R.hitSegs && R.hitSegs.length) S.pipeGroup.children.forEach(function (o) { if (o.isMesh && o.userData.seg && R.hitSegs.indexOf(o.userData.seg) >= 0) red(o); });
   }
-  // угловая расстановка: ширина стен, проходы, высота, зазоры до потолка, окна и двери
+  
   function foldCheck(c) {
     var F = S.fold, e = eqInfo(), out = [], push = function (lvl, t) { out.push({ lvl: lvl, t: t }); }, Bg = F.Bg, Lg = F.Lg, Rg = F.Rg;
     push('ok', F.mode === 'P' ? 'Расстановка П-образная: оборудование на трёх стенах' : 'Расстановка Г-образная: оборудование на задней и ' + (F.side === 'l' ? 'левой' : 'правой') + ' стене');
@@ -1423,7 +1423,7 @@
     os.forEach(function (p, i) { os.slice(i + 1).forEach(function (q) { if (p.wall === q.wall && p.at < q.at + q.w && q.at < p.at + p.w) push('bad', 'Проёмы на стене ' + WALL_NAME[p.wall] + ' перекрывают друг друга'); }); });
     return out;
   }
-  // окна и двери боковых стен против оборудования: закрыто группой на этой стене; дверь при открытии упирается в любой узел
+  
   function sideOpenIssues(c) {
     var F = S.fold, out = [], x0 = F.x0, x1 = x0 + c.L, zb = S.zb, NB = {};
     nodeList().forEach(function (n) { NB[n.fid] = n.b; });
@@ -1445,15 +1445,15 @@
     });
     return out;
   }
-  // ── газовый котёл: остекление и объём помещения. СП 402.1325800.2018 «Здания жилые. Правила проектирования систем газопотребления»:
-  // п. 5.10 — остекление 0,03 м² на 1 м³ объёма (легкосбрасываемые конструкции; вариант — стеклопакеты по ГОСТ Р 56288);
-  // п. 5.5 — для котла с открытой камерой сгорания объём не менее 15 м³ при высоте не менее 2,5 м; п. 5.7 — не более двух котлов в помещении.
-  // Текст пунктов сверен по неофициальной публикации, перед выпуском проекта сверять с официальной редакцией (с изменением № 1).
+  
+  
+  
+  
   function gasInfo() {
     var gas = (S.spec.layers || []).some(function (l) { return l.kind === 'boiler' && /^(haier|navien|baxi|vaillant)/i.test(l.key || ''); });
     if (!gas) return null;
     var kw = 0, n = 0, open = false;
-    var cat = window.catalog, byId = function (id) {            // позиция сметы не несёт мощность и тип: берём из каталога по артикулу
+    var cat = window.catalog, byId = function (id) {            
       var r = null; if (cat) Object.keys(cat).some(function (k) { var a = cat[k]; if (!Array.isArray(a)) return false; r = a.filter(function (x) { return x && x.id === id; })[0] || null; return !!r; });
       return r;
     };
@@ -1468,7 +1468,7 @@
     var g = gasInfo(); if (!g) return;
     var push = function (lvl, t, fix) { out.push({ lvl: lvl, t: t, fix: fix || null }); };
     var V = c.L * c.D * c.H, wins = opsOf(c).filter(function (o) { return o.k === 'win'; });
-    var glass = function (o) { return Math.max(0, o.w - 0.12) * Math.max(0, o.h - 0.12); };      // стекло без рам по 6 см
+    var glass = function (o) { return Math.max(0, o.w - 0.12) * Math.max(0, o.h - 0.12); };      
     var have = wins.reduce(function (s, o) { return s + glass(o); }, 0), need = 0.03 * V, ref = 'СП 402.1325800.2018, п. 5.10';
     var plan = !!c.plan, planFix = [{ r: 'plan', t: 'Изменить в плане' }];
     if (have + 1e-6 >= need) push('ok', 'Газовый котёл, остекление: стекло ' + nf(have) + ' м² при нужных ' + nf(need) + ' м² (0,03 м² на 1 м³ объёма ' + nf(V) + ' м³), ' + ref);
@@ -1506,7 +1506,7 @@
     var room = new T.Group(); room.name = 'room';
     var R = S.room = { group: room, parts: [], cutMat: cut, revMat: rev, walls: [], cfg: cfg, x0: x0 };
     var noPick = function () { };
-    // брусок по границам в мире; inner — номер грани в комнату (порядок BoxGeometry: +x, -x, +y, -y, +z, -z) и раскладка текстуры по ней
+    
     var piece = function (xa, xb, ya, yb, za, zb2, inner, revs, owner) {
       if (xb - xa < 1e-3 || yb - ya < 1e-3 || zb2 - za < 1e-3) return null;
       var mats = [cut, cut, cut, cut, cut, cut]; (revs || []).forEach(function (i) { mats[i] = rev; });
@@ -1515,8 +1515,8 @@
       if (inner) R.parts.push({ mesh: m, idx: inner.idx, uA: inner.ax === 'x' ? xa : za, uL: inner.ax === 'x' ? xb - xa : zb2 - za, vA: ya - fy, vL: yb - ya, sg: inner.sg });
       return m;
     };
-    // стена с проёмами. Стена в своих координатах: u вдоль неё от угла (как в настройках), w — толщина от внутренней грани наружу.
-    // map(u0, u1, w0, w1) — границы бруска в мире
+    
+    
     var WD = {
       b: { len: cfg.L, ax: 'x', inner: { idx: 4, ax: 'x', sg: 1 }, map: function (u0, u1, w0, w1) { return [x0 + u0, x0 + u1, zb - w1, zb - w0]; }, rv: [0, 1], P: [0, 0, zb], N: [0, 0, 1] },
       f: { len: cfg.L, ax: 'x', inner: { idx: 5, ax: 'x', sg: -1 }, map: function (u0, u1, w0, w1) { return [x0 + u0, x0 + u1, D + w0, D + w1]; }, rv: [0, 1], P: [0, 0, D], N: [0, 0, -1] },
@@ -1532,26 +1532,26 @@
       m.position.set((q[0] + q[1]) / 2, (ya + yb) / 2, (q[2] + q[3]) / 2); m.castShadow = mat !== glass; m.receiveShadow = true; m.raycast = noPick; room.add(m); owner.push(m); return m;
     };
     Object.keys(WD).forEach(function (k) {
-      var W = WD[k], objs = [], ext = W.ax === 'x' ? t : 0;           // задняя и передняя стены перекрывают углы боковых
+      var W = WD[k], objs = [], ext = W.ax === 'x' ? t : 0;           
       var holes = [];
       opsOf(cfg).forEach(function (o) {
         if (o.wall !== k) return;
         holes.push(o.k === 'win' ? { a: o.at, b: o.at + o.w, ya: fy + o.sill, yb: fy + o.sill + o.h, k: 'win' } : { a: o.at, b: o.at + o.w, ya: fy, yb: fy + Math.min(o.h || ROOM.door[1], H - 0.05), k: 'door' });
       });
       holes.sort(function (p, q) { return p.a - q.a; });
-      // перекрытые проёмы склеиваются в один, чтобы стена не строилась кусками внахлёст (о перекрытии говорит проверка)
+      
       var hs = []; holes.forEach(function (hh) { var lst = hs[hs.length - 1]; if (lst && hh.a < lst.b) { lst.b = Math.max(lst.b, hh.b); lst.ya = Math.min(lst.ya, hh.ya); lst.yb = Math.max(lst.yb, hh.yb); lst.k = 'mix'; } else hs.push(Object.assign({}, hh)); });
-      var u = -ext, U = W.len + ext, uIdx = W.ax === 'x' ? [0, 1] : [4, 5];   // грани откоса: конец куска перед проёмом и начало куска после
+      var u = -ext, U = W.len + ext, uIdx = W.ax === 'x' ? [0, 1] : [4, 5];   
       var mk = function (u0, u1, ya, yb, revs) { var q = W.map(u0, u1, 0, t); return piece(q[0], q[1], ya, yb, q[2], q[3], W.inner, revs, objs); };
-      // у стен с отрицательным sg направление u в мире обратное: грань «конца» куска — другая
-      var flip = false;                             // u на всех стенах идёт в мире вдоль +x или +z
+      
+      var flip = false;                             
       hs.forEach(function (hh) {
         mk(u, hh.a, fy, yt, [flip ? uIdx[1] : uIdx[0]]);
         mk(hh.a, hh.b, fy, hh.ya, [2]); mk(hh.a, hh.b, hh.yb, yt, [3]);
         u = hh.b;
       });
       mk(u, U, fy, yt, hs.length ? [flip ? uIdx[0] : uIdx[1]] : []);
-      // столярка
+      
       var cw = 0.07, cp = 0.015;
       hs.forEach(function (hh) {
         if (hh.k === 'door') {
@@ -1567,7 +1567,7 @@
           bxw(W, white, hh.a, hh.a + fw, hh.ya, hh.yb, f0, f1, objs); bxw(W, white, hh.b - fw, hh.b, hh.ya, hh.yb, f0, f1, objs);
           bxw(W, white, mid - 0.03, mid + 0.03, hh.ya, hh.yb, f0, f1, objs);
           bxw(W, glass, hh.a + fw, hh.b - fw, hh.ya + fw, hh.yb - fw, t / 2 - 0.004, t / 2 + 0.004, objs);
-          if (window.WeatherEnv) {          // за окном: небо по времени суток и погоде, осадки, мороз на стекле, гирлянда (weather_env.js)
+          if (window.WeatherEnv) {          
             var wq = W.map(hh.a, hh.b, 0, t), wcy = (hh.ya + hh.yb) / 2;
             var wenv = window.WeatherEnv.windowEnv({ T: T, w: hh.b - hh.a, h: hh.yb - hh.ya, t: t, sky: true, frost: true, eyeY: fy + 1.45 - wcy, bulb: 0.02 });
             wenv.group.position.set((wq[0] + wq[1]) / 2, wcy, (wq[2] + wq[3]) / 2); wenv.group.rotation.y = Math.atan2(W.N[0], W.N[2]);
@@ -1578,19 +1578,19 @@
       });
       R.walls.push({ k: k, objs: objs, P: new T.Vector3(W.P[0], W.P[1], W.P[2]), N: new T.Vector3(W.N[0], W.N[1], W.N[2]) });
     });
-    // плита пола: верх — пол комнаты, торцы — разрез
+    
     var fl = new T.Mesh(new T.BoxGeometry(cfg.L + 2 * t, ROOM.slab, cfg.D + 2 * t), [cut, cut, cut, cut, cut, cut]);
     fl.position.set((x0 + x1) / 2, fy - ROOM.slab / 2, (zb + D) / 2); fl.receiveShadow = true; fl.raycast = noPick; room.add(fl);
     R.floor = fl;
     S.root.add(room);
     R.box = new T.Box3(new T.Vector3(x0 - t, fy - ROOM.slab, zb - t), new T.Vector3(x1 + t, yt, D + t));
     S.floor = fl; S.wallMesh = fl; applyWall();
-    S.bc = R.box.getCenter(new T.Vector3()); S.br = R.box.getSize(new T.Vector3()).length() / 2 + 0.6;      // глубина камеры — по всей комнате
+    S.bc = R.box.getCenter(new T.Vector3()); S.br = R.box.getSize(new T.Vector3()).length() / 2 + 0.6;      
     R.check = roomCheck(cfg); applyHits(R);
     if (S.cam) roomCull(true);
     roomUi();
   }
-  // ── панель «Помещение»: размеры комнаты, дверь и окно, сдвиг оборудования, итог проверки. Значение сохраняется в смете (state.boilerRoom)
+  
   function wxRow() {
     var WE = window.WeatherEnv; if (!WE) return '';
     var st = WE.get();
@@ -1645,15 +1645,15 @@
       mv +
       '<button type="button" data-r="reset" class="rs">' + (cd ? 'Сбросить расстановку: дверь, окно, оборудование' : 'Подобрать помещение под оборудование') + '</button>' + wxRow();
   }
-  // правка из панели: текущие настройки + изменение → в смету, комната строится заново (оборудование и трубы не трогаются)
+  
   function roomSet(fn) {
     var c = JSON.parse(JSON.stringify(S.room.cfg));
     fn(c);
     var card = c.card; delete c.card; if (c.plan) { card = null; delete c.more; } delete c.plan;
     A.state.boilerRoom = c; try { A.saveState(); } catch (e) { }
-    if (card) cardWrite(c);           // карточка помещения и смета: render() пересоберёт вид, если от площади поменялось оборудование
+    if (card) cardWrite(c);           
     if (S && S.room) {
-      // угловая расстановка двигает узлы и трубы: нужна пересборка сцены; обычная стена — только комната заново
+      
       if (S.fold || S.flat && wantFold(c)) rebuildScene(); else { buildRoom(); drawViews(); }
     }
   }
@@ -1694,8 +1694,8 @@
     });
   }
 
-  // план дома сохранён в соседней вкладке (или вернулись в калькулятор): помещение на открытом виде перестраивается,
-  // если из плана пришло другое. Калькулятор забирает план своим обработчиком storage, поэтому сверка — после него
+  
+  
   function planRefresh() {
     setTimeout(function () {
       if (!S || !S.room || !S.wrap || !S.wrap.isConnected) return;
@@ -1707,7 +1707,7 @@
   }
   window.addEventListener('storage', function (e) { if (!e.key || e.key === 'floor_plans_v1') planRefresh(); });
   window.addEventListener('focus', planRefresh);
-  // стена, что оказалась между камерой и комнатой (камера снаружи за её плоскостью), не рисуется — комната видна в разрезе с любой стороны
+  
   function roomCull(force) {
     var R = S.room; if (!R) return;
     var cp = S.cam.position;
@@ -1718,23 +1718,23 @@
   }
 
 
-  // камера: вид спереди по размеру сцены или сохранённый
+  
   function fit(initial) {
     var T = S.T, b = S.box, sz = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3());
     var sv = initial ? savedView(vk()) : null;
     var asp = Math.max(0.3, S.wrap.clientWidth / Math.max(1, S.wrap.clientHeight));
     var fov = S.cam.fov * Math.PI / 180;
-    // Вид спереди: ближние к камере детали (патрубки, выступающие агрегаты) выглядят крупнее, чем у центра сцены, поэтому дистанция
-    // считается до плоскости самого переднего угла габарита, а не до центра. На телефоне стоймя запас по краям меньше: модель крупнее.
+    
+    
     var narrow = asp < 0.8, th = Math.tan(fov / 2), mg = narrow ? 1.05 : 1.12, need = Math.max(sz.x / 2 / (th * asp), sz.y / 2 / th) * mg;
     var dist = need + Math.max(0, b.max.z - c.z) + 0.04;
     S.home = { p: [c.x, c.y, c.z + dist], t: [c.x, c.y, 0.05] };
-    if (S.fold && S.room) {          // угловая расстановка: кадр на всю комнату, чуть сбоку и сверху, чтобы боковая стена с оборудованием была видна
+    if (S.fold && S.room) {          
       var rb = S.room.box, rs = rb.getSize(new T.Vector3()), rc = rb.getCenter(new T.Vector3()), sg = S.fold.mode === 'P' ? 0 : S.fold.side === 'l' ? -1 : 1;
       var nd = Math.max(rs.x / 2 / (th * asp), rs.y / 2 / th) * mg * 0.8 + rs.z * 0.55;
       S.home = { p: [rc.x - sg * nd * 0.4, c.y + nd * 0.2, rc.z + nd], t: [rc.x, c.y, rc.z * 0.8] };
     }
-    S.ctl.maxDistance = Math.max(14, dist * 1.6);                     // широкая сцена на телефоне стоймя требует больше 14 м: прежний предел обрезал вид по краям
+    S.ctl.maxDistance = Math.max(14, dist * 1.6);                     
     var v = sv || S.home;
     S.cam.position.set(v.p[0], v.p[1], v.p[2]); S.ctl.target.set(v.t[0], v.t[1], v.t[2]); S.ctl.update();
     if (sv && sv.hid) { sv.hid.forEach(function (k) { setFade(k, true); }); }
@@ -1752,15 +1752,15 @@
     });
   }
 
-  // ── насосы групп: кадр группы с базовым насосом (STOUT SPC-0011 или ROMMER PROFI), нужный насос — отдельным GLB поверх по габариту
-  // (tools/export_pump_glb.py). Так замена насоса на 3D-виде не требует отдельных кадров групп на каждый насос.
+  
+  
   var PUMP_DIR = 'models3d/pumps/';
   function famOf(pf) { return pf ? String(pf).replace(/^_/, '') : 'default'; }
   function loadPumpGlb(fam) {
     S.pumpGlb = S.pumpGlb || {};
     if (!S.pumpGlb[fam]) S.pumpGlb[fam] = new Promise(function (res) {
       S.gl.load(PUMP_DIR + 'pump_' + fam + '.glb?v=' + GLB_V, function (g) {
-        // насос рассматривают вблизи и под углом: без анизотропной фильтрации надписи на лице мотора «плывут» и мылятся
+        
         var an = S.r && S.r.capabilities ? S.r.capabilities.getMaxAnisotropy() : 1;
         g.scene.traverse(function (m) { if (m.isMesh && m.material && m.material.map) { m.material.map.anisotropy = an; m.material.map.needsUpdate = true; } });
         res(g.scene);
@@ -1768,10 +1768,10 @@
     });
     return S.pumpGlb[fam];
   }
-  // Штатные насосы всех групп коллектора лежат в сцене одним компонентом «kit#0» (их коробки соприкасаются), а заменять надо каждый
-  // отдельно: меши делятся на насосы по положению слева направо (перекрывающиеся по X отрезки — один насос), номер = номер группы.
-  // детали самого насоса в кадре группы; соседние детали того же компонента (нижняя половина, полка, ребро, гайка и гнездо крана) насосу не принадлежат:
-  // раньше они уходили вместе с ним, а их нижняя точка на 6,5 см ниже гайки насоса сдвигала новый насос вниз
+  
+  
+  
+  
   var PUMP_PART = /^(гайка_насоса|корпус_патрубки|улитка|мотор|лицо_мотора|клеммная_коробка|рёбра_крышки|кабельный_ввод|винт_крышки|хвостовик_под_насос)/;
   function tagPumps(fid) {
     S.pumpN = S.pumpN || {};
@@ -1799,9 +1799,9 @@
     return out;
   }
   function boxOf(arr) { var T = S.T, b = new T.Box3(); arr.forEach(function (o) { b.union(new T.Box3().setFromObject(o)); }); return b; }
-  // ось подключения насоса: центр нижнего среза (накидная гайка и литой корпус осесимметричны и у всех насосов одинаковые) и нижняя точка.
-  // Раньше насос вставал по центру габарита: у моторов с клеммной коробкой сбоку, у P10 и EVO габарит несимметричен, и насос садился
-  // мимо патрубков на 3–15 мм (замер по моделям: ось у всех на x = 0, центры габаритов −0,015…0).
+  
+  
+  
   function axisOf(arr) {
     var T = S.T, b = boxOf(arr), lim = b.min.y + 0.012, sl = new T.Box3(), v = new T.Vector3(), any = false;
     arr.forEach(function (o) {
@@ -1812,7 +1812,7 @@
     var c = (any ? sl : b).getCenter(new T.Vector3());
     return { x: c.x, z: c.z, y: b.min.y };
   }
-  // встать на место штатного насоса: ось на ось, низ на низ
+  
   function seatPump(root, baked) {
     var T = S.T, ms = [];
     root.traverse(function (m) { if (m.isMesh) ms.push(m); });
@@ -1820,7 +1820,7 @@
     root.position.add(new T.Vector3(a.x - b.x, a.y - b.y, a.z - b.z));
     root.updateMatrixWorld(true);
   }
-  // у каждой группы свой насос: вид накладывает нужную модель на место именно этого штатного насоса (а не всех сразу)
+  
   function applyPumps() {
     if (!S || !S.ready) return;
     S.pumpOv = S.pumpOv || {};
@@ -1857,8 +1857,8 @@
     });
   }
 
-  // ── насос узла подмеса SDG-0120-001000: узел продаётся без насоса (гайки G 1 1/2" на 130 мм друг от друга), насос по смете (25/60-130 STOUT или
-  // ROMMER PROFI) накладывается отдельной моделью models3d/pumps/pump_<семейство>130.glb: ось — по оси гайки клапана, низ — по низу гайки клапана
+  
+  
   function applyMixPumps() {
     if (!S || !S.ready) return;
     S.pumpOv = S.pumpOv || {};
@@ -1893,8 +1893,8 @@
     });
   }
 
-  // ── выбор насоса: щелчок по насосу открывает «витрину» — камера подходит к группе, остальное гаснет, перед группой в ряд стоят
-  // насосы-варианты (вращаются), под каждым имя и цена; щелчок по варианту заменяет насос в смете и на виде, по пустому месту — закрывает
+  
+  
   function openPicker(compKey, pumpIdx) {
     var T = S.T, fid = compKey.split('|')[1], idx = pumpIdx != null ? pumpIdx : 0;
     var opts = window.RoomView.pumpOptions(idx, fid); if (!opts || !opts.list.length) return;
@@ -1904,7 +1904,7 @@
     var C = boxOf(meshes).getCenter(new T.Vector3());
     var P = { key: compKey, fid: fid, idx: idx, mix: /^ufhmix\|/.test(compKey), many: opts.n > 1, opts: opts, items: [], group: new T.Group(), saved: { p: S.cam.position.toArray(), t: S.ctl.target.toArray() }, faded: [], hover: -1, t0: performance.now(), C: C };
     var n = opts.list.length;
-    // раскладка вариантов: в ряд на широком экране, в две колонки на телефоне стоймя (ряд из четырёх не помещался, плашки налезали друг на друга)
+    
     var cw = S.wrap.clientWidth || 1, ch = S.wrap.clientHeight || 1, asp = cw / ch, cols = asp < 0.85 ? Math.min(2, n) : n, rows = Math.ceil(n / cols);
     var gapX = cols < n ? 0.26 : 0.2, gapY = 0.34;
     S.picker = P;
@@ -1915,16 +1915,16 @@
         var holder = new T.Group(), root = srcs[i].clone(true);
         root.updateMatrixWorld(true);
         var cc = new T.Box3().setFromObject(root).getCenter(new T.Vector3());
-        root.position.set(-cc.x, -cc.y, -cc.z);                       // вращение вокруг своего центра
+        root.position.set(-cc.x, -cc.y, -cc.z);                       
         holder.add(root);
         holder.position.set(C.x + ((i % cols) - (cols - 1) / 2) * gapX, C.y + 0.02 + ((rows - 1) / 2 - Math.floor(i / cols)) * gapY, C.z + 0.36);
         root.traverse(function (m) { if (m.isMesh) { m.castShadow = true; m.userData.pickIdx = i; } });
         P.group.add(holder);
         var el = document.createElement('div'); el.className = 'r3-pk' + (o.cur ? ' cur' : '');
-        // при нескольких группах у каждого варианта две кнопки: заменить насос только этой группы или во всех группах сразу
+        
         el.innerHTML = '<b>' + esc(o.name) + '</b><span>' + (o.price ? Number(o.price).toLocaleString('ru-RU') + ' ₽' : '') + '</span>' +
           (P.many ? '<i data-s="one">' + (o.cur ? 'сейчас' : 'этой группе') + '</i><i data-s="all">всем</i>' : '<i data-s="all">' + (o.cur ? 'сейчас' : 'выбрать') + '</i>');
-        // плашка — обычный элемент поверх canvas: щелчок по ней до canvas не доходит, поэтому свой обработчик
+        
         el.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
         el.addEventListener('pointerup', function (e) { e.stopPropagation(); });
         el.addEventListener('click', function (e) { e.stopPropagation(); var b = e.target.closest && e.target.closest('i'); pickerChoose(i, b ? b.getAttribute('data-s') : (P.many ? 'one' : 'all')); });
@@ -1935,25 +1935,25 @@
       });
     });
     S.scene.add(P.group);
-    // остальное гаснет: трубы скрыты, детали прозрачные (кроме уже прозрачных пользователем)
+    
     if (S.pipeGroup) S.pipeGroup.visible = false;
     Object.keys(S.comps).forEach(function (k) {
       if (S.hid[k]) return;
       if (isKit(k, fid)) return;
       setFade(k, true); P.faded.push(k);
     });
-    P.covers = (S.covers || []).map(function (c) { return [c, c.visible]; }); (S.covers || []).forEach(function (c) { c.visible = false; });     // крышка открывается на время выбора
-    // насосы остальных групп на время выбора тоже убираются: витрина стоит перед группой, и они только загораживают варианты
+    P.covers = (S.covers || []).map(function (c) { return [c, c.visible]; }); (S.covers || []).forEach(function (c) { c.visible = false; });     
+    
     P.others = [];
     for (var j = 0, nn = tagPumps(fid); j < nn; j++) if (j !== idx) {
       var oj = S.pumpOv && S.pumpOv[fid + '#' + j];
       (oj && oj.root ? overlayOf(fid, j) : bakedOf(fid, j)).forEach(function (o) { if (o.visible) { o.visible = false; P.others.push(o); } });
     }
-    meshes.forEach(function (o) { o.visible = false; });                  // штатный насос уходит со своего места: варианты рядом, текущий среди них
+    meshes.forEach(function (o) { o.visible = false; });                  
     var bar = document.createElement('div'); bar.className = 'r3-pkbar'; bar.innerHTML = '<span>Выберите насос группы</span><button type="button">Закрыть</button>';
     bar.querySelector('button').addEventListener('click', function (e) { e.stopPropagation(); closePicker(); });
     S.wrap.appendChild(bar); P.bar = bar;
-    // дистанция камеры: все варианты и их плашки в кадре при любой пропорции окна
+    
     var th = Math.tan(S.cam.fov * Math.PI / 360), needW = ((cols - 1) * gapX + 0.26) * 1.15, needH = ((rows - 1) * gapY + 0.5) * 1.2;
     var dd = Math.max(needW / (2 * th * asp), needH / (2 * th), 0.9);
     flyTo([C.x, C.y - 0.02, C.z + 0.36 + dd], [C.x, C.y - 0.02, C.z + 0.36]);
@@ -2008,8 +2008,8 @@
   }
 
 
-  // ── поворот бойлера: щелчок по бойлеру показывает две стрелки «повернуть на 90°»; бойлер плавно поворачивается, затем сцена пересобирается
-  // с новыми трубами (room_view.js: tankRoutes), камера остаётся прежней
+  
+  
   function openTankGizmo() {
     closeTankGizmo();
     if (!S.tankPivot) return;
@@ -2032,7 +2032,7 @@
   }
   function rotateTank() {
     if (!S || !S.tankPivot || S.rotating) return;
-    // справа от котла 0 <-> 90 (по часовой), слева от котла 180 <-> 90: поворот на 90° в сторону стены и обратно
+    
     var base = window.RoomView.tankSide() === 'l' ? 180 : 0, to = window.RoomView.tankAngle() === 90 ? base : 90;
     S.rotating = true; closeTankGizmo();
     if (S.pipeGroup) S.pipeGroup.visible = false;
@@ -2042,11 +2042,11 @@
       pv.rotation.y = y0 + (y1 - y0) * e;
       if (k < 1) { requestAnimationFrame(st); return; }
       S.rotating = false;
-      carryNext = true;                                    // камера остаётся: сцена пересоберётся с новыми трубами под тем же видом
+      carryNext = true;                                    
       window.RoomView.tankRotate();
     })(t0);
   }
-  // поворот бойлера применяется после раскладки деталей по компонентам: зоны сметы заданы по неповёрнутой модели
+  
   function applyTankRot() {
     var T = S.T, Ly = S.spec.layers.filter(function (l) { return l.kind === 'dhw' && l.fid === 'w0'; })[0];
     if (!Ly || !S.tankPivot) return;
@@ -2056,15 +2056,15 @@
   }
   var carryNext = false;
 
-  // ── интерфейс
-  // постоянная плашка с причиной (короткое сообщение в углу гасло за 2,6 с и на телефоне его не успевали прочесть)
+  
+  
   function failBanner(head) {
     var d = document.createElement('div'); d.className = 'r3-load'; d.style.cssText = 'background:rgba(255,255,255,.94);text-align:center;padding:16px;cursor:pointer';
     d.innerHTML = '<span><b>' + head + '</b><br>' + esc(S.why || 'нет ответа') + '<br>Проверьте вход в аккаунт «Профи» и связь, затем откройте вид снова. Нажмите, чтобы закрыть.</span>';
     d.onclick = function () { d.remove(); }; S.wrap.appendChild(d);
   }
   function msg(t) { var m = S.wrap.querySelector('.r3-msg'); m.textContent = t; m.classList.add('on'); clearTimeout(S.mt); S.mt = setTimeout(function () { m.classList.remove('on'); }, 2600); }
-  function bar() { }                       // панель значков — в окне «На весь экран» (room_view.js), здесь только сцена
+  function bar() { }                       
   function curView() {
     var c = S.cam.position, t = S.ctl.target, rd = function (v) { return Math.round(v * 1000) / 1000; };
     return { p: [rd(c.x), rd(c.y), rd(c.z)], t: [rd(t.x), rd(t.y), rd(t.z)], hid: Object.keys(S.hid) };
@@ -2081,18 +2081,18 @@
     var T = S.T, c = S.box.getCenter(new T.Vector3()), d = S.cam.position.distanceTo(S.ctl.target);
     flyTo([c.x + dir[0] * d, c.y + dir[1] * d + (dir[1] ? 0 : 0), c.z + dir[2] * d + (dir[2] ? 0 : 0)], [c.x, c.y, 0.05]);
   }
-  // готовые ракурсы: общий спереди, две изометрии сверху, сверху, затем крупно каждый узел, что есть в сборке.
-  // Дистанция — по размеру сцены (как у исходного вида), крупный план — по габариту узла
+  
+  
   var NODE_VIEW = [['boiler', 'Котёл крупно'], ['hydro', 'Коллектор с группами крупно'], ['ufhmix', 'Узел подмеса крупно'], ['dhw', 'Бойлер крупно']];
   function presets() {
     var T = S.T, c = S.box.getCenter(new T.Vector3()), d = new T.Vector3().fromArray(S.home.p).distanceTo(new T.Vector3().fromArray(S.home.t));
     var at = function (box, dir, k) {
       var cc = box.getCenter(new T.Vector3()), sz = box.getSize(new T.Vector3()), u = new T.Vector3().fromArray(dir).normalize();
       var asp = Math.max(0.3, S.wrap.clientWidth / Math.max(1, S.wrap.clientHeight)), th = Math.tan(S.cam.fov * Math.PI / 360);
-      var dd = k ? Math.max(sz.x / 2 / (th * asp), sz.y / 2 / th) * k + sz.z / 2 : d * 0.85;          // вид сверху под углом: сцена ужимается по ширине, ближе
+      var dd = k ? Math.max(sz.x / 2 / (th * asp), sz.y / 2 / th) * k + sz.z / 2 : d * 0.85;          
       return { p: [cc.x + u.x * dd, cc.y + u.y * dd, cc.z + u.z * dd], t: [cc.x, cc.y, cc.z] };
     };
-    var RB = (S.room && S.room.box) || S.box;          // изометрии и вид сверху — на всю комнату
+    var RB = (S.room && S.room.box) || S.box;          
     var out = [
       { t: 'Общий вид спереди', v: S.home },
       { t: 'Сверху слева', v: at(RB, [-0.85, 0.7, 1], 1.3) },
@@ -2115,7 +2115,7 @@
     return supabaseClient.from('app_settings').upsert({ key: 'room3d_views', value: all, updated_at: new Date().toISOString(), updated_by: me }, { onConflict: 'key' })
       .then(function (r) { if (r && r.error) return { msg: 'Не сохранилось: ' + r.error.message }; DEF = all; return { msg: 'Вид сохранён для всех пользователей' }; });
   }
-  // команды панели окна: прозрачность, фиксация вида (себе / всем), сброс
+  
   function cmd(a) {
     if (!S || !S.ready) return null;
     if (a === 'fade') {
@@ -2128,7 +2128,7 @@
       return showChk();
     }
     if (a === 'covers') {
-      // теплоизоляция группы из двух половин: лицевая крышка и задняя часть. Нажатия по кругу: закрыта → крышки сняты → сняты обе → закрыта
+      
       if (!S.covers || !S.covers.length) return { msg: 'В этой сборке нет насосных групп' };
       syncCovState();
       var hasBack = !!(S.shells && S.shells.length);
@@ -2143,7 +2143,7 @@
     if (a === 'home') { flyTo(S.home.p, S.home.t); Object.keys(S.hid).forEach(function (k) { setFade(k, false); }); try { localStorage.removeItem('rv3d:' + vk()); } catch (e) { } delete MEM[vk()]; return { msg: 'Вид сброшен' }; }
     return null;
   }
-  // состояние теплоизоляции по факту: крышки сняты у всех групп / сняты и задние половины
+  
   function syncCovState() {
     S.coversOpen = !!(S.covers && S.covers.length) && S.covers.every(function (c) { return !c.visible; });
     S.backOff = !!(S.shells && S.shells.length) && S.shells.every(function (c) { return !c.visible; });
@@ -2151,8 +2151,8 @@
   function isFade() { return !!(S && S.mode); }
   function coversOpen() { return !!(S && S.coversOpen); }
 
-  // первая видимая деталь под курсором (насквозь через прозрачные не идём): нужна, чтобы щелчок по крышке не попадал в насос за ней
-  // номер насоса (группы слева направо) под курсором: насосы разных групп лежат в одном компоненте, различаются меткой userData.pump
+  
+  
   function pumpHit(e) {
     var T = S.T, cvs = S.r.domElement, rc = cvs.getBoundingClientRect();
     S.ray.setFromCamera(new T.Vector2(((e.clientX - rc.left) / rc.width) * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1), S.cam);
@@ -2183,11 +2183,11 @@
       flyTo(v.v.p, v.v.t); markView(i);
     });
     wrap.querySelector('.r3-leg').addEventListener('click', function () { var r = cmd('pcol'); if (r && r.msg) msg(r.msg); });
-    S.ctl.addEventListener('start', function () { markView(-1); });          // вид повернули руками — номер ракурса гаснет
+    S.ctl.addEventListener('start', function () { markView(-1); });          
     var cvs = S.r.domElement, down = null, tip = wrap.querySelector('.r3-tip');
     cvs.addEventListener('pointerdown', function (e) { down = [e.clientX, e.clientY]; });
-    // ── перетаскивание коллектора мышью: пока открыта панель «Положение коллектора» (RoomView.moveOn), зажатая кнопка на коллекторе двигает его в плоскости стены;
-    // при отпускании сдвиг проверяется и записывается в смету (RoomView.moveLayer: упор в соседнее оборудование, пол, высота), трубы и фитинги строятся заново
+    
+    
     var DR = null;
     var dragHit = function (e) {
       var rc = cvs.getBoundingClientRect();
@@ -2196,7 +2196,7 @@
       for (var i = 0; i < hits.length; i++) {
         var o = hits[i].object, c = o.visible && o.userData.comp, m = c && /^(hydro|ufhmix)\|([^|]+)\|/.exec(c);
         if (m) return { fid: m[2], pt: hits[i].point };
-        if (c) return null;                                    // первой попалась другая деталь - не коллектор
+        if (c) return null;                                    
       }
       return null;
     };
@@ -2224,7 +2224,7 @@
     window.addEventListener('pointermove', function (e) {
       if (!DR) return;
       var p = dragPlanePt(e, DR.z); if (!p) return;
-      DR.d = [Math.round((p.x - DR.p0.x) * 100) / 100, Math.round((p.y - DR.p0.y) * 100) / 100];      // шаг 1 см
+      DR.d = [Math.round((p.x - DR.p0.x) * 100) / 100, Math.round((p.y - DR.p0.y) * 100) / 100];      
       DR.parts.forEach(function (o, i) { o.position.set(DR.base[i].x + DR.d[0], DR.base[i].y + DR.d[1], DR.base[i].z); });
     });
     window.addEventListener('pointerup', function (e) {
@@ -2232,7 +2232,7 @@
       var d = DR; DR = null; S.ctl.enabled = true; cvs.style.cursor = '';
       if (Math.abs(d.d[0]) + Math.abs(d.d[1]) < 0.01) { d.parts.forEach(function (o, i) { o.position.copy(d.base[i]); }); return; }
       var ok = window.RoomView.moveLayer(d.fid, d.d[0], d.d[1]);
-      if (ok === false) d.parts.forEach(function (o, i) { o.position.copy(d.base[i]); });          // сдвиг не принят - коллектор возвращается на место (причина - в плашке окна)
+      if (ok === false) d.parts.forEach(function (o, i) { o.position.copy(d.base[i]); });          
       down = null;
     });
     cvs.addEventListener('pointermove', function (e) {
@@ -2295,7 +2295,7 @@
     var w = S.wrap.clientWidth, h = S.wrap.clientHeight; if (!w || !h) return;
     S.r.setSize(w, h, false); S.cam.aspect = w / h; S.cam.updateProjectionMatrix();
   }
-  // крышки по группам: плита «крышка группы» задаёт полосу по X, всё, что в ней (логотип, нижняя часть, сервопривод), — та же группа
+  
   function coverPlates() {
     if (S.plates) return S.plates;
     S.plates = (S.covers || []).filter(function (c) { return /^крышка[_ ]группы$/.test(c.name.replace(/_?\d+$/, '')); }).map(function (c) {
@@ -2309,28 +2309,28 @@
     if (!S.servos) return;
     S.servos.forEach(function (o) { var p = plateOf(o); o.visible = p ? !p.c.visible : true; });
   }
-  // щелчок по крышке открывает группу целиком: плита, логотип и нижняя часть этой группы, соседние не трогаем
+  
   function openCoverAt(hit) {
     var p = plateOf(hit);
     if (!p) { hit.visible = false; return; }
     (S.covers || []).forEach(function (c) { var x = cx(c); if (x >= p.a && x <= p.z) c.visible = false; });
   }
-  // Ближняя и дальняя плоскости камеры по расстоянию до сцены. С постоянными 0,05–60 м буфер глубины на телефонах (часто 16 бит) не
-  // различает поверхности ближе миллиметра: тонкие наклейки и стыки теплоизоляции на расстоянии 1,5–2 м мерцают («зависшие» полосы
-  // текстур). Диапазон сжат до самой сцены — точность вырастает на порядок.
+  
+  
+  
   function depthRange() {
     var T = S.T, cam = S.cam;
     if (!S.bc) { S.bc = S.box.getCenter(new T.Vector3()); S.br = S.box.getSize(new T.Vector3()).length() / 2 + 0.6; }
-    var dc = cam.position.distanceTo(S.bc), near = Math.max(0.03, dc - S.br * 1.1), far = dc + S.br * 1.3 + 1 + (S.room && S.room.wx && S.room.wx.length ? 10 : 0);   // дальняя плоскость захватывает небо за окном (7 м за стеной)
+    var dc = cam.position.distanceTo(S.bc), near = Math.max(0.03, dc - S.br * 1.1), far = dc + S.br * 1.3 + 1 + (S.room && S.room.wx && S.room.wx.length ? 10 : 0);   
     if (Math.abs(near - cam.near) > cam.near * 0.04 || Math.abs(far - cam.far) > cam.far * 0.04) { cam.near = near; cam.far = far; cam.updateProjectionMatrix(); }
   }
-  // щелчок по задней половине снимает её у этой группы целиком (все детали задней части в полосе плиты), соседние группы не трогаем
+  
   function removeShellAt(hit) {
     var p = plateOf(hit);
     if (!p) { hit.visible = false; return; }
     (S.shells || []).forEach(function (o) { var x = cx(o); if (x >= p.a && x <= p.z) o.visible = false; });
   }
-  // погода и время суток: свет по высоте солнца, небо и осадки за окнами (weather_env.js)
+  
   function wxTick() {
     var WE = window.WeatherEnv; if (!WE || !S.sun) return;
     var now = performance.now(), dt = Math.min(0.1, (now - (S.wxT || now)) / 1000); S.wxT = now;
@@ -2341,7 +2341,7 @@
   function loop() {
     if (!S) return;
     S.raf = requestAnimationFrame(loop);
-    if (!S.wrap.isConnected) return;               // вид пересобирается при каждом render(): пока блока нет в документе, не рисуем
+    if (!S.wrap.isConnected) return;               
     S.ctl.update();
     var e = S.cam.matrixWorldInverse.elements, cb = S.wrap.querySelector('.cb');
     S.cam.updateMatrixWorld();
@@ -2356,14 +2356,14 @@
     S.r.render(S.scene, S.cam);
     labels();
   }
-  // подпись патрубка бойлера по имени метки «port_<код>_<размер>_<M|F>» (tools/render_dhw_node.py): назначение, резьба по паспорту серии
+  
   var PORT_NAME = { cold: 'Вход ХВС', hot: 'Выход ГВС', rec: 'Рециркуляция', safe: 'Патрубок предохранительного клапана', sens: 'Гильза датчика', cin: 'Змеевик: подача', cout: 'Змеевик: обратка' };
   var PORT_SIZE = { G1: 'G1"', G34: 'G3/4"', G12: 'G1/2"', D6: 'Ø6 мм' };
   function portText(name) {
     var m = /^port_([a-z]+)_([A-Z0-9]+)_([MF])/.exec(name); if (!m || !PORT_NAME[m[1]]) return null;
     return PORT_NAME[m[1]] + ', ' + (PORT_SIZE[m[2]] || m[2]) + (m[2] === 'D6' ? '' : (m[3] === 'M' ? ' НР' : ' ВР'));
   }
-  // подписи позиций с линиями-выносками: якорь — центр самой крупной детали класса, проекция на экран каждый кадр
+  
   function labels() {
     var svg = S.wrap.querySelector('.r3-lbl'); if (!svg) return;
     if (!A.state.roomViewLabels || !G.RoomLabels) { if (S.lblOn) { svg.innerHTML = ''; S.lblOn = false; } return; }
@@ -2401,13 +2401,13 @@
     G.RoomLabels.draw(svg, items, W, H); S.lblOn = true;
   }
 
-  // ── вход: сцена в окне «На весь экран»; при смене состава сметы собирается заново, при возврате в тот же вид камера та же
+  
   function show(host, spec, app) {
     A = app; loadDefaults();
     if (!FORCE && S && S.spec.sig === spec.sig && S.ready) { S.spec = spec; host.appendChild(S.wrap); resize(); applyPumps(); applyMixPumps(); return; }
     if (!FORCE && S && S.building === spec.sig) { host.appendChild(S.wrap); return; }
-    // сцену надо собрать заново (другой состав, поворот бойлера): камера и прозрачные детали переходят в новую, а прежний кадр остаётся
-    // на экране, пока она грузится — иначе вид мигал пустым полем с надписью «Загрузка»
+    
+    
     SNAP = null;
     if (S && S.ready) { try { MEM[vk()] = curView(); } catch (e) { } try { SNAP = snapshot(); } catch (e) { SNAP = null; } }
     carryNext = false;
@@ -2422,7 +2422,7 @@
     });
   }
   function snapshot() {
-    var src = S.r.domElement; S.r.render(S.scene, S.cam);                 // drawImage сразу после render: буфер ещё не сброшен
+    var src = S.r.domElement; S.r.render(S.scene, S.cam);                 
     var c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
     c.getContext('2d').drawImage(src, 0, 0);
     return c;
@@ -2444,7 +2444,7 @@
   function textW(t) { LBLCTX = LBLCTX || document.createElement('canvas').getContext('2d'); LBLCTX.font = '500 12px system-ui, Arial, sans-serif'; return LBLCTX.measureText(t).width; }
   G.RoomLabels = {
     isMajor: function (t) { return /^(Котёл|Котел|Бойлер|Водонагревател|Накопител|Группы? насосн|Насос|Фильтр|Коллектор|Расширительн)/i.test(t) || /бойлер|водонагревател/i.test(t); },
-    // items: [{x, y, text}] в пикселях области; подписи — в колонках слева и справа, линия идёт от подписи к детали
+    
     draw: function (svg, items, W, H) {
       var GAP = 22, MG = 18, cols = [[], []], out = '';
       items.forEach(function (it) { cols[it.x < W / 2 ? 0 : 1].push(it); });
@@ -2463,5 +2463,5 @@
       svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H); svg.innerHTML = out;
     }
   };
-  G.Room3D = { glbBytes: function (kind, key) { return glbBuffer(GLB_DIR + kind + '_' + key + '.glb?v=' + GLB_V); }, wallRefresh: applyWall, checkOn: checkOn, _bad: function () { return S && S.bad; }, _seg: function (a, b, c, d) { return segDist(a, b, c, d); }, _all: function () { return S && violations(S.plan, S.T, true); }, show: show, hide: hide, cmd: cmd, pcolOn: function () { return PCOL; }, isFade: isFade, coversOpen: coversOpen, _scene: function () { return S; } };   // _scene — для проверок стыковки
+  G.Room3D = { glbBytes: function (kind, key) { return glbBuffer(GLB_DIR + kind + '_' + key + '.glb?v=' + GLB_V); }, wallRefresh: applyWall, checkOn: checkOn, _bad: function () { return S && S.bad; }, _seg: function (a, b, c, d) { return segDist(a, b, c, d); }, _all: function () { return S && violations(S.plan, S.T, true); }, show: show, hide: hide, cmd: cmd, pcolOn: function () { return PCOL; }, isFade: isFade, coversOpen: coversOpen, _scene: function () { return S; } };   
 })(window);

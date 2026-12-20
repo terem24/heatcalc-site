@@ -1,51 +1,51 @@
-/**
- * Карта помещений листа проекта — без модели.
- *
- * Зачем. На «Хвойной 3» почти все ошибки распознавания были одного рода:
- * модель по картинке решала, в какой комнате стоит окно, прибор или зона
- * тёплого пола, — и путала соседние комнаты (коридор без окон, три окна в
- * кабинете, лишнее окно в санузле). При этом в PDF всё нужное уже лежит
- * точно: стены — залитые многоугольники одного цвета («Существующие и
- * новые стены»), подписи комнат, марки приборов, подписи S= и концы
- * выносок окон — текст и линии с координатами. Остаётся геометрия: какая
- * комната содержит точку.
- *
- * Как. Стены растрируются в маску. Дверные проёмы закрываются «раздутием»
- * стен на полпроёма, и заливка от подписи каждой комнаты не перетекает в
- * соседнюю. Потом комнаты дорастают обратно в полосу у стен — до ниш,
- * проёмов и окон, где и стоят приборы и концы выносок. Снаружи дома —
- * отдельная заливка от краёв листа по сильно раздутым стенам (окна и
- * витражи закрыты), в неё комнаты не растут.
- *
- * Листы одного проекта нарисованы в одном масштабе и положении, поэтому
- * карта, построенная по листу помещений, годится для листов отопления,
- * сантехники и обмерного плана.
- *
- * Всё в процентах листа (x — от левого края, y — от верхнего), как у
- * RecognizeFiles.pageLabels / pageWords.
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 
 const RecognizeGeo = {
 
-    PX_PER_PT: 2.5,        // 1:100 → ≈14 мм натуры на пиксель
-    // Полуширины закрываемых проёмов по проходам, мм: 1,2 м закрывает
-    // проёмы до 2,4 м (гардеробная без двери), 0,35 м — обычную дверь 0,7 м.
+    PX_PER_PT: 2.5,        
+    
+    
     LEVELS_MM: [1200, 900, 650, 450, 300],
-    SHELL_MM: 4000,        // снаружи: окна и витражи до 4 м закрыты
-    HATCH_GROW_PT: 1.3,    // на сколько pt штрих штриховки толстеет в hatchPolys
-    GROW_MM: 700,          // насколько комнаты дорастают в полосу у стен
+    SHELL_MM: 4000,        
+    HATCH_GROW_PT: 1.3,    
+    GROW_MM: 700,          
 
     ops() {
         const lib = (typeof window !== 'undefined' && window.pdfjsLib) || globalThis.pdfjsLib;
         return lib && lib.OPS;
     },
 
-    /**
-     * Линии и заливки листа из списка операций pdf.js: с учётом save/restore,
-     * transform и вложенных объектов (Form XObject). Координаты — в
-     * процентах листа. segs — отрезки (для выносок), fills — залитые
-     * контуры с цветом.
-     */
+     
+ 
+ 
+ 
+ 
+ 
     async pagePaths(page) {
         const OPS = this.ops();
         if (!OPS) return null;
@@ -68,12 +68,12 @@ const RecognizeGeo = {
             OPS.closeFillStroke, OPS.closeEOFillStroke].filter(v => v !== undefined));
         let ctm = [1, 0, 0, 1, 0, 0], fillColor = '#000000', strokeColor = '#000000', lw = 1;
         const stack = [], segs = [], fills = [];
-        let pathFrom = -1;           // с какого отрезка начался текущий путь: цвет и толщину ставит операция рисования
-        let pending = null;          // контуры последнего constructPath
-        // толщина линии в пунктах листа: lw задана в единицах пользователя, CAD-экспорт даёт их с масштабом 0,12
+        let pathFrom = -1;           
+        let pending = null;          
+        
         const ctmK = () => Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2]));
-        // Цвет и толщину линии PDF вправе задать после построения пути (так пишут PyMuPDF и часть экспортёров):
-        // действует то, что стоит в момент рисования, поэтому проставляем его по операции stroke/fill.
+        
+        
         const stamp = () => {
             if (pathFrom >= 0) for (let j = pathFrom; j < segs.length; j++) { segs[j].c = strokeColor; segs[j].w = lw * ctmK(); }
             pathFrom = -1;
@@ -108,7 +108,7 @@ const RecognizeGeo = {
                         if (poly) poly.push(p);
                     } else if (op === OPS.curveTo) {
                         const p = ap(ctm, co[k + 4], co[k + 5]);
-                        // середина кривой — отдельной точкой: дуга стула или двери по хорде одной линией не видна
+                        
                         const m1 = ap(ctm, co[k], co[k + 1]), m2 = ap(ctm, co[k + 2], co[k + 3]);
                         if (cur) { const mid = [(cur[0] + 3 * m1[0] + 3 * m2[0] + p[0]) / 8, (cur[1] + 3 * m1[1] + 3 * m2[1] + p[1]) / 8];
                             const a1 = [cur, mid], a2 = [mid, p]; a1.c = a2.c = strokeColor; a1.w = a2.w = lw * ctmK(); a1.cv = a2.cv = 1; segs.push(a1, a2); }
@@ -143,11 +143,11 @@ const RecognizeGeo = {
         return Math.abs(s / 2);
     },
 
-    /**
-     * Цвет стен: серая заливка, которой на листе больше всего по площади.
-     * Штриховки и мебель бывают серыми тоже, но их площадь на плане в разы
-     * меньше, чем у стен. null — стен заливкой нет (скан, другой чертёж).
-     */
+     
+ 
+ 
+ 
+ 
     wallColor(fills) {
         const area = new Map();
         for (const f of fills) {
@@ -161,18 +161,18 @@ const RecognizeGeo = {
         }
         let best = null;
         for (const [c, s] of area) if (!best || s > best.s) best = { c, s };
-        // Стены дома занимают хотя бы 0,3 % листа (в %² — 30 из 10 000).
+        
         return best && best.s > 30 ? best.c : null;
     },
 
-    /**
-     * Символы приборов на листе отопления: цветные вытянутые прямоугольники
-     * (на «Хвойной 3» — светло-зелёные 13,6 × 2,9 pt у марок РД, тем же
-     * цветом, что в «Спецификации приборов отопления»). Длина символа — ширина
-     * прибора по проекту: 378 мм. Возвращает [{ cx, cy, longPt }] в процентах
-     * листа и пунктах; масштаб в миллиметры переводит тот, кто знает поправку
-     * листа (RecognizeProject.geoHeat).
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
+ 
     async heaterSymbols(page) {
         const paths = await this.pagePaths(page);
         if (!paths) return [];
@@ -182,7 +182,7 @@ const RecognizeGeo = {
             const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/.exec(f.color);
             if (!m) continue;
             const [r, g, b] = [m[1], m[2], m[3]].map(h => parseInt(h, 16));
-            if (Math.max(r, g, b) - Math.min(r, g, b) < 25) continue;      // серое — стены, штриховки
+            if (Math.max(r, g, b) - Math.min(r, g, b) < 25) continue;      
             for (const p of f.polys) {
                 if (p.length < 4 || p.length > 5) continue;
                 const xs = p.map(q => q[0] / 100 * wPt), ys = p.map(q => q[1] / 100 * hPt);
@@ -195,35 +195,35 @@ const RecognizeGeo = {
             }
         }
         delete page._geoPaths;
-        // Цвет символов приборов — тот, которым нарисовано больше двух вытянутых прямоугольников.
+        
         return [...byColor.values()].filter(a => a.length >= 2).flat();
     },
 
-    /** Масштаб листа из текста штампа: «1:100», «М 1:50». По умолчанию 1:100. */
+     
     scaleOf(text) {
         const m = String(text || '').match(/1\s*:\s*(\d{2,3})\b/);
         const s = m ? +m[1] : 100;
         return s >= 20 && s <= 200 ? s : 100;
     },
 
-    /**
-     * Карта листа: { w, h, reg (Int16Array: -1 ничья, -2 снаружи, -3 стена,
-     * иначе номер подписи), names, mmPx }. seeds — [{ name, x, y }] в
-     * процентах. null — стен на листе не нашлось.
-     */
+     
+ 
+ 
+ 
+ 
     async build(page, seeds, sheetText) {
         const walls = await this.wallsOf(page, sheetText);
         return walls ? this.buildFromWalls(walls, seeds) : null;
     },
 
-    /**
-     * Стены по штриховке: короткие (до 6 pt) серые штрихи одного цвета, их
-     * тысячи; размерные и выносные линии — длинные, штриховкой не считаются.
-     * Каждый штрих — узкий прямоугольник в своей группе (чётно-нечётная
-     * заливка внутри группы сняла бы наложения). null — штриховки нет.
-     */
+     
+ 
+ 
+ 
+ 
+ 
     hatchPolys(paths, maxLen) {
-        if (maxLen === undefined) return this.hatchPolys(paths, 6) || this.hatchPolys(paths, 24);   // штрих длиннее 6 pt - стена толще (40 см на 1:100 даёт 11-16 pt, 65 см - до 26)
+        if (maxLen === undefined) return this.hatchPolys(paths, 6) || this.hatchPolys(paths, 24);   
         const { wPt, hPt } = paths;
         const by = new Map();
         for (const s of paths.segs) {
@@ -240,7 +240,7 @@ const RecognizeGeo = {
         let best = null;
         for (const a of by.values()) if (!best || a.length > best.length) best = a;
         if (!best || best.length < 300) return null;
-        const E = this.HATCH_GROW_PT;      // pt: на сколько штрих «толстеет» — штрихи сливаются в сплошную полосу
+        const E = this.HATCH_GROW_PT;      
         const out = [];
         for (const s of best) {
             const x0 = s[0][0] / 100 * wPt, y0 = s[0][1] / 100 * hPt, x1 = s[1][0] / 100 * wPt, y1 = s[1][1] / 100 * hPt;
@@ -252,24 +252,24 @@ const RecognizeGeo = {
         return out;
     },
 
-    /**
-     * Стены листа — то, что нужно для карты, без остального чертежа:
-     * { polys, wPt, hPt, scale }. Хранится в наборе листов проекта, пока
-     * помещения не прочитаны (карта строится по их подписям).
-     */
+     
+ 
+ 
+ 
+ 
     async wallsOf(page, sheetText) {
         const paths = await this.pagePaths(page);
         if (!paths) return null;
         const color = this.wallColor(paths.fills);
         if (!color) {
-            // Стены без заливки — штриховкой (АР из CAD: контур и частая серая
-            // штриховка газобетона).
+            
+            
             const hp = this.hatchPolys(paths);
             delete page._geoPaths;
             return hp ? { polys: hp, wPt: paths.wPt, hPt: paths.hPt, scale: this.scaleOf(sheetText), hatch: true } : null;
         }
         const polys = paths.fills.filter(f => f.color === color).map(f => f.polys);
-        delete page._geoPaths;          // лист большой — список операций не держим
+        delete page._geoPaths;          
         return { polys, wPt: paths.wPt, hPt: paths.hPt, scale: this.scaleOf(sheetText) };
     },
 
@@ -278,11 +278,11 @@ const RecognizeGeo = {
         return this.buildFromPolys(walls.polys, walls.wPt, walls.hPt, seeds, walls.scale);
     },
 
-    /**
-     * Ширина проёма в стене у точки (конец выноски окна), метры. Идём от
-     * точки вдоль стены в обе стороны до откосов; стена — то направление,
-     * где откосы нашлись с обеих сторон ближе (поперёк — комната или улица).
-     */
+     
+ 
+ 
+ 
+ 
     gapWidth(map, xPct, yPct) {
         if (!map || !map.wall) return null;
         const { w, h, wall, mmPx } = map;
@@ -302,7 +302,7 @@ const RecognizeGeo = {
             if (a && b) opts.push(a + b - 1);
         }
         if (!opts.length) return null;
-        // lenK — поправка масштаба по экспликации (RecognizeProject.geoMap).
+        
         const m = Math.min(...opts) * mmPx * (map.lenK || 1) / 1000;
         return m >= 0.4 && m <= 4.5 ? Math.round(m * 100) / 100 : null;
     },
@@ -314,12 +314,12 @@ const RecognizeGeo = {
         const wall = new Uint8Array(w * h);
         for (const group of polyGroups) this.fillEvenOdd(wall, w, h, group.map(p => p.map(([x, y]) => [x / 100 * w, y / 100 * h])));
 
-        const dist = this.distance(wall, w, h);           // до стены, в пикселях
+        const dist = this.distance(wall, w, h);           
         const rShell = this.SHELL_MM / 2 / mmPx;
         const N = w * h;
         const reg = new Int16Array(N).fill(-1);
         for (let i = 0; i < N; i++) if (wall[i]) reg[i] = -3;
-        // Рамка в пиксель — занята: соседи i±1, i±w всегда внутри массива.
+        
         for (let x = 0; x < w; x++) { reg[x] = -3; reg[(h - 1) * w + x] = -3; }
         for (let y = 0; y < h; y++) { reg[y * w] = -3; reg[y * w + w - 1] = -3; }
 
@@ -327,12 +327,12 @@ const RecognizeGeo = {
         let qh = 0, qt = 0;
         const D4 = [1, -1, w, -w];
 
-        // Улица. Ядро — всё, что дальше SHELL/2 от стен и связано с краем
-        // листа: окна и витражи уже SHELL закрыты. Улица — ядро и полоса
-        // шириной SHELL/2 вокруг него (морфологическое «закрытие»): полоса
-        // доходит до наружных стен, но в комнату через окно почти не
-        // заходит. Без этого полоса вокруг дома через входную дверь
-        // доставалась прихожей вместе со всеми окнами.
+        
+        
+        
+        
+        
+        
         {
             const core = new Uint8Array(N);
             const ok = i => !core[i] && reg[i] === -1 && dist[i] > rShell;
@@ -346,16 +346,16 @@ const RecognizeGeo = {
             for (let i = 0; i < N; i++) if (reg[i] === -1 && dOut[i] <= rShell) reg[i] = -2;
         }
 
-        // Комнаты — в несколько проходов, от широких проёмов к узким. На
-        // уровне R стены «раздуты» на R: проёмы уже 2R закрыты. Кусок
-        // свободного места с одной ещё не размещённой подписью — её комната.
-        // С двумя и больше (гардеробная, открытая в спальню проёмом в 2 м) —
-        // не трогаем до более узкого уровня: там они разделятся по проёму,
-        // а не посередине между подписями. Узкая комната (кладовая 1,2 м)
-        // на широком уровне «пропадает» и находится на узком. После
-        // размещения на каждом уровне комнаты заполняют всё, что у них
-        // освободилось (ниши, углы), — раньше, чем сосед дотянется через
-        // открывшуюся на следующем уровне дверь.
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
         const names = seeds.map(s => s.name);
         const seedPx = seeds.map(s => {
             const x = Math.round(s.x / 100 * w), y = Math.round(s.y / 100 * h);
@@ -368,7 +368,7 @@ const RecognizeGeo = {
         for (let li = 0; li < levels.length; li++) {
             const R = levels[li], last = li === levels.length - 1;
             const free = i => reg[i] === -1 && dist[i] > R;
-            // Подпись у самой стены — сдвинуть в ближайшее свободное.
+            
             const at = seedPx.map((p, n) => {
                 if (placed[n] || p < 0) return -1;
                 if (free(p)) return p;
@@ -395,12 +395,12 @@ const RecognizeGeo = {
             qh = qt = 0;
             for (const [id, list] of bySeed) {
                 if (list.length > 1 && !last) { hold.add(id); continue; }
-                // Одна подпись — компонента её. На последнем уровне подписей
-                // несколько — делим по расстоянию от них (ниже, общей волной).
+                
+                
                 for (const n of list) { if (reg[at[n]] === -1) { reg[at[n]] = n; q[qt++] = at[n]; } placed[n] = true; }
             }
-            // Волна от всех размещённых: заполняет освободившееся на этом
-            // уровне, кроме кусков, где ждут разделения две подписи.
+            
+            
             for (let i = 0; i < N; i++) if (reg[i] >= 0) q[qt++] = i;
             while (qh < qt) {
                 const i = q[qh++];
@@ -412,8 +412,8 @@ const RecognizeGeo = {
             }
         }
 
-        // Дорастить в полосу у стен: ниши, проёмы, окна — не дальше
-        // последнего уровня и GROW_MM.
+        
+        
         const depth = new Uint16Array(N);
         qh = qt = 0;
         for (let i = 0; i < N; i++) if (reg[i] >= 0) q[qt++] = i;
@@ -427,22 +427,22 @@ const RecognizeGeo = {
                 reg[j] = reg[i]; depth[j] = depth[i] + 1; q[qt++] = j;
             }
         }
-        // Площадь каждой комнаты — для самопроверки карты (сверка с экспликацией).
+        
         const cnt = new Float64Array(names.length);
         for (let i = 0; i < N; i++) if (reg[i] >= 0) cnt[reg[i]]++;
         const areas = Array.from(cnt, c => Math.round(c * mmPx * mmPx / 1e4) / 100);
-        // Касается ли комната «улицы» — число наружных стен считать по ней.
+        
         return { w, h, reg, wall, names, mmPx, areas };
     },
 
-    /**
-     * Наружные стены комнаты n: с каких сторон (север/юг/запад/восток листа)
-     * за стеной — улица. От каждой точки комнаты у стены идём наружу сквозь
-     * стену (и проём окна) не дальше WALL_MM; дошли до улицы — эта сторона
-     * наружная в этой точке. Сторона считается, если так набирается не
-     * меньше метра стены: угол соседней комнаты или торец перегородки —
-     * не наружная стена. Возвращает { sides, count, lengthM }.
-     */
+     
+ 
+ 
+ 
+ 
+ 
+ 
+ 
     WALL_MM: 900,
     outerSides(map, n) {
         if (!map) return null;
@@ -453,14 +453,14 @@ const RecognizeGeo = {
         for (let i = w; i < N - w; i++) {
             if (reg[i] !== n) continue;
             for (const [k, d] of dirs) {
-                if (reg[i + d] !== -3) continue;       // не у стены с этой стороны
+                if (reg[i + d] !== -3) continue;       
                 let j = i + d;
                 for (let s = 1; s <= maxS; s++, j += d) {
                     if (j < 0 || j >= N) break;
                     const v = reg[j];
                     if (v === -2) { hit[k]++; break; }
-                    if (v >= 0 && v !== n) break;       // за стеной соседняя комната
-                    if (v === n && s > 1) break;        // вернулись в свою
+                    if (v >= 0 && v !== n) break;       
+                    if (v === n && s > 1) break;        
                 }
             }
         }
@@ -469,7 +469,7 @@ const RecognizeGeo = {
         return { sides, count: sides.length, lengthM: Math.round(sides.reduce((a, k) => a + hit[k], 0) * mmPx / 100) / 10 };
     },
 
-    /** Ближайший к точке пиксель, свободный от раздутых стен. */
+     
     nearest(reg, dist, w, h, fx, fy, rDoor, maxPx) {
         const cx = Math.round(fx), cy = Math.round(fy);
         const ok = (x, y) => x >= 0 && y >= 0 && x < w && y < h && reg[y * w + x] === -1 && dist[y * w + x] > rDoor;
@@ -484,11 +484,11 @@ const RecognizeGeo = {
         return -1;
     },
 
-    /**
-     * Комната точки: номер подписи или -1. Точка на стене или в проёме —
-     * ближайшая комната в пределах maxMm (конец выноски окна лежит на самом
-     * окне, в толще наружной стены).
-     */
+     
+ 
+ 
+ 
+ 
     roomAt(map, xPct, yPct, maxMm) {
         if (!map) return -1;
         const { w, h, reg } = map;
@@ -509,7 +509,7 @@ const RecognizeGeo = {
         return -1;
     },
 
-    /** Заливка многоугольников по правилу чёт-нечет (с дырками) — в маску. */
+     
     fillEvenOdd(mask, w, h, polys) {
         const edges = [];
         for (const p of polys) {
@@ -538,11 +538,11 @@ const RecognizeGeo = {
         }
     },
 
-    /**
-     * Расстояние до ближайшей стены, в пикселях: фаска 3-4 (ход по прямой
-     * стоит 3, по диагонали 4), два прохода по растру. Целые числа и без
-     * Math.min — на листе в 6 млн пикселей это доли секунды.
-     */
+     
+ 
+ 
+ 
+ 
     distance(wall, w, h) {
         const N = w * h, INF = 1 << 29;
         const d = new Int32Array(N);

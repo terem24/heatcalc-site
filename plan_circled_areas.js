@@ -1,4 +1,4 @@
-/** Мелкие площади в круглых марках на планах с залитыми цветом стенами. */
+ 
 (function () {
   function runs(size, test, min) {
     var out = [], start = -1;
@@ -78,7 +78,7 @@
     }).sort(function (a, b) { return a - b; });
     if (!common.length) return [];
     var radius = Math.round(common[Math.floor(common.length / 2)]), marks = [];
-    // Ищем тот же размер у кружков, которые соприкасаются с линией стены или надписью.
+    
     for (var cy = radius + 2; cy < h - radius - 2; cy++) {
       for (var cx = radius + 2; cx < w - radius - 2; cx++) {
         if (gray[(cy - radius) * w + cx] > 208 && gray[(cy - radius + 1) * w + cx] > 208 &&
@@ -147,7 +147,7 @@
     }, 3).sort(function (a, b) { return (b[1] - b[0]) - (a[1] - a[0]); })[0];
     if (!line || line[1] - line[0] > r * 0.60) return null;
     bottom = top + line[1]; top += line[0];
-    // Разделяем число и «м²» по пробелу около центра кружка.
+    
     var space = runs(2 * r, function (i) {
       var x = cx - r + i;
       for (var y = top; y < bottom; y++) if (pic.gray[y * pic.w + x] < 204) return false;
@@ -205,8 +205,8 @@
     return best[Math.floor(best.length / 2)];
   }
 
-  /** Сопоставление миниатюрных цифр с растром стандартных шрифтов. По масштабу
-   * ограничиваем диапазон поиска, а значение выбираем по пикселям подписи. */
+   
+ 
   function glyphInk(ctx, text, font) {
     ctx.font = font;
     var m = ctx.measureText(text), w = Math.ceil(m.actualBoundingBoxLeft + m.actualBoundingBoxRight) + 2;
@@ -279,9 +279,9 @@
     return best.score >= 0.56 && best.score - second >= 0.006 ? best.value : 0;
   }
 
-  // На уменьшенных планах цифры внутри кружков бывают высотой всего 3–4 px.
-  // Размеры у стен крупнее. Проверяем сантиметровые подписи на разных осях
-  // нескольких комнат, чтобы не принять ширину мебели за масштаб.
+  
+  
+  
   async function scaleByEdges(canvas, pic, marks, recognize) {
     var isolated = marks.filter(function (m) { return m.isolated; });
     if (isolated.length < 3 || isolated.length > 20 || isolated[0].r > 24) return null;

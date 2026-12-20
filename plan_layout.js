@@ -1,16 +1,16 @@
-/**
- * plan_layout.js - «Вид»: управление окном редактора плана.
- *
- * Меню «Вид» в панели над планом:
- *  - размер интерфейса (панелей и кнопок), холст не масштабируется;
- *  - показать / скрыть левую (шаги) и правую (комнаты) колонки: холст занимает освободившееся место;
- *  - ширина колонок;
- *  - «Открепить»: панель становится плавающей, её можно перетащить за верхнюю полосу по плану, двойной клик по полосе
- *    возвращает на место; ширина плавающей панели тянется за нижний правый угол;
- *  - скрыть подсказки клавиш, «Сбросить вид».
- * Настройки запоминаются в браузере. Пока ничего не менялось, вид редактора прежний.
- * Открепление и левая колонка работают в полноэкранном режиме - именно там колонки стоят по бокам плана.
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 (function () {
   'use strict';
 
@@ -28,7 +28,7 @@
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
   function isFs() { return root.classList.contains('fs'); }
-  /** Плавающая ли панель: состояние хранится на корневом элементе, а не на самой панели - мастер сбрасывает её className при перерисовке. */
+   
   function isFloat(el) {
     return (el.id === 'steps' && root.classList.contains('pl-left-float')) || (el.classList.contains('side') && root.classList.contains('pl-right-float'));
   }
@@ -43,7 +43,7 @@
     var st = document.createElement('style');
     st.id = 'pl_css';
     st.textContent =
-      // размер интерфейса: панель шагов, правая колонка и подсказки; холст не трогаем
+      
       '.topbar,.side,.fs-keys{zoom:var(--ui,1)}' +
       'html.fs #steps{top:calc(var(--fs-top,52px) / var(--ui,1));width:var(--steps-w,280px)}' +
       'html.fs:not(.fs-dock-off):not(.pl-left-float) .wrap{padding-left:calc((var(--steps-w,280px) + 18px) * var(--ui,1))}' +
@@ -51,7 +51,7 @@
       '.side{flex:0 0 var(--side-w,320px)}' +
       'html.pl-side-off .side{display:none}' +
       'html.pl-keys-off .fs-keys{display:none}' +
-      // плавающие панели
+      
       'html.fs.pl-left-float #steps,html.fs.pl-right-float .side{position:fixed!important;z-index:45;bottom:auto!important;height:auto;' +
       'max-height:calc((100vh - 24px) / var(--ui,1));overflow:auto;resize:horizontal;box-shadow:0 12px 40px rgba(0,0,0,.45);' +
       'background:#161926!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}' +
@@ -60,7 +60,7 @@
       'display:block;position:sticky;top:0;z-index:3;height:22px;line-height:22px;white-space:nowrap;overflow:hidden;margin:-6px -8px 6px;padding:0 10px;' +
       'font:600 11px system-ui,sans-serif;letter-spacing:.02em;color:#cbd5e1;background:#2c3550;cursor:move;border-radius:10px 10px 0 0;user-select:none}' +
       'html.fs.light.pl-left-float #steps::before,html.fs.light.pl-right-float .side::before{color:#334155;background:#dbe4f5}' +
-      // кнопка и меню
+      
       '#b_view.on{background:var(--primary,#4f6bed);color:#fff}' +
       '.pl-pop{position:fixed;z-index:10070;width:300px;max-width:calc(100vw - 16px);padding:12px 14px;border-radius:14px;' +
       'background:#1b2030;color:#e2e8f0;border:1px solid rgba(255,255,255,.14);box-shadow:0 16px 48px rgba(0,0,0,.5);font:13px system-ui,sans-serif}' +
@@ -81,7 +81,7 @@
     document.head.appendChild(st);
   }
 
-  /** Вынести настройки в стили: переменные, классы, положение плавающих панелей. */
+   
   function apply() {
     root.style.setProperty('--ui', String(S.ui));
     root.style.setProperty('--steps-w', S.stepsW + 'px');
@@ -105,12 +105,12 @@
       el.style.left = el.style.top = el.style.right = el.style.width = '';
     }
   }
-  /** Холст подгоняется под новую ширину: от неё зависят масштаб и кружки номеров комнат. */
+   
   function refit() {
     setTimeout(function () { try { if (window.applyZoom) applyZoom(); if (window.fsFit) fsFit(); if (window.draw) draw(); } catch (e) { } }, 70);
   }
 
-  // ── меню ────────────────────────────────────────────────────────────
+  
   function render() {
     if (!pop) return;
     var fs = isFs(), pct = Math.round(S.ui * 100);
@@ -187,12 +187,12 @@
     document.addEventListener('click', function (e) { if (!e.target.isConnected) return; if (pop.style.display !== 'none' && !pop.contains(e.target) && e.target !== btn) toggle(false); });
     window.addEventListener('resize', function () { if (pop.style.display !== 'none') place(); });
 
-    // перетаскивание плавающих панелей за верхнюю полосу; двойной клик по ней - закрепить
+    
     document.addEventListener('pointerdown', function (e) {
       var el = floatOf(e.target);
       if (!el || !isFs() || e.button !== 0) return;
       var r = el.getBoundingClientRect();
-      if (e.clientY - r.top > 24 * (S.ui || 1) || e.target !== el) return;   // только сама полоса (она - часть самой панели)
+      if (e.clientY - r.top > 24 * (S.ui || 1) || e.target !== el) return;   
       drag = { el: el, dx: e.clientX - r.left, dy: e.clientY - r.top, key: el.id === 'steps' ? 'stepsFloat' : 'sideFloat' };
       try { el.setPointerCapture(e.pointerId); } catch (er) { }
       e.preventDefault();
@@ -215,7 +215,7 @@
       if (e.clientY - r.top > 24 * (S.ui || 1)) return;
       S[el.id === 'steps' ? 'stepsFloat' : 'sideFloat'] = null; save(); apply();
     });
-    // ширина плавающей панели тянется за угол - запоминаем
+    
     if (window.ResizeObserver) {
       var ro = new ResizeObserver(function (en) {
         en.forEach(function (x) {

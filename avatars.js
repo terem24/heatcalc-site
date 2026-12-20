@@ -1,23 +1,23 @@
-// Аватарки-заглушки: рисуются здесь же, без картинок и сети.
-// Что отражает рисунок:
-//   пол        — причёска (м/ж), по отчеству и имени угадывается, если человек не выбрал сам;
-//   сфера      — монтажник в каске, продавец в рубашке с бейджем (users.activity_types);
-//                продавец из ТЕРЕМ (u.inTerem, почта teremopt.ru) — белая рубашка и синий галстук, из других компаний — серая рубашка без галстука;
-//                цвет каски и спецовки монтажника — бренд, который он считает чаще: синий STOUT, красный ROMMER;
-//   регион     — значок в углу: снежинка (Сибирь, Север, Дальний Восток), горы (Урал, Кавказ),
-//                солнце (юг), волны (Северо-Запад, Поволжье), купол (Центр), звезда (прочее).
-// Цвет кожи, волос и фона берётся от хеша имени, чтобы у разных людей рисунки не совпадали.
-// Выбранная в кабинете аватарка хранится в users.avatar_url data:-строкой, как и своё фото.
+
+
+
+
+
+
+
+
+
+
 (function () {
     'use strict';
 
     var SKIN = ['#F5D0B0', '#E8B98F', '#D9A27A'];
     var HAIR = ['#2B2118', '#5A3A22', '#8A5A2B', '#D2A24C', '#B5502A', '#7C7C80'];
-    // Фон по сфере: оранжевые для монтажников, синие для продавцов
-    // Продавцы — спокойные зелёно-серые фоны, чтобы не путаться с цветом бренда монтажника
+    
+    
     var BG = { installer: { stout: ['#D6E6FB', '#C7DBF7', '#DCEAFC'], rommer: ['#FADADA', '#F6C8C8', '#FBE0E0'] }, seller: { other: ['#DDEBE3', '#D0E4D9', '#E4EFE8'], terem: ['#DCE7F5', '#D2E0F2', '#E3ECF8'] } };
     var SHIRT = { installer: { stout: ['#1E4F9E', '#1D5AB8', '#23468C'], rommer: ['#A52828', '#B32D2D', '#8F2323'] }, seller: { other: ['#CBD3DB', '#D3D9C9', '#D8CFC4'], terem: ['#FFFFFF', '#FAFBFD', '#F6F8FB'] } };
-    // Каска и полоски на спецовке: синий — STOUT, красный — ROMMER
+    
     var BRAND = { stout: { hat: '#2F7BE5', hatDark: '#1E5EBF', trim: '#9CC3F5' }, rommer: { hat: '#E03B3B', hatDark: '#B52626', trim: '#F4A3A3' } };
 
     var EMBLEMS = [
@@ -29,7 +29,7 @@
         { id: 'star', label: 'Другое', col: '#7B5EA7' }
     ];
 
-    // Подстроки названия региона/города в нижнем регистре → значок. Порядок важен: первое совпадение.
+    
     var REGION_RULES = [
         ['snow', ['сибир', 'новосибирск', 'красноярск', 'иркутск', 'якут', 'саха', 'омск', 'томск', 'кемеров', 'алтай', 'бурят', 'забайкал', 'хабаров', 'приморск', 'камчат', 'сахалин', 'магадан', 'мурманск', 'архангельск', 'карел', 'коми', 'ненец', 'ханты', 'ямал', 'чукот', 'тюмен', 'тыва', 'хакас', 'амур', 'еврейск']],
         ['peak', ['свердлов', 'челябин', 'пермск', 'перми', 'курган', 'башкорт', 'оренбург', 'дагестан', 'чечен', 'ингуш', 'осети', 'кабардин', 'карачае']],
@@ -38,7 +38,7 @@
         ['dome', ['москв', 'тверск', 'ярослав', 'владимир', 'тульск', 'калуж', 'рязан', 'брянск', 'орлов', 'курск', 'белгород', 'воронеж', 'липецк', 'тамбов', 'смоленск', 'иванов', 'костром']]
     ];
 
-    // Редкие мужские имена на «а/я»
+    
     var MALE_A = ['никита', 'илья', 'данила', 'фома', 'кузьма', 'лука', 'савва', 'гоша', 'миша', 'саша', 'женя', 'дима', 'слава', 'валера', 'вова', 'коля', 'костя', 'паша', 'жора', 'юра', 'лёва', 'леша', 'ваня'];
 
     function hash(str) {
@@ -47,7 +47,7 @@
         return Math.abs(h);
     }
 
-    // 'm' | 'f' по отчеству, затем по имени; без данных — 'm' (монтажников среди пользователей большинство)
+    
     function guessGender(u) {
         u = u || {};
         var mid = String(u.middle_name || u.middleName || '').trim().toLowerCase();
@@ -70,8 +70,8 @@
         return (seller && !inst) ? 'seller' : 'installer';
     }
 
-    // Бренд, который монтажник считает чаще: u.brandPref задаёт админка по сохранённым сметам.
-    // Нет данных — STOUT, это бренд по умолчанию в калькуляторе.
+    
+    
     function guessBrand(u) {
         return (u && u.brandPref === 'rommer') ? 'rommer' : 'stout';
     }
@@ -105,7 +105,7 @@
         return '<circle cx="52" cy="52" r="10.5" fill="#fff" stroke="rgba(0,0,0,.12)" stroke-width="1"/>' + g;
     }
 
-    // opts: { g:'m'|'f', role:'installer'|'seller', emb:id, hair:0..2, seed:строка }
+    
     function svg(opts) {
         opts = opts || {};
         var g = opts.g === 'f' ? 'f' : 'm';
@@ -122,39 +122,39 @@
         var em = EMBLEMS.filter(function (e) { return e.id === opts.emb; })[0] || EMBLEMS[5];
         var s = '';
         s += '<rect width="64" height="64" fill="' + bg + '"/>';
-        // волосы позади головы (женские — длинные/каре/хвост)
+        
         if (g === 'f') {
             if (style === 1) s += '<path d="M20 28Q20 12 32 12Q44 12 44 28L45 40Q32 44 19 40Z" fill="' + hairCol + '"/>';
             else if (style === 2) s += '<path d="M42 20Q52 24 49 40Q47 46 44 44Q47 34 42 26Z" fill="' + hairCol + '"/>';
             else s += '<path d="M19 28Q19 11 32 11Q45 11 45 28L47 50Q32 54 17 50Z" fill="' + hairCol + '"/>';
         }
-        // плечи и одежда
+        
         s += '<path d="M6 64Q8 45 32 45Q56 45 58 64Z" fill="' + shirt + '"/>';
         if (role === 'seller') {
             var terem = !!opts.terem;
             s += '<path d="M26 45.5L32 53l6-7.5" fill="none" stroke="#B4BEC9" stroke-width="1.4"/>';
-            // ТЕРЕМ — белая рубашка и синий галстук (мужчинам и женщинам), остальные — без галстука
+            
             if (terem) s += '<path d="M32 51.5l-2.2 2.8 2.2 8.2 2.2-8.2z" fill="#1F4E8C"/>';
             s += '<rect x="14" y="54" width="10" height="6" rx="1" fill="#fff" stroke="#9AA9BA" stroke-width=".8"/><path d="M16 56.7h6M16 58.4h4" stroke="#9AA9BA" stroke-width=".8"/>';
         } else {
             s += '<path d="M24 46l8 8 8-8" fill="none" stroke="' + B.trim + '" stroke-width="2"/>';
             s += '<rect x="13" y="53" width="3" height="11" fill="' + B.trim + '" opacity=".9"/><rect x="48" y="53" width="3" height="11" fill="' + B.trim + '" opacity=".9"/>';
         }
-        // шея и голова
+        
         s += '<rect x="28" y="38" width="8" height="9" rx="3" fill="' + skin + '"/>';
         s += '<ellipse cx="32" cy="28" rx="11" ry="13" fill="' + skin + '"/>';
-        // причёска спереди (под каской волос не видно)
+        
         if (role !== 'installer') {
             if (g === 'f') s += '<path d="M21 27Q21 13 32 13Q43 13 43 27Q38 18 28 20Q23 22 21 27Z" fill="' + hairCol + '"/>';
             else if (style === 2) s += '<path d="M22 24Q23 15 32 15Q41 15 42 24Q38 20 32 20Q26 20 22 24Z" fill="' + hairCol + '" opacity=".75"/>';
             else s += '<path d="M21 26Q20 12 32 12Q44 12 43 26Q41 19 32 19Q23 19 21 26Z" fill="' + hairCol + '"/>';
         }
-        // лицо
+        
         s += '<circle cx="27.5" cy="29" r="1.3" fill="#2B2B2B"/><circle cx="36.5" cy="29" r="1.3" fill="#2B2B2B"/>';
         s += '<path d="M28.5 35q3.5 3 7 0" fill="none" stroke="#8A4B3A" stroke-width="1.3" stroke-linecap="round"/>';
         if (g === 'm' && style === 1) s += '<path d="M21.5 31Q22 43 32 44Q42 43 42.5 31Q40 38 32 38Q24 38 21.5 31Z" fill="' + hairCol + '" opacity=".85"/>';
         if (g === 'f') s += '<path d="M25.5 26.4q2-1.4 4 0M34.5 26.4q2-1.4 4 0" fill="none" stroke="' + hairCol + '" stroke-width=".9"/>';
-        // каска монтажника
+        
         if (role === 'installer') {
             s += '<path d="M20 22Q20 8.5 32 8.5Q44 8.5 44 22Z" fill="' + B.hat + '"/><rect x="30" y="8.5" width="4" height="8" fill="' + B.hatDark + '"/><rect x="17" y="21" width="30" height="3.2" rx="1.6" fill="' + B.hatDark + '"/>';
         }
@@ -166,14 +166,14 @@
         return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg(opts));
     }
 
-    // Рисунок по данным пользователя из базы (пол, сфера и регион угадываются)
+    
     function defaultFor(u) {
         u = u || {};
         var seed = u.id || u.auth_user_id || u.email || u.username || [u.last_name, u.first_name, u.middle_name].join(' ');
         return dataUri({ g: guessGender(u), role: guessRole(u), brand: guessBrand(u), terem: !!u.inTerem, emb: guessEmblem(u), seed: seed });
     }
 
-    // Что показывать в кружке: своё фото/выбранная аватарка, иначе рисунок по умолчанию
+    
     function forUser(u) {
         return (u && u.avatar_url) ? u.avatar_url : defaultFor(u);
     }

@@ -1,23 +1,23 @@
-/**
- * warranty_admin.js — вкладка «Гарантия STOUT» в панели управления: порог доли
- * STOUT для бланка гарантии, порог по отдельному объекту, реестр объектов.
- *
- * Откуда данные. Доля STOUT считается в калькуляторе монтажника (app.stoutShare)
- * и при каждом сохранении сметы в облако уезжает снимком в calc_data.warranty
- * (app.warrantySnapshot → stateForCloud): проценты, суммы, адрес и заказчик.
- * Панель не пересчитывает смету — ей достаточно снимка. Сметы, сохранённые до
- * появления снимка, в реестр не попадают, пока монтажник не пересохранит их.
- *
- * Настройки — app_settings, ключ `warranty` (та же таблица и политика «пишет
- * только администратор», что у тарифов и подписки):
- *   { v: 1, threshold: 90, overrides: { '<calc_id>': 80, … } }
- * Порог по объекту сильнее общего. Оба читает app.warrantyThreshold() у
- * монтажника — так чип в смете и бланк на печати видят то же, что панель.
- *
- * Реестр — и есть «регистрация объекта у продавца», которой требует гарантия
- * STOUT (stout.ru/guarantee: продавец регистрирует талон). ТЕРЕМ — продавец,
- * поэтому список здесь не справка, а основание для бланка.
- */
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
 const WarrantyAdmin = {
     KEY: 'warranty',
     DEFAULT_THRESHOLD: 90,
@@ -26,7 +26,7 @@ const WarrantyAdmin = {
     _rows: null,
     _loading: false,
     _loadError: null,
-    _filter: 'passed',   // passed | near | all
+    _filter: 'passed',   
     _q: '',
     _chain: null,
     _saving: false,
@@ -43,7 +43,7 @@ const WarrantyAdmin = {
         };
     },
 
-    // Порог для объекта: свой, если задан, иначе общий
+    
     thresholdFor: function (calcId) {
         const s = this.settings();
         const o = parseFloat(s.overrides[String(calcId || '')]);
@@ -52,8 +52,8 @@ const WarrantyAdmin = {
 
     canEdit: function () { return typeof app !== 'undefined' && !app.isReadOnlyAdmin(); },
 
-    // Как Subscription.save: перечитать строку, применить патч, записать; очередью,
-    // чтобы быстрые правки подряд не затирали друг друга
+    
+    
     save: function (patch) {
         if (!this.canEdit()) { app.alert('Режим просмотра: порог гарантии менять нельзя.'); return Promise.resolve(); }
         this._chain = (this._chain || Promise.resolve()).then(async () => {
@@ -82,7 +82,7 @@ const WarrantyAdmin = {
         return this._chain;
     },
 
-    // Локально сразу, в базу — очередью
+    
     apply: function (patch) {
         const cur = JSON.parse(JSON.stringify(this.raw()));
         app.appSettings = Object.assign({}, app.appSettings, { [this.KEY]: patch(cur) });
@@ -108,7 +108,7 @@ const WarrantyAdmin = {
         this.renderTable();
     },
 
-    // ── данные ────────────────────────────────────────────────────────
+    
     load: async function (force) {
         if (this._rows && !force) return this._rows;
         if (this._loading) return this._rows || [];
@@ -133,7 +133,7 @@ const WarrantyAdmin = {
         return this._rows;
     },
 
-    // Строка реестра с посчитанными полями
+    
     row: function (r) {
         const w = r.w || {};
         const pct = Number(w.pct);
@@ -172,7 +172,7 @@ const WarrantyAdmin = {
     setFilter: function (f) { this._filter = f; this.renderTable(); },
     setQuery: function (q) { this._q = q || ''; this.renderTable(); },
 
-    // ── отрисовка ─────────────────────────────────────────────────────
+    
     esc: function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); },
     rub: function (n) { return Math.round(n || 0).toLocaleString('ru-RU') + ' ₽'; },
     dateRu: function (d) { return d ? d.toLocaleDateString('ru-RU') : ''; },
