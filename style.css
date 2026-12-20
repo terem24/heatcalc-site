@@ -23389,13 +23389,18 @@ button.pr-count:hover, button.pr-count:focus-visible { background:#488bf02b; tex
     #pr_sales .pr-quote :is(th,td) { font-size:11px; padding:9px 2px; }
     #pr_sales .pr-quote :is(th,td):last-child { display:none; }
 }
-/* На телефоне каждая кнопка получает три показателя с подписями. */
+/* На телефоне первая строка — клиенты, вторая — оплаченные покупки. */
 #pr_sales .pr-return-buttons caption { display:block; text-align:left; font-size:14px; font-weight:650; padding:8px 0 6px; }
+#pr_sales .pr-return-buttons { font-variant-numeric:tabular-nums; }
+#pr_sales .pr-return-buttons td small { display:block; font-size:12px; font-weight:400; color:var(--text-sec); margin-top:3px; }
+#pr_sales .pr-return-buttons td:nth-last-child(-n+3) { font-weight:600; }
 #pr_sales .pr-return-buttons td:last-child { font-weight:650; font-variant-numeric:tabular-nums; }
 @media screen and (min-width:900px) {
     #pr_sales .pr-return-buttons caption { display:table-caption; }
-    #pr_sales .pr-return-buttons th:first-child { width:40%; }
-    #pr_sales .pr-return-buttons :is(th,td):last-child { display:table-cell; width:23%; }
+    #pr_sales .pr-return-buttons th:first-child { width:21%; }
+    #pr_sales .pr-return-buttons :is(th,td):last-child { display:table-cell; width:16%; }
+    #pr_sales .pr-return-buttons :is(th,td):nth-child(5),
+    #pr_sales .pr-return-buttons :is(th,td):nth-child(6) { width:15%; }
 }
 @media screen and (max-width:899.98px) {
     #pr_sales .pr-return-buttons tbody tr {
@@ -23409,6 +23414,11 @@ button.pr-count:hover, button.pr-count:focus-visible { background:#488bf02b; tex
     #pr_sales .pr-return-buttons tr td, #pr_sales .pr-return-buttons tr td:last-child {
         display:block; text-align:center !important; border:0 !important; font-size:16px;
     }
+    #pr_sales .pr-return-buttons tr td:nth-last-child(-n+3) {
+        border-top:1px solid var(--ad-line) !important; padding-top:9px !important;
+    }
+    #pr_sales .pr-return-buttons tr td:last-child { font-size:15px; }
+    #pr_sales .pr-return-buttons td small { font-size:11px; }
     #pr_sales .pr-return-buttons tr td::before {
         text-transform:none; letter-spacing:0; font-size:11px; font-weight:500;
     }
