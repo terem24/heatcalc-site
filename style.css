@@ -23811,3 +23811,152 @@ dialog.hc-flow{width:min(456px,calc(100vw - 24px));margin:auto;box-sizing:border
 .kp-link-panel footer { border-top: 1px solid var(--border); justify-content: flex-end; }
 .kp-link-panel button.primary { background: #245bcc; color: #fff; }
 .kp-link-panel header button { font-size: 20px; line-height: 1; border: 0; }
+
+/* Мобильный путь от параметров дома до подтверждения оплаты */
+#hc-house .hc-loss{margin:16px 0;padding:12px 14px;border:1px solid var(--border);border-radius:14px;background:var(--primary-light)}
+#hc-house #hc-estimate{padding:0;margin:0;color:inherit;background:transparent}
+#hc-house .hc-loss:has(details:not([hidden])) #hc-estimate{font-size:17px;font-weight:650}
+#hc-house #hc-assumptions{font-size:14px;line-height:1.45}
+#hc-house #hc-assumptions summary{cursor:pointer;min-height:44px;padding:12px 0 10px;box-sizing:border-box;margin-bottom:-8px}
+#hc-house #hc-assumptions[open] summary{margin-bottom:0}
+#hc-house #hc-to-dom{background:none;color:inherit;font-weight:500;min-height:44px}
+#hc-house #hc-house-note{margin:10px 0 0}
+#hc-house .hc-fields label{line-height:1.3}
+#hc-house .hc-fields :is(input,select){margin-top:5px}
+#hc-brief strong{display:block;font-size:20px;letter-spacing:-.03em;color:var(--text-main);margin-bottom:4px}
+#profile_modal_overlay.onb-mode #hc-brief{background:transparent;padding:0;margin:0 0 14px;font-size:14px;color:var(--text-sec)}
+#profile_modal_overlay.onb-mode #profile_promo_toggle{min-height:44px;margin:0;align-items:center}
+#auth_modal_overlay #hc-saved{font-size:14px;line-height:1.4;margin:0 auto 18px;font-weight:550;overflow-wrap:anywhere}
+#auth_modal_overlay #auth_terms_wrapper label,#auth_modal_overlay #auth_terms_note,#auth_modal_overlay #auth_method_terms{font-size:13px!important;line-height:1.45!important}
+#auth_modal_overlay #chk_privacy{width:20px!important;height:20px!important;margin:0 3px 0 0;accent-color:var(--primary)}
+#auth_modal_overlay #auth_verify_view .auth-code-action,#auth_modal_overlay:not(.hc-entry) #auth_switch_line a{display:inline-flex;align-items:center;min-height:44px}
+#auth_modal_overlay .auth-input{font-size:16px}
+#auth_modal_overlay #auth_back_btn{min-height:44px;min-width:44px}
+#auth_modal_overlay:not(.hc-entry) #auth_switch_line{margin-top:8px!important}
+#auth_modal_overlay #auth_method_terms{margin-top:10px!important}
+#auth_modal_overlay .auth-invite summary{font-size:14px}
+#quote_preview .hc-preview-more{padding:0;margin:6px 0;border-top:1px solid #8199bf45;border-bottom:1px solid #8199bf45;font-size:14px;color:#d0def2}
+#quote_preview .hc-preview-more summary{padding:12px 0;cursor:pointer;min-height:46px;line-height:1.45;box-sizing:border-box;text-align:center}
+#quote_preview .hc-preview-more[open]{padding-bottom:12px}
+#quote_preview .hc-preview-more .hc-samples a{min-height:44px;color:#c0dafa}
+#quote_preview #quote_access{text-align:center;margin:0}
+#quote_preview #quote_status{font-size:14px}
+#quote_preview .quote-links button{min-height:44px}
+#quote_preview .quote-head button,#custom_modal_overlay.pro-choice #custom_modal_close_btn,#payment_modal_overlay .auth-modal-close{min-width:44px;min-height:44px;flex-shrink:0}
+#custom_modal_overlay.pro-choice .pro-compare{display:inline-flex;align-items:center;min-height:44px;font-size:14px}
+#custom_modal_overlay.pro-choice .plan-row small,#custom_modal_overlay.pro-choice .tariff-cards>small{font-size:13px}
+#custom_modal_overlay.pro-choice .plan-row[aria-pressed=true]:before{border-color:#4286f3}
+#custom_modal_overlay.pro-choice .tariff-cards .plan-row[aria-pressed=true]{border-color:#4286f3;background:#4688ff15}
+#payment_modal_overlay .auth-modal-content{box-sizing:border-box;width:min(430px,calc(100vw - 24px))!important;max-width:430px!important;padding:24px!important;border-radius:22px!important;scroll-padding-block:16px;max-height:calc(100dvh - 24px)!important}
+#payment_modal_overlay #pay_modal_title{font:730 23px/1.22 Inter,Arial,sans-serif;letter-spacing:-.035em;text-align:left;text-transform:none;padding-right:28px;margin:0 0 6px!important}
+#payment_modal_overlay #planName{text-align:left;font-size:14px!important;line-height:1.45;margin-bottom:16px!important;overflow-wrap:anywhere}
+#payment_modal_overlay .hc-order{margin:0 0 10px;padding:15px 14px 0;background:var(--primary-light);border:1px solid var(--border);border-radius:16px}
+#payment_modal_overlay #pay_step1{font:750 33px/1.15 Inter,Arial,sans-serif;letter-spacing:-.035em;margin:0;text-align:center}
+#payment_modal_overlay #hc-bank-note{font-size:14px;margin:6px 0 0;color:var(--text-main)}
+#payment_modal_overlay #hc-bank-note:empty{display:none}
+#payment_modal_overlay details summary{box-sizing:border-box;min-height:44px;padding:12px 0;font:550 14px/1.45 Inter,Arial,sans-serif;cursor:pointer;text-align:center}
+#payment_modal_overlay #pay_details summary,#payment_modal_overlay #pay_qr summary{color:var(--text-sec)}
+#payment_modal_overlay #pay_access,#payment_modal_overlay .pay-foot{font-size:14px;line-height:1.45;text-align:left;margin:0 0 12px;color:var(--text-main)}
+#payment_modal_overlay #pay_link_btn,#payment_modal_overlay #notify_payment_btn{box-sizing:border-box;min-height:52px;border-radius:14px;width:100%;margin:0;background:#2563df;color:white;border:0;box-shadow:none;font-weight:650;font-size:16px}
+#payment_modal_overlay #pay_link_btn{height:auto!important;line-height:1.35;padding:12px 8px}
+#payment_modal_overlay .pay-step-box{border:none;background:none;border-radius:0;padding:0;margin:0;text-align:center}
+#payment_modal_overlay .hc-instruction{margin:14px 0 10px;font-size:14px;line-height:1.45;text-wrap:pretty;color:var(--text-main)}
+#payment_modal_overlay #pay_confirm{margin:12px 0 0;border:1px solid var(--border);border-radius:14px}
+#payment_modal_overlay #pay_confirm summary{font-size:15px;color:var(--text-main)}
+#payment_modal_overlay #pay_confirm[open]{padding:0 12px 12px}
+#payment_modal_overlay .pay-email-label{text-align:left;font-size:14px;display:block;margin:4px 0 8px}
+#payment_modal_overlay #userEmail{width:100%;padding-inline:12px;font-size:16px;margin:0 0 12px!important;border-radius:12px;box-sizing:border-box}
+#payment_modal_overlay #notify_payment_btn{background:#087551}
+#payment_modal_overlay .hc-manual{margin:12px 0 6px;font-size:13px;line-height:1.45;color:var(--text-sec)}
+#payment_modal_overlay #pay_chat,#payment_modal_overlay #pay_back{font-size:14px;margin:0 auto;min-height:44px;text-decoration:none}
+#payment_modal_overlay.hc-bank-open #pay_link_btn{background:none;color:var(--text-sec);font-size:14px;min-height:44px;padding:8px;text-decoration:underline;text-underline-offset:3px}
+#payment_modal_overlay.hc-bank-open .hc-instruction{display:none}
+#payment_modal_overlay.hc-bank-open #pay_confirm{border-color:#22a87c;margin-top:6px}
+#payment_modal_overlay #pay_link_error{font-size:15px;line-height:1.5}
+#payment_modal_overlay #pay_qr[open]{margin-bottom:14px}
+@media(max-width:600px){
+ #auth_modal_overlay:not(.hc-entry){padding:12px!important;overflow:auto;align-items:safe center!important;box-sizing:border-box}
+ #auth_modal_overlay:not(.hc-entry) .auth-modal-content{position:relative!important;top:auto!important;left:auto!important;transform:none!important;align-self:safe center!important;margin:auto!important;width:min(100%,416px)!important;box-sizing:border-box;padding:24px 20px!important;border-radius:22px!important;max-height:calc(100dvh - 24px)!important}
+ #auth_modal_overlay #auth_verify_view .auth-modal-title{font-size:21px;text-transform:none}
+ #auth_modal_overlay:not(.hc-entry) #auth_view_title{padding:0 18px;font-size:20px;margin-top:8px!important}
+ #auth_modal_overlay #auth_logo_tile{width:48px!important;height:48px!important;border-radius:14px!important;padding:9px!important}
+ #auth_modal_overlay #auth_main_view>div:has(>#auth_logo_tile){margin:0 0 14px!important}
+ #auth_modal_overlay:not(.hc-entry) .auth-btn-base{min-height:50px;border-radius:14px}
+ #auth_modal_overlay .auth-input{min-height:48px}
+ #quote_preview{scroll-padding:66px 0 124px}
+ #quote_preview .quote-head{padding:4px 0}
+ #quote_preview.hc-quote-ready #quote_benefits,#quote_preview .quote-actions #quote_features{display:none}
+ #quote_preview .quote-layout{gap:12px}
+ #quote_preview #quote_title{margin:4px 0;font-size:21px}
+ #quote_preview .hc-preview-more{margin:0}
+ #quote_preview #hc-choice{margin:0 auto;color:#c5d5ed;font-size:14px}
+ #quote_preview #quote_status{padding:0 0 8px;border:0}
+ #quote_preview .quote-links{flex-wrap:wrap;gap:0 16px}
+ #quote_preview .quote-links button{font-size:14px;flex:none;padding:6px 0}
+ #quote_preview #quote_trial{width:100%;border:1px solid #8199bf55;border-radius:12px}
+ #quote_preview .hc-preview-more .hc-samples small{margin:0}
+ #custom_modal_overlay.pro-choice .custom-modal{padding:20px 16px!important}
+ #payment_modal_overlay .auth-modal-content{padding:21px 18px!important;display:flex;flex-direction:column}
+ #payment_modal_overlay #pay_qr{order:1}
+ #payment_modal_overlay .pay-step-box{order:2}
+ #payment_modal_overlay #pay_chat{order:3}
+ #payment_modal_overlay #pay_back{order:4}
+ #payment_modal_overlay .hc-instruction{margin:4px 0 10px}
+ #payment_modal_overlay #pay_modal_title{font-size:21px}
+ #payment_modal_overlay #planName{margin-bottom:12px!important}
+}
+@media(max-width:360px){
+ #payment_modal_overlay .auth-modal-content,#auth_modal_overlay:not(.hc-entry) .auth-modal-content{padding:18px 14px!important}
+ #payment_modal_overlay #pay_modal_title{font-size:19px}
+ #quote_preview .quote-head span{font-size:12px}
+ #quote_preview .quote-head strong{font-size:15px}
+ #hc-house .hc-fields{gap:10px}
+ #hc-house .hc-fields label{font-size:13px}
+}
+
+#payment_modal_overlay.hc-bank-open .pay-step-box{border:none}
+#payment_modal_overlay #pay_modal_title{font-family:Inter,Arial,sans-serif!important}
+#payment_modal_overlay #planName{text-wrap:pretty;overflow-wrap:anywhere}
+#payment_modal_overlay .auth-modal-close{top:8px;right:8px}
+#payment_modal_overlay .hc-manual{font-size:14px}
+#payment_modal_overlay #pay_confirm summary:focus-visible,
+#hc-assumptions summary:focus-visible,.hc-preview-more summary:focus-visible{outline:2px solid #4286f3;outline-offset:1px;border-radius:10px}
+#auth_modal_overlay .auth-input::placeholder,#profile_modal_overlay.onb-mode .auth-input::placeholder{color:var(--text-sec);opacity:1}
+@media(min-width:601px){
+ #payment_modal_overlay .auth-modal-content{padding-block:18px!important}
+ #payment_modal_overlay #pay_qr[open]{margin-bottom:6px}
+ #payment_modal_overlay #planName{margin-bottom:10px!important}
+ #payment_modal_overlay .hc-instruction{margin:8px 0}
+}
+@media(max-width:600px){
+ #payment_modal_overlay.hc-bank-open .pay-step-box{order:0}
+ #payment_modal_overlay.hc-bank-open #pay_link_btn{order:1}
+ #payment_modal_overlay.hc-bank-open #pay_qr{order:2}
+ #payment_modal_overlay .pay-step-box{scroll-margin:20px}
+ #auth_modal_overlay:not(.hc-entry) .auth-input{border-radius:13px}
+ #profile_modal_overlay.onb-mode #profile_modal_footer_requisites{padding-top:10px!important}
+ #profile_modal_overlay.onb-mode .lk-forced{scroll-padding-bottom:72px}
+ #profile_modal_overlay.onb-mode #profile_save_btn:not(:disabled){background:#2563df!important;color:white}
+ #quote_preview .quote-head button{background:transparent}
+ #quote_preview .quote-links button{min-width:100px}
+}
+@media(max-height:650px) and (max-width:600px){
+ #hc-draft .hc-kick{display:none}
+ #hc-draft #hc-draft-title{margin:2px 0 14px;padding-right:24px}
+ #hc-draft .hc-loss{margin:12px 0;padding:10px 12px}
+ #hc-draft #hc-house-note{margin-top:7px}
+ #hc-draft .hc-fields{gap:8px}
+ #payment_modal_overlay #planName{margin-bottom:8px!important}
+ #payment_modal_overlay .hc-order{padding:10px 8px 0;margin:0 0 8px}
+ #payment_modal_overlay #pay_step1{font-size:27px}
+ #payment_modal_overlay .hc-instruction{font-size:13px;line-height:1.35;margin:0 0 6px}
+ #payment_modal_overlay .hc-manual{margin:7px 0 0;font-size:13px}
+ #payment_modal_overlay #pay_confirm{margin-top:5px}
+ #payment_modal_overlay .auth-modal-content{padding-block:14px!important}
+ #payment_modal_overlay #pay_modal_title{margin-bottom:2px!important}
+ #payment_modal_overlay .pay-email-label{margin:0 0 5px}
+ #hc-house #hc-assumptions summary{margin-bottom:-6px}
+}
+#payment_modal_overlay #pay_chat.btn-subscribe{order:0;display:flex;width:100%;margin:4px 0 12px;background:#2563df;color:white;border-radius:14px;min-height:50px;font-weight:650;font-size:15px}
+#payment_modal_overlay #pay_link_error{order:1}
+#payment_modal_overlay #pay_support_mail{display:inline-flex;align-items:center;min-height:44px;color:var(--text-main)}

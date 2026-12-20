@@ -205,7 +205,7 @@
             .hc-cookie-banner .hc-cookie-buttons { flex-direction: column; align-items: stretch; gap: 8px; }
             .hc-cookie-banner .hc-cookie-btn-accept { padding: 14px 16px; font-size: 15px; }
             .hc-cookie-banner .hc-cookie-btn-decline {
-                background: none; box-shadow: none; padding: 6px 8px; font-size: 12px; font-weight: 500;
+                background: none; box-shadow: none; padding: 10px 8px; min-height: 44px; font-size: 14px; font-weight: 500;
                 color: #9CA3AF; text-decoration: underline; text-underline-offset: 3px;
             }
             .hc-cookie-banner .hc-cookie-btn-decline:hover { background: none; color: #D1D5DB; }
@@ -217,14 +217,14 @@
         banner.className = 'hc-cookie-banner';
         banner.innerHTML = `
             <div class="hc-cookie-title">
-                <span>🍪</span> Помогите сделать калькулятор лучше
+                Разрешить аналитику?
             </div>
             <div class="hc-cookie-text">
-                Мы смотрим, какие разделы нужны, и убираем то, что мешает. Данные анонимные. <a href="/privacy-policy.html" target="_blank">Подробнее</a>
+                Яндекс Метрика помогает улучшать калькулятор. <a href="/privacy-policy.html" target="_blank">Подробнее</a>
             </div>
             <div class="hc-cookie-buttons">
-                <button class="hc-cookie-btn hc-cookie-btn-accept" id="hc-cookie-accept">Принять</button>
-                <button class="hc-cookie-btn hc-cookie-btn-decline" id="hc-cookie-decline">Только необходимые</button>
+                <button class="hc-cookie-btn hc-cookie-btn-accept" id="hc-cookie-accept">Разрешить</button>
+                <button class="hc-cookie-btn hc-cookie-btn-decline" id="hc-cookie-decline">Только необходимые cookie</button>
             </div>
         `;
         var overlay = document.createElement('div');
@@ -236,7 +236,7 @@
         setTimeout(function() {
             banner.classList.add('show');
             overlay.classList.add('show');
-        }, 1000);
+        }, 50);
 
         
         function answered() {
