@@ -410,6 +410,17 @@
     // Ключи — как в опроснике (oprosnik.html), чтобы калькулятор разобрал их
     // тем же app.applyOprosData
     var A = { region: '', city: '', area: 120, floors: 0, fuel: '', heat: '', hw: null, stage: '' };
+        // Подставляем только проверенные параметры, контактные данные не переносим.
+        var preset = new URLSearchParams(location.search);
+        if (preset.get("src")==="home") {
+            var area = Number(preset.get("area"));
+            if (Number.isInteger(area) && area>=20 && area<=1000) A.area=area;
+            if (["1","2"].includes(preset.get("floors"))) A.floors=Number(preset.get("floors"));
+            if (["gas","el"].includes(preset.get("fuel"))) A.fuel=preset.get("fuel");
+            if (["rad","tp","rad+tp"].includes(preset.get("heat"))) A.heat=preset.get("heat");
+            var town=preset.get("city")||"";
+            if (/^[А-Яа-яЁё -]{2,70}$/.test(town)) A.city=town;
+        }
     var MAX_AREA = 360;
 
     var STEPS = [

@@ -204,7 +204,7 @@ const PayReadiness = {
  
     pathOf: function (events, people) {
         if (!events) return null;
-        events = events.filter(e => !e.src?.startsWith('КП · заявка · ') && !e.src?.startsWith('КП · ответ · ') && !e.src?.startsWith('КП · возврат · '));
+        events = events.filter(e => !(e.kind==='seen' && e.src?.startsWith('КП · ')) && !e.src?.startsWith('КП · заявка · ') && !e.src?.startsWith('КП · ответ · ') && !e.src?.startsWith('КП · возврат · '));
         const byId = {};
         people.forEach(p => { byId[p.id] = p; });
         const STEPS = [['seen', 'Увидели закрытое (замок, проба)'], ['tariff_open', 'Открыли окно тарифа'], ['pay_open', 'Открыли окно оплаты']];
@@ -265,6 +265,7 @@ const PayReadiness = {
             if (!matches(u) || u.is_blocked || ['admin','viewer','manager','super_admin'].includes(u.account_type)) continue;
             if (inRange(u.registered_at)) registered.set(u.id, u);
         }
+        const bank=new Set(), qrShown=new Set(), issued=new Set(), requested=new Set();
         const tried = new Set(), saved = new Set(), previews = new Set(), clicks = new Set(), paid = new Set(), pending = new Set();
         for (const u of registered.values()) if (+u.calc_used > 0) tried.add(u.id);
         for (const e of raw.estimates) {
@@ -275,6 +276,12 @@ const PayReadiness = {
         }
         for (const event of raw.events || []) {
             const e = this.eventOf(event);
+            if (e.kind==='seen' && registered.has(e.user_id) && inRange(e.created_at)) {
+                if (e.src==='КП · расчёт') tried.add(e.user_id);
+                if (e.src?.startsWith('КП · банк · ')) bank.add(e.user_id);
+                if (e.src?.startsWith('КП · QR · ')) qrShown.add(e.user_id);
+                if (e.src?.startsWith('КП · экспорт · ')) issued.add(e.user_id);
+            }
             if (e.kind === 'tariff_open' && ['Предпросмотр КП', 'КП · предпросмотр'].includes(e.src)
                 && registered.has(e.user_id) && inRange(e.created_at)) previews.add(e.user_id);
             if (e.kind === 'pay_open' && !e.src?.startsWith('КП · заявка · ') && registered.has(e.user_id)) clicks.add(e.user_id);
@@ -286,6 +293,7 @@ const PayReadiness = {
             if (segment !== 'all' && (!u || !matches(u))) continue;
             const member = u && registered.has(u.id);
             if (member && x.status === 'requested') pending.add(u.id);
+            if (member && x.source==='site' && ['requested','paid','rejected'].includes(x.status) && inRange(x.created_at)) requested.add(u.id);
             if (x.status !== 'paid' || !(+x.paid_rub > 0)) continue;
             if (member) paid.add(u.id);
             if (!inRange(x.paid_at)) continue;
@@ -295,6 +303,7 @@ const PayReadiness = {
         }
         if (stages) Object.assign(stages, {
             registered: new Set(registered.keys()), tried, saved, previews, clicks, paid, pending, buyers,
+            bank, qrShown, issued, requested,
             unpaid: new Set([...clicks].filter(id => !paid.has(id)))
         });
         return {
@@ -844,12 +853,15 @@ const PayReadiness = {
             ${row('registered','Зарегистрировались',f.registered,'var(--primary)')}
             ${row('tried','Попробовали калькулятор',f.tried,'#6495ee')}
             ${row('previews','Открыли предпросмотр КП',f.previews,'#6485ca')}
-            ${row('clicks','Нажали «Оплатить»',f.clicks,'#9172df')}
+            ${row('clicks','Открыли форму оплаты',f.clicks,'#9172df')}
+                ${f.clicks==null?'':row('bank','Перешли по ссылке в банк',stages.bank.size,'#8e66dc')+row('qrShown','Увидели QR-код',stages.qrShown.size,'#9172df')}
+                ${f.paid==null?'':row('requested','Отправили заявку с сайта',stages.requested.size,'#7c76d7')}
             ${row('paid','Оплатили',f.paid,'#16ae83')}
             ${!f.registered ? '<div class="ad-sub">За этот период новых регистраций нет.</div>' : ''}
             <div class="pr-extra">Сохранили смету <b>${this.stageButton('saved','Сохранили смету',f.saved)}</b> · Ждут проверки оплаты <b>${this.stageButton('pending','Ждут проверки оплаты',f.pending)}</b></div>
-            ${f.clicks != null && f.paid != null ? `<div class="pr-extra">Нажали «Оплатить», но не оплатили <b>${this.stageButton('unpaid','Нажали «Оплатить», но не оплатили',stages.unpaid.size)}</b></div>` : ''}
-            <div class="ad-sub">До 19 декабря 2026 г. пробы видны только по сохранённым сметам.</div>
+            ${f.clicks != null && f.paid != null ? `<div class="pr-extra">Открыли форму без оплаты <b>${this.stageButton('unpaid','Открыли форму без оплаты',stages.unpaid.size)}</b></div>` : ''}
+            <div class="ad-sub">Переходы в банк, QR и экспорт учитываются с версии 20.01. Шаги могут пересекаться. Показ QR не означает оплату. До 19.12 пробы видны по сохранённым сметам.</div>
+            <div class="pr-extra">${f.clicks==null?'':'Печать, выгрузка или создание ссылки за период '+this.stageButton('issued','Запустили экспорт или создали ссылку',stages.issued.size)}</div>
             ${f.clicks === null ? '<div class="ad-warn">Журнал нажатий недоступен. Обновите отчёт.</div>' : ''}
             ${r ? `<div class="pr-revenue"><div><b>Оплаты за период</b><div class="ad-sub">Включая тех, кто зарегистрировался раньше</div></div>
                 <div><strong>${this.rub(r.rub)}</strong><div class="ad-sub">Плательщиков ${this.stageButton('buyers','Плательщики за период',r.buyers)} · платежей ${num(r.payments)}</div></div></div>
@@ -895,7 +907,7 @@ const PayReadiness = {
                     q('users', 'id, auth_user_id, account_type, is_blocked, created_at, registered_at, calc_used:sess_screens->>calc_used, last_visited, activity_types, region, city, distributor_id, sess_days, first_name, last_name, username, email'),
                     q('estimates', 'id, user_id, project_name, share_id, calc_id:calc_data->>calc_id, area:calc_data->>area, total_sum, works_sum, created_at'),
                     q('shared_invoices', 'user_id, created_at'),
-                    q('subscription_payments', 'id, user_id, plan, status, paid_rub, paid_at, created_at'),
+                    q('subscription_payments', 'id, user_id, plan, status, paid_rub, paid_at, created_at, source'),
                     q('distributors', 'id, company_name'),
                     q('paywall_events', 'user_id, kind, src, created_at')
                 ]);

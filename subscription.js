@@ -734,7 +734,9 @@ const Subscription = {
         
         
         const subs = plans.filter(x => !(Math.round(this.num(x.days)) > 0));
-        const bestId = plans.length > 1 && subs.length ? subs[subs.length - 1].id : null;
+        const first = plans.find(p=>p.days>0), month = subs.find(p=>p.months===1);
+        const objectFirst = first && month && this.resolve(first.id,ctx).rub < this.resolve(month.id,ctx).rub;
+        const bestId = objectFirst ? first.id : plans.length > 1 && subs.length ? subs[subs.length - 1].id : null;
         return plans.map(p => {
             const r = this.resolve(p.id, ctx);
             if (!r) return '';
@@ -758,6 +760,7 @@ const Subscription = {
             } else if (r.months === 1 && !r.days) {
                 
                 const op = plans.find(x => x.days > 0), or = op && this.resolve(op.id, ctx);
+                if (or && or.rub>0 && r.rub===or.rub) saveLine='<div class="ad-sub">Месяц по цене одного объекта</div>';
                 if (or && or.rub > 0 && r.rub > or.rub) {
                     const n = Math.floor(r.rub / or.rub) + 1;
                     saveLine = `<div style="font-size:11px; color:#10B981; font-weight:700; margin:2px 0 6px; text-align:center;">Выгоднее одного расчёта с ${n}-го объекта</div>`;
@@ -765,7 +768,7 @@ const Subscription = {
             }
             const best = p.id === bestId;
             const label = r.days > 0 ? 'Купить 1 расчёт' : (r.months >= 12 ? 'Подписаться на год' : (r.months > 1 ? 'Подписаться на ' + this.monthsWord(r.months) : 'Подписаться на месяц'));
-            const badgeHtml = badge || (best ? '<div class="badge">Выгоднее</div>' : '');
+            const badgeHtml = badge || (best ? `<div class="badge">${objectFirst ? 'Для одного дома' : 'Выгоднее'}</div>` : '');
             return `<div class="tariff-card${best ? ' is-best' : ''}">
                         ${badgeHtml}
                         <h3>${this.esc(String(r.title).toUpperCase())}</h3>
@@ -784,7 +787,9 @@ const Subscription = {
         if (!box) return;
         const plans = this.planList(false).map(p => this.resolve(p.id))
             .filter(r => r && r.rub > 0 && (!r.days || app.canOfferObjectPlan()));
-        plans.sort((a, b) => Number(b.id === 'month') - Number(a.id === 'month'));
+        const one=plans.find(p=>p.days>0), month=plans.find(p=>!p.days && p.months===1);
+        const focus=one && month && one.rub<month.rub?one.id:'month';
+        plans.sort((a, b) => Number(b.id === focus) - Number(a.id === focus));
         if (!plans.length) { box.textContent = 'Платные тарифы пока недоступны.'; return; }
         box.replaceChildren();
         const submit = document.createElement('button');
@@ -814,9 +819,16 @@ const Subscription = {
             box.append(row);
         }
         choose(plans.find(r => r.id === preferred) || plans[0]);
-        submit.onclick = () => app.openPaymentModal(selected.id, selected.rub);
+        submit.onclick = () => {
+            const q=app._tariffQuote;
+            if(q && app.sameQuote(q) && app.freeQuoteMode() && (!selected.days || (q.sig.area>0 && app.objectProState()!=='changed'))){
+                q.source=app.quoteEventSource((selected.days?'КП · смета · ':'КП · подписка · ')+selected.id,q);
+                app.logPaywall('pay_open',q.source);
+                app.openPaymentModal(selected.id,selected.rub,false,q);
+            } else app.openPaymentModal(selected.id, selected.rub);
+        };
         const note = document.createElement('small');
-        note.textContent = 'Без автосписаний. Промокод не нужен.';
+        note.textContent = one && month && typeof HCPath!=='undefined' ? HCPath.tip(one,month) : 'Без автосписаний. Промокод не нужен.';
         box.append(submit, note);
     },
 
@@ -1522,6 +1534,7 @@ const Subscription = {
 
     
     alarmPro: function () {
+        try { localStorage.removeItem(HCPath.pendingKey()); HCPath.status(); } catch (_) {}
         try { app.logPaywall('seen', 'Оплата: не нашли'); } catch (e) { }
         this.sheet({
             id: 'pro_alarm', glyph: 'alert',

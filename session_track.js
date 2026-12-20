@@ -67,6 +67,11 @@ window.SessionTrack = {
             if (e.type === 'input' && !e.target.isContentEditable && e.target.type !== 'range') return;
             if (e.type !== 'input') this.screen('params');
             this.calcUsed();
+            clearTimeout(this._resultTimer);
+            const uid=this.uid;
+            this._resultTimer=setTimeout(()=>{
+                if(this.uid===uid && window.HCPath && window.app?.state?.tgUser) window.HCPath.used();
+            },600);
         };
         for (const event of ['change', 'input', 'click']) document.addEventListener(event, edit, true);
         

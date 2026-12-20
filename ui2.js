@@ -389,6 +389,7 @@
         '<button type="button" class="u-send" id="ui2-send" aria-label="Посчитать" onclick="UI2.submit()">' + ico('up', '', 'stroke-width:2.2') + '</button></div>' +
         '</div></div>' +
         '<div class="u-chips">' + chips.map(function (c) { return '<button type="button" class="u-chip" data-t="' + esc(c[1]) + '" onclick="UI2.chip(this)">' + esc(c[0]) + '</button>'; }).join('') + '</div>' +
+        (this.customer && !this.app.state.tgUser && window.HCPath && HCPath.lead() ? '<div class="hc-u-route"><button type="button" class="hc-main" onclick="HCPath.start()">Составить смету клиенту →</button><small>Параметры дома без регистрации · выгрузка от 499 ₽</small><div class="hc-samples"><a target="_blank" rel="noopener" href="/sample-heatcalc.pdf">Пример PDF ↗</a><a href="/sample-heatcalc.xlsx" download>Excel ↓</a><a href="/dom/?src=home">Бюджет для себя ↗</a></div></div>' : '') +
         '<a class="u-manual" onclick="UI2.manual()">Заполнить вручную ›</a>' +
         '<div class="u-shelf"><div class="u-shelf-head"><b>Подбираем из реального каталога</b><span class="u-hide-m">4 700+ позиций · STOUT, ROMMER, Haier, BAXI, Vaillant</span></div>' +
         '<div class="u-tiles">' + tiles + '</div></div>' +
