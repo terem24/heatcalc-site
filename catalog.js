@@ -3372,7 +3372,7 @@ const catalog = {
     dhw_mix_valves: [
         {
             id: "SVM-0120-166020", name: "Клапан термостатический смесительный ГВС 3/4\" НР, 35–60 °C, Kv 1,6", price: 9922, kv: 1.6, size: "3/4\"", brand: "STOUT", availability: "in_stock", price_date: "2026-12-10",
-            rommer: { id: "RVM-0122-166020", name: "Клапан термостатический смесительный ГВС 3/4\" НР, 35–60 °C, Kv 1,6", price: 3416, brand: "ROMMER", availability: "in_stock", price_date: "2026-11-10" }
+            rommer: { id: "RVM-0122-166020", name: "Клапан термостатический смесительный ГВС 3/4\" НР, 35–60 °C, Kv 1,6", price: 3416, kv: 1.6, brand: "ROMMER", availability: "in_stock", price_date: "2026-11-10" }
         },
         
         
@@ -3382,13 +3382,13 @@ const catalog = {
         
         {
             id: "SVM-0125-186520", name: "Клапан термостатический смесительный ГВС 3/4\" НР, 30–65 °C, Kv 1,8", price: 8628, kv: 1.8, size: "3/4\"", brand: "STOUT", availability: "in_stock", price_date: "2026-12-10",
-            rommer: { id: "RVM-1121-186520", name: "Клапан термостатический смесительный ГВС 3/4\" НР, 30–65 °C, Kv 1,8", price: 4501, brand: "ROMMER", availability: "in_stock", price_date: "2026-12-10" }
+            rommer: { id: "RVM-1121-186520", name: "Клапан термостатический смесительный ГВС 3/4\" НР, 30–65 °C, Kv 1,8", price: 4501, kv: 1.8, brand: "ROMMER", availability: "in_stock", price_date: "2026-12-10" }
         },
         
         { id: "SVM-0125-236520", name: "Клапан термостатический смесительный ГВС 3/4\" НР, 30–65 °C, Kv 2,3", price: 8628, kv: 2.3, size: "3/4\"", brand: "STOUT", availability: "in_stock", price_date: "2026-12-10" },
         {
             id: "SVM-0120-256025", name: "Клапан термостатический смесительный ГВС 1\" НР, 35–60 °C, Kv 2,5", price: 10720, kv: 2.5, size: "1\"", brand: "STOUT", availability: "in_stock", price_date: "2026-12-10",
-            rommer: { id: "RVM-0232-256025", name: "Клапан термостатический смесительный ГВС 1\" НР, 35–60 °C, Kv 2,5", price: 3842, brand: "ROMMER", availability: "in_stock", price_date: "2026-12-10" }
+            rommer: { id: "RVM-0232-256025", name: "Клапан термостатический смесительный ГВС 1\" НР, 35–60 °C, Kv 2,5", price: 3842, kv: 2.5, brand: "ROMMER", availability: "in_stock", price_date: "2026-12-10" }
         },
         
         
