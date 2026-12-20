@@ -4,8 +4,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Расценки на монтаж отопления 2026 — прайс на 97 видов работ | HeatCalc.ru</title>
-    <meta name="description" content="Расценки на монтаж отопления и водоснабжения: 97 видов работ в 14 группах — котёл, обвязка котельной, радиаторы, тёплый пол, автоматика, водоснабжение, канализация. Цена за точку, за м² и за комплект. Пример расчёта монтажа дома 150 м².">
+    <title>Расценки на монтаж отопления — прайс за точку и м² | HeatCalc</title>
+    <meta name="description" content="Прайс на 97 видов монтажных работ. Укажите количество точек, ставку за единицу или м², рассчитайте сумму и перенесите выбранные работы в смету.">
     <link rel="canonical" href="https://heatcalc.ru/rascenki-na-montazh-otopleniya/">
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
     <link rel="icon" type="image/png" href="/img/logo_HC.png">
@@ -13,7 +13,7 @@
 
     <!-- Тот же шрифт, что в калькуляторе. -->
     <link href="/fonts/inter.css?v=1" rel="stylesheet">
-    <link rel="stylesheet" href="/seo.css">
+    <link rel="stylesheet" href="/seo.css?v=11">
 
     <!-- Тему ставим до первой отрисовки, иначе тёмная страница моргает белым.
          Флаг общий с калькулятором — stout_save.darkMode. -->
@@ -32,15 +32,15 @@
         })();
     </script>
 
-    <script src="/cookie-consent.js" defer></script>
-    <script src="/seo-theme.js" defer></script>
+    <script src="/cookie-consent.js?v=11" defer></script>
+    <script src="/seo-theme.js?v=11" defer></script>
 
     <meta property="og:type" content="article">
     <meta property="og:site_name" content="HeatCalc.ru">
     <meta property="og:locale" content="ru_RU">
     <meta property="og:url" content="https://heatcalc.ru/rascenki-na-montazh-otopleniya/">
-    <meta property="og:title" content="Расценки на монтаж отопления — прайс на 97 видов работ">
-    <meta property="og:description" content="Цена за точку, за м² и за комплект: котёл, обвязка, радиаторы, тёплый пол, автоматика, водоснабжение. Пример расчёта монтажа дома 150 м².">
+    <meta property="og:title" content="Расценки на монтаж отопления — прайс за точку и м² | HeatCalc">
+    <meta property="og:description" content="Прайс на 97 видов монтажных работ. Укажите количество точек, ставку за единицу или м², рассчитайте сумму и перенесите выбранные работы в смету.">
     <meta property="og:image" content="https://heatcalc.ru/img/og_cover.png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
@@ -129,7 +129,7 @@
         <div class="wrap">
             <a class="logo" href="/">HeatCalc<span>.ru</span></a>
             <div class="head-actions">
-                <a class="head-link" href="/">Открыть калькулятор →</a>
+                <a class="head-link" href="/?from=rascenki-na-montazh-otopleniya&amp;src=header">Открыть калькулятор →</a>
                 <button class="theme-toggle" type="button" aria-label="Сменить тему">
                     <span class="i-moon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span>
                     <span class="i-sun" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></span>
@@ -142,7 +142,23 @@
 
         <nav class="crumbs"><a href="/">Калькулятор отопления</a> → Расценки на монтаж отопления</nav>
 
-        <h1>Расценки на монтаж отопления: прайс на 97 видов работ</h1>
+        <h1>Сколько стоят работы по монтажу отопления</h1>
+<!-- ht:start -->
+<form class="hc-tool" data-tool="rates" method="get" action="/">
+    <div class="ht-fields"><div class="ht-rows"></div><template id="ht-row"><div class="ht-line">
+        <label>Работа и единица<select required></select></label>
+        <label>Количество<input type="number" inputmode="numeric" class="ht-qty" value="1" min="1" max="10000" required></label>
+        <label>Ставка, ₽<input type="number" inputmode="numeric" class="ht-rate" min="0" max="10000000" required></label>
+        <button type="button" class="ht-remove">Убрать работу</button></div></template>
+        <button type="button" class="ht-add">+ Добавить работу</button></div>
+    <output aria-live="polite"></output>
+    <button class="ht-start" type="submit">Добавить в смету →</button>
+    <small>97 ставок из базового прайса HeatCalc на 20.12.2026. Можно указать свои. Количество фиксируется, остальные работы добавятся по параметрам дома.</small>
+    <a class="ht-fallback" href="/" hidden>Открыть калькулятор</a>
+<div class="ht-files"><span>Образец · 120 м²</span><a target="_blank" rel="noopener" href="/sample-heatcalc.pdf">PDF ↗</a><a href="/sample-heatcalc.xlsx">Excel ↓</a></div>
+</form>
+<script defer src="/installer.js?v=1"></script>
+<!-- ht:end -->
 
         <p class="lead">
             Работы в смете считаются не «за квадрат дома», а по единицам, привязанным
@@ -181,7 +197,7 @@
 
         <p class="note">Все работы прайса, у которых единица измерения — точка. Разница между радиатором на коллекторной и на тройниковой разводке больше чем в два с половиной раза.</p>
 
-        <a class="cta" href="/">
+        <a class="cta" href="/?from=rascenki-na-montazh-otopleniya&amp;src=article">
             Посчитать смету с работами
             <small>Количество точек и метров калькулятор считает сам</small>
         </a>
@@ -431,7 +447,7 @@
             <a href="/dogovor-na-montazh-otopleniya/">договором и актами</a>.
         </p>
 
-        <a class="cta" href="/">
+        <a class="cta" href="/?from=rascenki-na-montazh-otopleniya&amp;src=article">
             Открыть калькулятор
             <small>Смета с работами по вашим расценкам</small>
         </a>
@@ -512,7 +528,7 @@
             на странице <a href="/goroda/">городов</a>.
         </p>
 
-    </main>
+<!-- related:start --><nav class="ht-related" aria-label="Материалы для монтажника"><h2>По теме</h2><a href="/sebestoimost-chasa-brigady/">Себестоимость часа бригады</a><a href="/smeta/">Смета с материалами</a><a href="/kalkulyator-dlya-montazhnikov/">Все инструменты монтажника →</a></nav><!-- related:end --></main>
 
     <footer class="site-footer" role="contentinfo">
         <div class="sf-wrap">

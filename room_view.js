@@ -1844,7 +1844,16 @@
     if (st === '3d') {
       stage.className = 'rvm-stage is3d'; stage.innerHTML = '';
       if (window.Room3D) window.Room3D.show(stage, spec3d(e.c, e.caps, e.sig), app, { embedded: true });
-      else stage.innerHTML = '<div class="rvm-load">3D недоступно</div>';
+      else {
+                const ticket = CUR;
+                stage.innerHTML = '<div class="rvm-load">Загружаем 3D…</div>';
+                window.hcLoad('room3d').then(() => {
+                    if (ticket === CUR && stage.isConnected)
+                        window.Room3D.show(stage, spec3d(e.c, e.caps, e.sig), app, { embedded: true });
+                }).catch(() => {
+                    if (ticket === CUR) stage.innerHTML = '<div class="rvm-load">3D недоступно</div>';
+                });
+            }
       return;
     }
     if (window.Room3D) window.Room3D.hide();

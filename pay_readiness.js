@@ -825,6 +825,110 @@ const PayReadiness = {
         dialog.showModal();
     },
 
+    
+    seoOf: function(raw, sources, days, now) {
+        const offset=10800000;
+        const since=days ? (Math.floor((now+offset)/this.DAY)-days+1)*this.DAY-offset : -Infinity;
+        const range=t=>t>=since && t<=now;
+        const organic=v=>{
+            const domain=String(v.referrer||'').trim().toLowerCase().replace(/^https?:\/\//,'').split('/')[0];
+            return /^(?:(?:www|m|search)\.)?(?:yandex\.(?:ru|com|by|kz|uz)|ya\.ru)$/.test(domain)
+                && /^(?:organic|seo)?$/i.test(v.utm_medium||'') && /^(?:yandex|ya)?$/i.test(v.utm_source||'');
+        };
+        const pages=new Map(), first=new Map(), users=new Map(), linked=new Map();
+        const page=v=>{
+            const path=String(v.landing||'/').split(/[?#]/)[0].replace(/\/index\.html$/,'/').slice(0,120);
+            if(!pages.has(path)) pages.set(path,{path,visits:0,opened:0,reg:0,pros:0,preview:0,clicks:0,mature:0,buyers:0,rub:0});
+            return pages.get(path);
+        };
+        for(const u of raw.users) {
+            users.set(u.id,u);
+            if(u.auth_user_id) users.set(u.auth_user_id,u);
+        }
+        for(const v of sources.first) {
+            if(!v.user_id) continue;
+            const prev=first.get(v.user_id);
+            if(!prev || Date.parse(v.created_at)<Date.parse(prev.created_at)) first.set(v.user_id,v);
+        }
+        for(const v of sources.visits) {
+            if(!range(Date.parse(v.created_at)) || !organic(v)) continue;
+            const p=page(v);
+            p.visits++;
+            if(v.calc) p.opened++;
+        }
+        let unknown=0;
+        for(const u of raw.users) {
+            const t=Date.parse(u.registered_at);
+            if(!range(t) || u.is_blocked || u.is_test || u.distributor_id ||
+               ['admin','viewer','manager','super_admin'].includes(u.account_type)) continue;
+            const v=first.get(u.id);
+            if(!v || Date.parse(v.created_at)>t || (!v.referrer&&!v.utm_source&&!v.utm_medium)) {unknown++;continue;}
+            if(!organic(v)) continue;
+            const p=page(v);
+            p.reg++;
+            if(!['installer','both'].includes(this.roleOf(u.activity_types))) continue;
+            p.pros++;
+            const end=t+7*this.DAY;
+            if(end<=now) p.mature++;
+            linked.set(u.id,{p,t,end,seen:new Set()});
+        }
+        for(const event of raw.events||[]) {
+            const e=this.eventOf(event), row=linked.get(e.user_id), t=Date.parse(e.created_at);
+            if(!row || !(t>=row.t && t<=now)) continue;
+            if(e.kind==='tariff_open' && ['Предпросмотр КП','КП · предпросмотр'].includes(e.src)) row.seen.add('preview');
+            if(e.kind==='pay_open' && !e.src?.startsWith('КП · заявка · ')) row.seen.add('clicks');
+        }
+        for(const x of raw.payments||[]) {
+            const row=linked.get(users.get(x.user_id)?.id), t=Date.parse(x.paid_at);
+            if(!row || row.end>now || !(t>=row.t && t<row.end) || x.status!=='paid' || !(+x.paid_rub>0)) continue;
+            row.seen.add('buyers');
+            row.p.rub+=+x.paid_rub;
+        }
+        for(const row of linked.values()) for(const k of row.seen) row.p[k]++;
+        return {unknown,pages:[...pages.values()].sort((a,b)=>b.pros-a.pros || b.visits-a.visits)};
+    },
+
+    loadSeo: async function() {
+        if(!app.isAnalyticsOwner() || !this._data || this._data.seo==='loading') return;
+        const a=this._data;
+        a.seo='loading';
+        const paint=()=>{
+            const el=document.getElementById('pr_seo');
+            if(el && this._data===a && app.isAnalyticsOwner()) el.innerHTML=this.seoHtml(a);
+        };
+        paint();
+        try {
+            const cols='created_at,landing,referrer,utm_source,utm_medium';
+            const [fv,v]=await Promise.all([
+                app.fetchAllRows('first_visits','user_id,'+cols,{order:'visitor_id',cap:20000}),
+                app.fetchAllRows('visits','calc,'+cols,{order:'id',cap:20000})
+            ]);
+            if(fv.capped || v.capped) throw Error('partial');
+            a.seo={first:fv.rows,visits:v.rows};
+        } catch (_) {a.seo='error';}
+        paint();
+    },
+
+    seoHtml: function(a) {
+        if(a.seo==='loading') return 'Загружаем источники…';
+        if(!a.seo || a.seo==='error') return (a.seo==='error'?'Данные доступны не полностью. ':'')+
+            '<button type="button" class="admin-btn" onclick="PayReadiness.loadSeo()">Яндекс · страницы входа и оплаты</button>';
+        const {unknown,pages}=this.seoOf(a.sales,a.seo,this._days,a.now);
+        const total={};
+        for(const p of pages) for(const k of Object.keys(p)) if(k!=='path') total[k]=(total[k]||0)+p[k];
+        const rows=pages.length?[{...total,path:'Все страницы'},...pages]:[];
+        const line=p=>'<tr>'+[this.esc(p.path),p.visits,p.opened,p.reg,p.pros,
+            a.sales.events?p.preview:'—',a.sales.events?p.clicks:'—',
+            a.sales.payments && p.mature?p.buyers+' / '+p.mature+' · '+Math.round(1000*p.buyers/p.mature)/10+' %':'—',
+            a.sales.payments && p.mature?this.rub(p.rub):'—',
+            a.sales.payments && p.mature && p.visits?this.rub(Math.round(100*p.rub/p.visits)):'—'
+        ].map(x=>'<td style="padding:8px;white-space:nowrap">'+x+'</td>').join('')+'</tr>';
+        return '<h3>Яндекс · вероятные переходы из поиска</h3>'+
+            '<p class="ad-sub">Период как вверху. Только клиенты без магазина, независимо от фильтра. Визиты и открытия калькулятора считаем по дате визита с Яндекса без рекламных меток. Регистрации — по дате регистрации и первому известному источнику. Без источника или связи с визитом — '+unknown+'.</p>'+
+            (rows.length?'<div style="overflow-x:auto"><table><thead><tr><th>Вход</th><th>Визиты</th><th>Открыли</th><th>Рег.</th><th>Мастера</th><th>КП</th><th>Оплатить</th><th>Оплатили за 7 дней</th><th>Выручка</th><th>На 100 визитов</th></tr></thead><tbody>'+rows.map(line).join('')+'</tbody></table></div>':'За выбранный период переходов не найдено.')+
+            '<p class="ad-sub">КП и нажатия — уникальные монтажники после регистрации. В конверсии и выручке учитываем только тех, у кого прошло 7 суток, и подтверждённые платежи за эти 7 суток. На 100 визитов — ориентир по всем визитам страницы за период. Прочерк означает, что данных пока нет. Изменения входа и инструментов — 20.12.2026.</p>';
+    },
+
     salesHtml: function () {
         const a = this._data;
         const stages = this._stages = {};
@@ -873,7 +977,8 @@ const PayReadiness = {
             <p>Оплата — подтверждённый платёж с положительной суммой. Подписку и разовый расчёт учитываем вместе. Нажатие «Я оплатил» само по себе в оплату не входит. Внизу — все поступления по дате оплаты, включая повторные платежи и аккаунты без даты регистрации.</p></details>
             ${this.quoteHtml(this.quoteOf(a.sales, this._days, this._segment, a.now, stages))}
             ${this.returnsHtml(stages,a.sales.payments)}
-            ${this.reasonsHtml(stages)}`;
+        ${this.reasonsHtml(stages)}
+        <section id="pr_seo" style="max-width:100%;margin-top:20px">${this.seoHtml(a)}</section>`;
     },
 
     setSalesFilter: function (key, value) {
@@ -904,7 +1009,7 @@ const PayReadiness = {
                     } catch (error) { return { error }; }
                 };
                 const [u, e, i, p, d, ev] = await Promise.all([
-                    q('users', 'id, auth_user_id, account_type, is_blocked, created_at, registered_at, calc_used:sess_screens->>calc_used, last_visited, activity_types, region, city, distributor_id, sess_days, first_name, last_name, username, email'),
+                    q('users', 'id, auth_user_id, account_type, is_blocked, is_test, created_at, registered_at, calc_used:sess_screens->>calc_used, last_visited, activity_types, region, city, distributor_id, sess_days, first_name, last_name, username, email'),
                     q('estimates', 'id, user_id, project_name, share_id, calc_id:calc_data->>calc_id, area:calc_data->>area, total_sum, works_sum, created_at'),
                     q('shared_invoices', 'user_id, created_at'),
                     q('subscription_payments', 'id, user_id, plan, status, paid_rub, paid_at, created_at, source'),

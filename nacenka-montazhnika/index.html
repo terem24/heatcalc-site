@@ -12,7 +12,7 @@
     <meta name="theme-color" content="#F3F4F6">
 
     <link href="/fonts/inter.css?v=1" rel="stylesheet">
-    <link rel="stylesheet" href="/seo.css?v=9">
+    <link rel="stylesheet" href="/seo.css?v=11">
 
     <!-- Тему ставим до первой отрисовки, иначе тёмная страница моргает белым.
          Флаг общий с калькулятором — stout_save.darkMode. -->
@@ -31,8 +31,8 @@
         })();
     </script>
 
-    <script src="/cookie-consent.js" defer></script>
-    <script src="/seo-theme.js" defer></script>
+    <script src="/cookie-consent.js?v=11" defer></script>
+    <script src="/seo-theme.js?v=11" defer></script>
 
     <meta property="og:type" content="article">
     <meta property="og:site_name" content="HeatCalc.ru">
@@ -131,7 +131,7 @@
       },
       "inLanguage": "ru-RU",
       "datePublished": "2026-10-14",
-      "dateModified": "2026-10-14",
+      "dateModified": "2026-12-20",
       "author": {
         "@type": "Person",
         "name": "Дмитрий Ибатуллин"
@@ -158,7 +158,7 @@
         <div class="wrap">
             <a class="logo" href="/">HeatCalc<span>.ru</span></a>
             <div class="head-actions">
-                <a class="head-link" href="/?ref=SITE&amp;utm_source=article&amp;utm_medium=seo&amp;utm_campaign=nacenka-montazhnika">Открыть калькулятор →</a>
+                <a class="head-link" href="/?from=nacenka-montazhnika&amp;src=header">Открыть калькулятор →</a>
                 <button class="theme-toggle" type="button" aria-label="Сменить тему">
                     <span class="i-moon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span>
                     <span class="i-sun" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></span>
@@ -172,6 +172,17 @@
         <nav class="crumbs"><a href="/">Калькулятор отопления</a> → Наценка монтажника: сколько закладывать на оборудование и работы</nav>
 
         <h1>Наценка монтажника: сколько закладывать на оборудование и работы</h1>
+<!-- ht:start -->
+<form class="hc-tool" data-tool="profit" method="get" action="/">
+    <div class="ht-fields"><label>Закупка, ₽<input type="number" inputmode="numeric" name="cost" value="100000" min="1" max="10000000" required></label><label>Наценка, %<input type="number" inputmode="numeric" name="markup" value="20" min="0" max="500" required></label><label>Работы клиенту, ₽<input type="number" inputmode="numeric" name="labor" value="50000" min="0" max="10000000" required></label><label>Скидка на всё, %<input type="number" inputmode="numeric" name="discount" value="5" min="0" max="99" required></label><label>Все затраты кроме закупки, ₽<input type="number" inputmode="numeric" name="overhead" value="30000" min="0" max="10000000" required></label></div>
+    <output aria-live="polite"></output>
+    <button class="ht-start" type="submit">Перейти к смете →</button>
+    <small>Оценка по вашим данным. Учтите налоги и расходы на труд. Эти суммы остаются на странице и в КП не попадут.</small>
+    <a class="ht-fallback" href="/" hidden>Открыть калькулятор</a>
+
+</form>
+<script defer src="/installer.js?v=1"></script>
+<!-- ht:end -->
 
         <p class="art-meta"><time datetime="2026-10-14">14 октября 2026</time></p>
 
@@ -262,7 +273,7 @@
 
         <p>В тарифе «Профи» на вкладке «Деньги» задаются скидка поставщика отдельно по STOUT, ROMMER и прочим брендам, доля бригады (или своя оплата по каждому виду работ), накладные фиксом и процентом. Таблица показывает, что уходит клиенту, что себе и сколько остаётся, а карточки «уступить ещё 5 и 10 %» применяют уступку сразу к смете и пересчитывают остаток. Вкладка — для вас: клиент её не видит.</p>
 
-        <a class="cta" href="/?ref=SITE&amp;utm_source=article&amp;utm_medium=seo&amp;utm_campaign=nacenka-montazhnika">
+        <a class="cta" href="/?from=nacenka-montazhnika&amp;src=article">
             Посчитать прибыль по смете
             <small>Вкладка «Деньги»: закупка, бригада, накладные, остаток</small>
         </a>
@@ -305,7 +316,7 @@
             </p>
         </div>
 
-        <a class="cta" href="/?ref=SITE&amp;utm_source=article&amp;utm_medium=seo&amp;utm_campaign=nacenka-montazhnika">
+        <a class="cta" href="/?from=nacenka-montazhnika&amp;src=article">
             Попробовать калькулятор бесплатно
             <small>Смета, КП и документы для монтажника</small>
         </a>
@@ -319,7 +330,7 @@
         <h2>Читать дальше</h2>
         <p><a href="/kp-na-montazh-otopleniya/">коммерческое предложение на монтаж отопления: из чего собрать</a> · <a href="/akt-skrytyh-rabot-otopleniya/">акт скрытых работ на отопление и тёплый пол: как составить</a> · <a href="/dogovor-podryada-zashchita-montazhnika/">договор подряда на монтаж: что вписать, чтобы защитить себя</a> · <a href="/avans-i-oplata-po-etapam/">аванс и оплата по этапам: как не работать в долг</a> · <a href="/smeta/">что входит в смету на отопление</a> · <a href="/raschet-teplopoter/">как считаются теплопотери дома</a></p>
 
-    </main>
+<!-- related:start --><nav class="ht-related" aria-label="Материалы для монтажника"><h2>По теме</h2><a href="/sebestoimost-chasa-brigady/">Себестоимость часа бригады</a><a href="/kak-otvechat-na-dorogo/">Как отвечать на «дорого»</a><a href="/kalkulyator-dlya-montazhnikov/">Все инструменты монтажника →</a></nav><!-- related:end --></main>
 
     <footer class="site-footer" role="contentinfo">
         <div class="sf-wrap">

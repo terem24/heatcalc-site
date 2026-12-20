@@ -45,6 +45,7 @@
 
         var q = new URLSearchParams(location.search);
         var s = q.get('utm_source'), m = q.get('utm_medium'), c = q.get('utm_campaign');
+        if (q.has('yclid')) { s=s||'yandex'; m='cpc'; }
         var ref = '';
         try {
             if (document.referrer) ref = new URL(document.referrer).hostname.replace(/^www\./, '');

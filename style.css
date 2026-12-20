@@ -23745,3 +23745,37 @@ dialog.hc-flow{width:min(456px,calc(100vw - 24px));margin:auto;box-sizing:border
 }
 .heat-jump span { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .heat-target:focus-within { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 6px; }
+
+/* Начальный экран — одна основная кнопка, вход и образец по запросу. */
+.hc-entry #auth_main_view>div:has(>#auth_logo_tile){display:none}
+#auth_modal_overlay.hc-entry .auth-modal-content{width:min(100%,416px)!important;border-radius:26px!important;padding:20px!important;background:var(--surface,#fff)}
+.hc-entry #hc-intro{margin:0}
+.hc-entry #hc-intro:after{display:none}
+.hc-entry #hc-intro .hc-hero{padding:18px 17px;border-radius:17px;background:#1a477e}
+#hc-intro .hc-hero:before{background:linear-gradient(90deg,#0d284c 0%,#143463d9 35%,transparent 73%),var(--hc-cover,url("img/kp-1-winter-day.webp")) right 60% / 65% auto no-repeat,linear-gradient(126deg,#122b51,#2668ad)}
+#hc-intro .hc-hero span{display:flex;align-items:center;gap:6px;font-size:14px;letter-spacing:-.02em}
+#hc-intro .hc-hero span:before{content:'';width:16px;height:20px;background:url(img/logo_hc_flame.png) center/contain no-repeat}
+#hc-intro h1{margin:24px 0 2px;font:750 clamp(22px,6.8vw,29px)/1.07 Inter,Arial,sans-serif;letter-spacing:-.045em;text-transform:none;color:white;text-shadow:0 1px 5px #0f2e54}
+#hc-intro p{margin:19px 2px 17px;font-size:16px;line-height:1.45;text-align:left;letter-spacing:normal}
+#hc-intro .hc-main{min-height:52px;font-weight:650;font-size:16px;border-radius:15px;background:#2563df}
+#hc-intro>small{margin:11px 0 19px;font-size:13px}
+#hc-intro details,.hc-home-link{border-top:1px solid var(--border,#8884)}
+#hc-intro summary,.hc-home-link,#hc-signin{box-sizing:border-box;cursor:pointer;min-height:49px;display:flex;align-items:center;justify-content:space-between;font:550 15px/1.35 Inter,Arial,sans-serif;color:var(--text-main);padding:4px 2px;text-decoration:none}
+#hc-intro summary{list-style:none}
+#hc-intro summary::-webkit-details-marker{display:none}
+#hc-intro summary:after,.hc-home-link span{font-size:20px;font-weight:400;color:var(--text-sec)}
+#hc-intro summary:after{content:'+'}
+#hc-intro details[open] summary:after{content:'−'}
+#hc-intro .hc-samples a{min-height:44px;color:var(--text-main)}
+#hc-signin{width:100%;margin-top:7px;justify-content:center;text-align:center;border:0;border-radius:14px;background:var(--surface-light,#8882);font-size:14px}
+.hc-entry:not(.hc-expanded) #auth_method_view .social-btn-wrapper,.hc-entry:not(.hc-expanded) #auth_switch_line{display:none!important}
+.hc-entry.hc-expanded #hc-signin{margin-bottom:14px}
+.hc-entry #auth_switch_line a{display:inline-flex;min-height:44px;align-items:center}
+.hc-entry #auth_switch_line{margin-top:2px!important}
+#hc-prefill{font-size:14px;line-height:1.45;padding:10px 12px;border-radius:12px;background:#4285f51a;margin:8px 0 14px;overflow-wrap:anywhere}
+@media(max-width:360px){#auth_modal_overlay.hc-entry .auth-modal-content{padding:15px!important}#hc-intro p{font-size:15px}#hc-intro .hc-hero:before{background-position:center,right -12px center,center}}
+@media(max-height:650px){#hc-intro h1{margin-top:10px}#hc-intro p{margin:12px 0}#hc-intro>small{margin-bottom:10px}}
+.hc-guide{display:flex;justify-content:center;align-items:center;min-height:44px;color:var(--primary);font-size:14px}
+
+#auth_modal_overlay.hc-entry{display:flex;align-items:safe center!important;justify-content:safe center!important;padding:14px!important}
+#auth_modal_overlay.hc-entry .auth-modal-content{position:relative!important;top:auto!important;left:auto!important;transform:none!important;margin:auto!important;flex:0 0 auto;max-width:100%!important;max-height:none!important;align-self:safe center!important;overflow:visible!important}

@@ -4,8 +4,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Смета на отопление дома — бесплатный предпросмотр, PDF и Excel | HeatCalc.ru</title>
-    <meta name="description" content="Подберите оборудование и проверьте смету на отопление бесплатно. Полная выгрузка PDF и Excel от 499 ₽ за объект. Промокод не нужен.">
+    <title>Смета на отопление дома — пример Excel и PDF, расчёт онлайн</title>
+    <meta name="description" content="Посмотрите пример сметы для дома 120 м². Рассчитайте оборудование и монтаж по своему объекту, проверьте итог и выберите PDF для клиента или Excel для закупки.">
     <link rel="canonical" href="https://heatcalc.ru/smeta/">
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
     <link rel="icon" type="image/png" href="/img/logo_HC.png">
@@ -13,7 +13,7 @@
 
     <!-- Тот же шрифт, что в калькуляторе. -->
     <link href="/fonts/inter.css?v=1" rel="stylesheet">
-    <link rel="stylesheet" href="/seo.css">
+    <link rel="stylesheet" href="/seo.css?v=11">
 
     <!-- Тему ставим до первой отрисовки, иначе тёмная страница моргает белым.
          Флаг общий с калькулятором — stout_save.darkMode, поэтому тема,
@@ -36,15 +36,15 @@
 
     <!-- Яндекс.Метрика + баннер согласия на cookie. Путь от корня, а не
          относительный: страница лежит в подпапке /smeta/. -->
-    <script src="/cookie-consent.js" defer></script>
-    <script src="/seo-theme.js" defer></script>
+    <script src="/cookie-consent.js?v=11" defer></script>
+    <script src="/seo-theme.js?v=11" defer></script>
 
     <meta property="og:type" content="article">
     <meta property="og:site_name" content="HeatCalc.ru">
     <meta property="og:locale" content="ru_RU">
     <meta property="og:url" content="https://heatcalc.ru/smeta/">
-    <meta property="og:title" content="Смета на отопление частного дома — составить онлайн">
-    <meta property="og:description" content="Девять разделов, оборудование с артикулами, 97 видов монтажных работ. Готовая смета и КП в PDF за пять минут.">
+    <meta property="og:title" content="Смета на отопление дома — пример Excel и PDF, расчёт онлайн">
+    <meta property="og:description" content="Посмотрите пример сметы для дома 120 м². Рассчитайте оборудование и монтаж по своему объекту, проверьте итог и выберите PDF для клиента или Excel для закупки.">
     <meta property="og:image" content="https://heatcalc.ru/img/og_cover.png">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
@@ -133,7 +133,7 @@
         <div class="wrap">
             <a class="logo" href="/">HeatCalc<span>.ru</span></a>
             <div class="head-actions">
-                <a class="head-link" href="/">Открыть калькулятор →</a>
+                <a class="head-link" href="/?from=smeta&amp;src=header">Открыть калькулятор →</a>
                 <button class="theme-toggle" type="button" aria-label="Сменить тему">
                     <span class="i-moon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></span>
                     <span class="i-sun" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></span>
@@ -146,7 +146,22 @@
 
         <nav class="crumbs"><a href="/">Калькулятор отопления</a> → Смета на отопление</nav>
 
-        <h1>Смета на отопление частного дома: что входит и как составить онлайн</h1>
+        <h1>Смета на отопление дома с материалами и работами</h1>
+<!-- ht:start -->
+<form class="hc-tool" data-tool="home" method="get" action="/">
+    <div class="ht-fields"><label>Площадь дома, м²<input type="number" inputmode="numeric" name="area" value="120" min="50" max="360" required></label><label>Отопление<select name="heat">
+<option value="rad">Радиаторы</option><option value="tp">Тёплый пол</option><option value="rad+tp">Оба варианта</option></select></label></div>
+    <output aria-live="polite"></output>
+    <button class="ht-start" type="submit">Составить смету →</button>
+    <small>Предпросмотр бесплатно без промокода. PDF и Excel от 499 ₽ за объект в зависимости от региона.</small>
+    <a class="ht-fallback" href="/" hidden>Открыть калькулятор</a>
+<div class="ht-files"><span>Образец · 120 м²</span><a target="_blank" rel="noopener" href="/sample-heatcalc.pdf">PDF ↗</a><a href="/sample-heatcalc.xlsx">Excel ↓</a></div><details><summary>Что входит в образец на 574 913 ₽</summary>
+        <p>Дом 120 м², Москва. Оборудование и материалы, 64 позиции. Работа и доставка не включены.</p>
+        <div class="table-scroll"><table><tr><th>Фрагмент</th><th>Кол-во</th><th>Сумма</th></tr>
+        <tr><td>Газовый котёл, 18 кВт</td><td>1 шт.</td><td class="num">56 091 ₽</td></tr></table></div></details>
+</form>
+<script defer src="/installer.js?v=1"></script>
+<!-- ht:end -->
 
         <p class="lead">
             Смета — это не одна цифра «под ключ», а перечень позиций с артикулами, ценами
@@ -181,12 +196,6 @@
         </div>
 
         <p class="note">Шесть из 97 видов работ в справочнике. На платном тарифе монтажная организация подставляет свой прайс-лист, и смета считается по её ценам.</p>
-
-        <a class="cta" href="/">
-            Составить смету на отопление
-            <small>Предпросмотр бесплатно · PDF и Excel от 499 ₽</small>
-        </a>
-        <p><a href="/sample-heatcalc.pdf" target="_blank" rel="noopener">Пример PDF для клиента</a> · <a href="/sample-heatcalc.xlsx" download>Пример Excel для закупки</a></p>
 
         <h2>Из чего состоит смета на отопление</h2>
 
@@ -350,7 +359,7 @@
                 или сначала поправить позиции и цены вручную.</li>
         </ol>
 
-        <a class="cta" href="/">
+        <a class="cta" href="/?from=smeta&amp;src=article">
             Открыть калькулятор
             <small>Расчёт занимает около пяти минут</small>
         </a>
@@ -452,7 +461,7 @@
             <a href="/stoimost-otopleniya-gazom/">сколько стоит отопить дом газом</a>.
         </p>
 
-    </main>
+<!-- related:start --><nav class="ht-related" aria-label="Материалы для монтажника"><h2>По теме</h2><a href="/rascenki-na-montazh-otopleniya/">Расценки на работы</a><a href="/kommercheskoe-predlozhenie/">Составить КП</a><a href="/kalkulyator-dlya-montazhnikov/">Все инструменты монтажника →</a></nav><!-- related:end --></main>
 
     <footer class="site-footer" role="contentinfo">
         <div class="sf-wrap">

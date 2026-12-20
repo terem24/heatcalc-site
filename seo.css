@@ -672,3 +672,41 @@ html.dark-mode .chart { border-color: #2A2A2A; }
     line-height: 1.5;
     color: var(--text-sec);
 }
+
+/* Небольшие инструменты в начале материалов для монтажников */
+.hc-tool{margin:22px 0 32px;padding:22px;border-radius:20px;background:var(--surface);border:1px solid var(--border);box-shadow:0 6px 24px #0e345609;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.ht-fields,.ht-line{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ht-fields>label:last-child:nth-child(odd),.ht-line label:first-child,.ht-rows,.ht-add,.ht-remove{grid-column:1/-1}
+.ht-line+.ht-line{border-top:1px solid var(--border);padding-top:14px;margin-top:12px}
+.hc-tool label{display:flex;flex-direction:column;justify-content:end;gap:6px;min-width:0;font:550 14px/1.35 Inter,Arial,sans-serif}
+.hc-tool :is(input,select,button){box-sizing:border-box;font:500 16px/1.3 Inter,Arial,sans-serif;min-height:48px;width:100%;min-width:0;max-width:100%;border:1px solid var(--border);border-radius:12px;padding:10px 12px;color:var(--text-main);background:var(--surface-light);text-overflow:ellipsis}
+.hc-tool button{cursor:pointer;font-weight:650}
+.hc-tool .ht-start{color:#fff;background:#245ed3;border:0;min-height:52px}
+.hc-tool .ht-start:hover{background:#1b50be}
+.hc-tool .ht-remove{border:0;background:none;color:var(--text-sec);font-size:14px}
+.hc-tool output{font-size:clamp(17px,3vw,22px);font-weight:680;line-height:1.35;letter-spacing:-.02em}
+.hc-tool output:empty{display:none}
+.hc-tool small,.ht-files{color:var(--text-sec);font-size:14px;line-height:1.5}
+.ht-files{display:flex;align-items:center;gap:0 16px;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:6px}
+.ht-files span{margin-right:auto}
+.ht-files a,.ht-related a{display:flex;align-items:center;min-height:44px;font-weight:600;line-height:1.4;text-underline-offset:4px}
+.hc-tool details{margin:0;padding:0;border:0}
+.hc-tool summary{cursor:pointer;font-weight:600;min-height:44px;font-size:15px}
+.hc-tool details p{font-size:15px}
+.ht-related{margin:36px 0}
+.ht-library{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.ht-library section{margin:0;border-top:1px solid var(--border)}
+.ht-related a{font-size:15px}
+.site-footer :is(.sf-wrap>*,.sf-col,.sf-bottom-in>*,.sf-legal,.sf-social,.sf-pill),.wrap{min-width:0;overflow-wrap:anywhere}
+.wrap a,.site-footer a{overflow-wrap:anywhere;white-space:normal;max-width:100%}
+.table-scroll{min-width:0;max-width:100%;overflow-x:auto}
+@media(max-width:640px){
+ .ht-library{grid-template-columns:1fr}
+ .hc-tool{padding:16px;margin:16px 0 26px;gap:12px}
+ .ht-fields,.ht-line{gap:10px}
+ .hc-tool label{font-size:13px}
+ .hc-tool :is(input,select){padding:10px 8px}
+ .sf-wrap{grid-template-columns:repeat(2,minmax(0,1fr));padding-inline:18px;gap:22px 14px}
+ .wrap:has(.hc-tool) h1{font-size:clamp(25px,6.8vw,32px);line-height:1.14;letter-spacing:-.035em;text-wrap:balance}
+}
+@media(max-width:379px){.sf-wrap{grid-template-columns:1fr}.ht-files{gap:0 10px}.ht-files span{font-size:12px}}

@@ -69,6 +69,8 @@
         return;
     }
 
+    if (localStorage.getItem('cookieConsent') === 'declined') return;
+
     
     window.addEventListener('DOMContentLoaded', function() {
         
@@ -195,7 +197,7 @@
             .hc-cookie-overlay.show { opacity: 1; }
             .hc-cookie-banner, .hc-cookie-banner.show {
                 top: 50%; left: 50%; right: auto; bottom: auto;
-                width: calc(100% - 32px); max-width: 440px;
+                box-sizing: border-box; width: calc(100% - 32px); max-width: 440px; max-height: 92dvh; overflow-y: auto; overflow-wrap: anywhere;
                 padding: 24px;
             }
             .hc-cookie-banner { transform: translate(-50%, -46%) scale(0.96); }

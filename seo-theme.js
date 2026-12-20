@@ -58,9 +58,32 @@
     syncMeta(isDark());
 
     
+    function goal(action) {
+        try {
+            if (localStorage.getItem('cookieConsent') === 'accepted' && typeof window.ym === 'function')
+                window.ym(109490947, 'reachGoal', action, {page:location.pathname});
+        } catch (_) {}
+    }
+    document.addEventListener('click', function(e) {
+        var a=e.target.closest('a[href]');
+        if(!a || a.origin!==location.origin) return;
+        if(a.pathname==='/sample-heatcalc.pdf') goal('sample_pdf');
+        else if(a.pathname==='/sample-heatcalc.xlsx') goal('sample_excel');
+        else if(a.pathname==='/' && a.search) goal(a.classList.contains('head-link')?'article_header':'article_start');
+    });
+    document.addEventListener('submit', function(e) {
+        if(e.target.matches('.hc-tool')) goal('tool_start');
+    },true);
+    document.addEventListener('input',function(e) {
+        if(e.target.closest('.hc-tool') && !document.body.dataset.toolEdited){
+            document.body.dataset.toolEdited='1';
+            goal('tool_edit');
+        }
+    });
+    
     try {
         var vp = document.createElement('script');
-        vp.src = '/visit_pages.js?v=1.1';
+        vp.src = '/visit_pages.js?v=1.2';
         vp.async = true;
         document.head.appendChild(vp);
     } catch (e) { }
