@@ -230,6 +230,7 @@
             rel="stylesheet">
     </noscript>
     <link rel="stylesheet" href="style.css?v=5.192">
+    <link rel="stylesheet" href="verification.css?v=1">
     <link rel="stylesheet" href="project_tools.css?v=2">
     <link rel="stylesheet" href="hydro_check.css?v=1.22">
 
@@ -268,7 +269,8 @@
     <script src="assembly_check.js?v=1.18" defer></script>
     <script src="probe.js?v=1.0" defer></script>
     <script src="installer.js?v=1" defer></script>
-    <script src="app.min.js?v=20.14" defer></script>
+    <script src="verification.js?v=1" defer></script>
+    <script src="app.min.js?v=20.15" defer></script>
     <script src="heat_reference.js?v=2" defer></script>
     <script src="project_tools.js?v=2" defer></script>
     <script src="antifraud.js?v=1.5" defer></script>
@@ -3226,12 +3228,14 @@
 
             <!-- Verification View -->
             <div id="auth_verify_view" style="display: none; text-align: center;">
-                <h3 class="auth-modal-title">Подтверждение Email</h3>
-                <p style="font-size: 14px; color: var(--text-sec); margin-bottom: 20px;">
-                    Отправили четырёхзначный код на <b id="auth_sent_to" style="overflow-wrap:anywhere"></b>.<br>Введите его для завершения регистрации.
+                <h3 class="auth-modal-title"><label for="auth_code_input">Код подтверждения</label></h3>
+                <p id="auth_code_hint" style="font-size: 14px; color: var(--text-sec); margin-bottom: 20px;">
+                    Введите 4 цифры из письма, которое мы отправили на <b id="auth_sent_to" style="overflow-wrap:anywhere"></b>.
                 </p>
-                <input type="text" id="auth_code_input" autocomplete="one-time-code" inputmode="numeric" aria-label="Код из письма" class="auth-input" placeholder="0000" maxlength="4" style="text-align: center; font-size: 24px; letter-spacing: 5px; font-weight: 700;" onkeydown="if (event.key === 'Enter') app.verifyCodeAndSignUp()">
-                <div id="auth_code_error" style="color: #ef4444; font-size: 12px; margin-top: -8px; margin-bottom: 10px; display: none;">Неверный код</div>
+                <div class="hc-code">
+                    <input type="text" id="auth_code_input" class="auth-input" inputmode="numeric" autocomplete="one-time-code" maxlength="4" aria-describedby="auth_code_hint auth_code_error" onkeydown="if (event.key === 'Enter') { event.preventDefault(); app.verifyCodeAndSignUp(); }">
+                </div>
+                <div role="status" id="auth_code_error"></div>
                 <button class="auth-btn-base btn-email-submit" onclick="app.verifyCodeAndSignUp()">
                     Подтвердить
                 </button>

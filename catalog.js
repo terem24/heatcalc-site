@@ -1361,7 +1361,7 @@ const CHIMNEY_LIMITS = [
 
     
     { brand: 'Navien', series: /^Deluxe C Plus/i, kind: 'trad', max: null, src: null },
-    { brand: 'Navien', series: /^Deluxe One/i, kind: 'trad', max: { '60/100': 8, D80: 12 }, bend90: 1.5, freeFirstBend: true, maxBends: { '60/100': 2 }, src: 'https://navien.nt-rt.ru/images/manuals/deluxe-one.pdf#page=58' },
+    { brand: 'Navien', series: /^Deluxe One/i, kind: 'trad', max: { '60/100': 8, D80: 12 }, bend90: 1.5, maxBends: { '60/100': 2 }, src: 'https://navien.nt-rt.ru/images/manuals/deluxe-one.pdf#page=58' },
     { brand: 'Navien', series: /^NGB210/i, kind: 'trad', max: null, src: null },
     { brand: 'Navien', series: /^NCB700/i, kind: 'cond', max: null, src: null }
 ];
@@ -2848,6 +2848,7 @@ const catalog = {
         { id: "RMS-1202-000011", loops: 11, name: "Коллектор с запорными клапанами (раздвижные кронштейны) 1\"/3/4\"x11", price: 21307, brand: "ROMMER", availability: "in_stock", price_date: "2026-12-10" },
         { id: "RMS-1202-000012", loops: 12, name: "Коллектор с запорными клапанами (раздвижные кронштейны) 1\"/3/4\"x12", price: 22842, brand: "ROMMER", availability: "in_stock", price_date: "2026-12-10" }
     ],
+    
     
     
     
@@ -6803,91 +6804,91 @@ const catalog = {
         { id: "PA1371008", article: "PA1371008", price: 26, brand: "ProAqua", availability: "in_stock", name: "Угольник переходной 90° PP-R 25х20", unit: "шт", price_date: "2026-12-20" },
         { id: "PA1371210", article: "PA1371210", price: 36, brand: "ProAqua", availability: "in_stock", name: "Угольник переходной 90° PP-R 32х25", unit: "шт", price_date: "2026-12-20" },
         { id: "PA13808", article: "PA13808", price: 28, brand: "ProAqua", availability: "in_stock", name: "Угольник 45° переходной Н-В PP-R 20 мм", unit: "шт", price_date: "2026-12-20" },
-        { id: "PA13810", article: "PA13810", price: 41, brand: "ProAqua", availability: "in_stock", name: "Угольник 45° переходной Н-В PP-R 25 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA13812", article: "PA13812", price: 190, brand: "ProAqua", availability: "in_stock", name: "Уголок байпасный для смесителя НР PP-R 20х1/2", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA13912", article: "PA13912", price: 239, brand: "ProAqua", availability: "in_stock", name: "Уголок байпасный для смесителя ВР PP-R 20х1/2", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA15008P", article: "PA15008P", price: 6, brand: "ProAqua", availability: "in_stock", name: "Заглушка PP-R 20 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA15010P", article: "PA15010P", price: 8, brand: "ProAqua", availability: "in_stock", name: "Заглушка PP-R 25 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA15012P", article: "PA15012P", price: 17, brand: "ProAqua", availability: "in_stock", name: "Заглушка PP-R 32 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA15014P", article: "PA15014P", price: 33, brand: "ProAqua", availability: "in_stock", name: "Заглушка PP-R 40 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA15016P", article: "PA15016P", price: 58, brand: "ProAqua", availability: "in_stock", name: "Заглушка PP-R 50 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA15018P", article: "PA15018P", price: 120, brand: "ProAqua", availability: "in_stock", name: "Заглушка PP-R 63 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA15022P", article: "PA15022P", price: 318, brand: "ProAqua", availability: "in_stock", name: "Заглушка PP-R 90 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA15024", article: "PA15024", price: 504, brand: "ProAqua", availability: "in_stock", name: "Заглушка PP-R 110 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA15508P", article: "PA15508P", price: 5, brand: "ProAqua", availability: "in_stock", name: "Заглушка резьбовая PP-R 20х1/2", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA15510P", article: "PA15510P", price: 8, brand: "ProAqua", availability: "in_stock", name: "Заглушка резьбовая PP-R 25х3/4", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA16008P", article: "PA16008P", price: 39, brand: "ProAqua", availability: "in_stock", name: "Обвод PP-R 20 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA16010P", article: "PA16010P", price: 55, brand: "ProAqua", availability: "in_stock", name: "Обвод PP-R 25 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA16012P", article: "PA16012P", price: 102, brand: "ProAqua", availability: "in_stock", name: "Обвод PP-R 32 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA16014P", article: "PA16014P", price: 238, brand: "ProAqua", availability: "in_stock", name: "Обвод PP-R 40 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA16116P", article: "PA16116P", price: 20, brand: "ProAqua", availability: "in_stock", name: "Обвод с муфтами короткий PP-R 20 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA16118P", article: "PA16118P", price: 30, brand: "ProAqua", availability: "in_stock", name: "Обвод с муфтами короткий PP-R 25 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA16120P", article: "PA16120P", price: 60, brand: "ProAqua", availability: "in_stock", name: "Обвод с муфтами короткий PP-R 32 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA17008P", article: "PA17008P", price: 33, brand: "ProAqua", availability: "in_stock", name: "Крестовина PP-R 20 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA17010P", article: "PA17010P", price: 42, brand: "ProAqua", availability: "in_stock", name: "Крестовина PP-R 25 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA17012P", article: "PA17012P", price: 70, brand: "ProAqua", availability: "in_stock", name: "Крестовина PP-R 32 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA17014", article: "PA17014", price: 140, brand: "ProAqua", availability: "in_stock", name: "Крестовина PP-R 40 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA17308P", article: "PA17308P", price: 20, brand: "ProAqua", availability: "in_stock", name: "Тройник двухплоскостной PP-R 20 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA17310P", article: "PA17310P", price: 26, brand: "ProAqua", availability: "in_stock", name: "Тройник двухплоскостной PP-R 25 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA17521", article: "PA17521", price: 70, brand: "ProAqua", availability: "in_stock", name: "Крестовина переходная PP-R 25х20", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA17532", article: "PA17532", price: 129, brand: "ProAqua", availability: "in_stock", name: "Крестовина переходная PP-R 32х25", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA17543", article: "PA17543", price: 306, brand: "ProAqua", availability: "in_stock", name: "Крестовина переходная PP-R 40х32", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA18508P", article: "PA18508P", price: 9, brand: "ProAqua", availability: "in_stock", name: "Опора двойная PP-R 20 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA18510P", article: "PA18510P", price: 11, brand: "ProAqua", availability: "in_stock", name: "Опора двойная PP-R 25 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA18512", article: "PA18512", price: 14, brand: "ProAqua", availability: "in_stock", name: "Опора двойная PP-R 32 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA19008", article: "PA19008", price: 182, brand: "ProAqua", availability: "in_stock", name: "Муфта разъемная пластиковая PP-R 20 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA19010", article: "PA19010", price: 267, brand: "ProAqua", availability: "in_stock", name: "Муфта разъемная пластиковая PP-R 25 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA19012", article: "PA19012", price: 366, brand: "ProAqua", availability: "in_stock", name: "Муфта разъемная пластиковая PP-R 32 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA19014", article: "PA19014", price: 380, brand: "ProAqua", availability: "in_stock", name: "Муфта разъемная пластиковая PP-R 40 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA19018", article: "PA19018", price: 2065, brand: "ProAqua", availability: "in_stock", name: "Муфта разъемная пластиковая PP-R 63 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA20014S", article: "PA20014S", price: 497, brand: "ProAqua", availability: "in_stock", name: "Муфта комбинированная разъемная (американка) УСИЛЕННАЯ ВР PP-R 25х3/4", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA20018S", article: "PA20018S", price: 672, brand: "ProAqua", availability: "in_stock", name: "Муфта комбинированная разъемная (американка) УСИЛЕННАЯ ВР PP-R 32х1", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA21008S", article: "PA21008S", price: 347, brand: "ProAqua", availability: "in_stock", name: "Муфта комбинированная разъемная (американка) УСИЛЕННАЯ НР PP-R 20х1/2", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA21014S", article: "PA21014S", price: 590, brand: "ProAqua", availability: "in_stock", name: "Муфта комбинированная разъемная (американка) УСИЛЕННАЯ НР PP-R 25х3/4", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA21018S", article: "PA21018S", price: 813, brand: "ProAqua", availability: "in_stock", name: "Муфта комбинированная разъемная (американка) УСИЛЕННАЯ НР PP-R 32х1", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA22518P", article: "PA22518P", price: 505, brand: "ProAqua", availability: "in_stock", name: "Муфта комбинированная под ключ ВР PP-R 32х1", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA23518P", article: "PA23518P", price: 700, brand: "ProAqua", availability: "in_stock", name: "Муфта комбинированная под ключ НР PP-R 32х1", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA280008P", article: "PA280008P", price: 242, brand: "ProAqua", availability: "in_stock", name: "Угольник двойной с креплением комбинированный ВР PP-R 20х1/2", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA280012P", article: "PA280012P", price: 256, brand: "ProAqua", availability: "in_stock", name: "Угольник двойной с креплением комбинированный ВР PP-R 25х1/2", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA280108P", article: "PA280108P", price: 320, brand: "ProAqua", availability: "in_stock", name: "Угольник двойной с креплением комбинированный НР PP-R 20х1/2", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA280112P", article: "PA280112P", price: 531, brand: "ProAqua", availability: "in_stock", name: "Угольник двойной с креплением комбинированный НР PP-R 25х1/2", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA28108P", article: "PA28108P", price: 151, brand: "ProAqua", availability: "in_stock", name: "Угольник с креплением комбинированный НР PP-R 20х1/2", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA28112P", article: "PA28112P", price: 153, brand: "ProAqua", availability: "in_stock", name: "Угольник с креплением комбинированный НР PP-R 25х1/2", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29008", article: "PA29008", price: 206, brand: "ProAqua", availability: "in_stock", name: "Муфта с накидной гайкой PP-R 20х1/2", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29010", article: "PA29010", price: 299, brand: "ProAqua", availability: "in_stock", name: "Муфта с накидной гайкой PP-R 20х3/4", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29014", article: "PA29014", price: 318, brand: "ProAqua", availability: "in_stock", name: "Муфта с накидной гайкой PP-R 25х3/4", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29015", article: "PA29015", price: 554, brand: "ProAqua", availability: "in_stock", name: "Муфта с накидной гайкой PP-R 25х1", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29018", article: "PA29018", price: 575, brand: "ProAqua", availability: "in_stock", name: "Муфта с накидной гайкой PP-R 32х1", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29019", article: "PA29019", price: 776, brand: "ProAqua", availability: "on_order", name: "Муфта с накидной гайкой PP-R 32х1 1/4", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29108", article: "PA29108", price: 219, brand: "ProAqua", availability: "in_stock", name: "Тройник с накидной гайкой PP-R 20х1/2", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29110", article: "PA29110", price: 311, brand: "ProAqua", availability: "in_stock", name: "Тройник с накидной гайкой PP-R 20х3/4", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29114", article: "PA29114", price: 316, brand: "ProAqua", availability: "in_stock", name: "Тройник с накидной гайкой PP-R 25х3/4", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29115", article: "PA29115", price: 546, brand: "ProAqua", availability: "in_stock", name: "Тройник с накидной гайкой PP-R 25х1", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29118", article: "PA29118", price: 526, brand: "ProAqua", availability: "in_stock", name: "Тройник с накидной гайкой PP-R 32х1", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29119", article: "PA29119", price: 756, brand: "ProAqua", availability: "in_stock", name: "Тройник с накидной гайкой PP-R 32х1 1/4", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29208", article: "PA29208", price: 225, brand: "ProAqua", availability: "in_stock", name: "Угольник с накидной гайкой PP-R 20х1/2", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29210", article: "PA29210", price: 293, brand: "ProAqua", availability: "in_stock", name: "Угольник с накидной гайкой PP-R 20х3/4", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29214", article: "PA29214", price: 322, brand: "ProAqua", availability: "in_stock", name: "Угольник с накидной гайкой PP-R 25х3/4", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29215", article: "PA29215", price: 521, brand: "ProAqua", availability: "on_order", name: "Угольник с накидной гайкой PP-R 25х1", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29218", article: "PA29218", price: 581, brand: "ProAqua", availability: "in_stock", name: "Угольник с накидной гайкой PP-R 32х1", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA29219", article: "PA29219", price: 826, brand: "ProAqua", availability: "in_stock", name: "Угольник с накидной гайкой PP-R 32х1 1/4", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA42009", article: "PA42009", price: 655, brand: "ProAqua", availability: "in_stock", name: "Клапан (вентиль) PP-R 20 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA42011", article: "PA42011", price: 783, brand: "ProAqua", availability: "in_stock", name: "Клапан (вентиль) PP-R 25 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA42013", article: "PA42013", price: 1134, brand: "ProAqua", availability: "in_stock", name: "Клапан (вентиль) PP-R 32 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA43008", article: "PA43008", price: 1106, brand: "ProAqua", availability: "in_stock", name: "Клапан (вентиль) с хромированной рукояткой PP-R 20 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA43010", article: "PA43010", price: 1203, brand: "ProAqua", availability: "in_stock", name: "Клапан (вентиль) с хромированной рукояткой PP-R 25 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA43012", article: "PA43012", price: 1490, brand: "ProAqua", availability: "in_stock", name: "Клапан (вентиль) с хромированной рукояткой PP-R 32 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA60008", article: "PA60008", price: 705, brand: "ProAqua", availability: "in_stock", name: "Универсальный настенный комплект PP-R 20х1/2", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA63010P", article: "PA63010P", price: 155, brand: "ProAqua", availability: "in_stock", name: "Распределительный блок для систем отопления PP-R 25х20", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA671000P", article: "PA671000P", price: 22, brand: "ProAqua", availability: "in_stock", name: "Заглушка для коллектора PP-R 25 мм", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA70014", article: "PA70014", price: 284, brand: "ProAqua", availability: "in_stock", name: "Штуцер с накидной гайкой PP-R 25х1", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA70016", article: "PA70016", price: 440, brand: "ProAqua", availability: "in_stock", name: "Штуцер с накидной гайкой PP-R 32х1 1/4", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA72008", article: "PA72008", price: 440, brand: "ProAqua", availability: "on_order", name: "Соединение разъемное комбинированное PP-R 20х3/4", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA72010", article: "PA72010", price: 654, brand: "ProAqua", availability: "in_stock", name: "Соединение разъемное комбинированное PP-R 25х1", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA72012", article: "PA72012", price: 959, brand: "ProAqua", availability: "in_stock", name: "Соединение разъемное комбинированное PP-R 32х1 1/4", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA75010P", article: "PA75010P", price: 414, brand: "ProAqua", availability: "in_stock", name: "Муфта с накидной гайкой, евроконус PP-R 20х3/4", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA76008P", article: "PA76008P", price: 302, brand: "ProAqua", availability: "in_stock", name: "Переход на PEX или металлопластиковую трубу PP-R 20х16", unit: "шт", price_date: "2026-11-20" },
-        { id: "PA91100", article: "PA91100", price: 239, brand: "ProAqua", availability: "in_stock", name: "Установочная пластина PP-R 200 мм", unit: "шт", price_date: "2026-11-20" }
+        { id: "PA13810", article: "PA13810", price: 41, brand: "ProAqua", availability: "in_stock", name: "Угольник 45° переходной Н-В PP-R 25 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA13812", article: "PA13812", price: 190, brand: "ProAqua", availability: "in_stock", name: "Уголок байпасный для смесителя НР PP-R 20х1/2", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA13912", article: "PA13912", price: 239, brand: "ProAqua", availability: "in_stock", name: "Уголок байпасный для смесителя ВР PP-R 20х1/2", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA15008P", article: "PA15008P", price: 5, brand: "ProAqua", availability: "in_stock", name: "Заглушка PP-R 20 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA15010P", article: "PA15010P", price: 8, brand: "ProAqua", availability: "in_stock", name: "Заглушка PP-R 25 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA15012P", article: "PA15012P", price: 17, brand: "ProAqua", availability: "in_stock", name: "Заглушка PP-R 32 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA15014P", article: "PA15014P", price: 34, brand: "ProAqua", availability: "in_stock", name: "Заглушка PP-R 40 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA15016P", article: "PA15016P", price: 58, brand: "ProAqua", availability: "in_stock", name: "Заглушка PP-R 50 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA15018P", article: "PA15018P", price: 121, brand: "ProAqua", availability: "in_stock", name: "Заглушка PP-R 63 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA15022P", article: "PA15022P", price: 319, brand: "ProAqua", availability: "in_stock", name: "Заглушка PP-R 90 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA15024", article: "PA15024", price: 504, brand: "ProAqua", availability: "in_stock", name: "Заглушка PP-R 110 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA15508P", article: "PA15508P", price: 5, brand: "ProAqua", availability: "in_stock", name: "Заглушка резьбовая PP-R 20х1/2", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA15510P", article: "PA15510P", price: 8, brand: "ProAqua", availability: "in_stock", name: "Заглушка резьбовая PP-R 25х3/4", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA16008P", article: "PA16008P", price: 39, brand: "ProAqua", availability: "in_stock", name: "Обвод PP-R 20 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA16010P", article: "PA16010P", price: 55, brand: "ProAqua", availability: "in_stock", name: "Обвод PP-R 25 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA16012P", article: "PA16012P", price: 102, brand: "ProAqua", availability: "in_stock", name: "Обвод PP-R 32 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA16014P", article: "PA16014P", price: 238, brand: "ProAqua", availability: "in_stock", name: "Обвод PP-R 40 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA16116P", article: "PA16116P", price: 20, brand: "ProAqua", availability: "in_stock", name: "Обвод с муфтами короткий PP-R 20 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA16118P", article: "PA16118P", price: 30, brand: "ProAqua", availability: "in_stock", name: "Обвод с муфтами короткий PP-R 25 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA16120P", article: "PA16120P", price: 60, brand: "ProAqua", availability: "in_stock", name: "Обвод с муфтами короткий PP-R 32 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA17008P", article: "PA17008P", price: 33, brand: "ProAqua", availability: "in_stock", name: "Крестовина PP-R 20 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA17010P", article: "PA17010P", price: 42, brand: "ProAqua", availability: "in_stock", name: "Крестовина PP-R 25 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA17012P", article: "PA17012P", price: 70, brand: "ProAqua", availability: "in_stock", name: "Крестовина PP-R 32 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA17014", article: "PA17014", price: 140, brand: "ProAqua", availability: "in_stock", name: "Крестовина PP-R 40 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA17308P", article: "PA17308P", price: 20, brand: "ProAqua", availability: "in_stock", name: "Тройник двухплоскостной PP-R 20 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA17310P", article: "PA17310P", price: 27, brand: "ProAqua", availability: "in_stock", name: "Тройник двухплоскостной PP-R 25 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA17521", article: "PA17521", price: 70, brand: "ProAqua", availability: "in_stock", name: "Крестовина переходная PP-R 25х20", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA17532", article: "PA17532", price: 128, brand: "ProAqua", availability: "in_stock", name: "Крестовина переходная PP-R 32х25", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA17543", article: "PA17543", price: 306, brand: "ProAqua", availability: "in_stock", name: "Крестовина переходная PP-R 40х32", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA18508P", article: "PA18508P", price: 9, brand: "ProAqua", availability: "in_stock", name: "Опора двойная PP-R 20 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA18510P", article: "PA18510P", price: 11, brand: "ProAqua", availability: "in_stock", name: "Опора двойная PP-R 25 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA18512", article: "PA18512", price: 15, brand: "ProAqua", availability: "in_stock", name: "Опора двойная PP-R 32 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA19008", article: "PA19008", price: 182, brand: "ProAqua", availability: "in_stock", name: "Муфта разъемная пластиковая PP-R 20 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA19010", article: "PA19010", price: 267, brand: "ProAqua", availability: "in_stock", name: "Муфта разъемная пластиковая PP-R 25 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA19012", article: "PA19012", price: 366, brand: "ProAqua", availability: "in_stock", name: "Муфта разъемная пластиковая PP-R 32 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA19014", article: "PA19014", price: 380, brand: "ProAqua", availability: "in_stock", name: "Муфта разъемная пластиковая PP-R 40 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA19018", article: "PA19018", price: 2065, brand: "ProAqua", availability: "in_stock", name: "Муфта разъемная пластиковая PP-R 63 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA20014S", article: "PA20014S", price: 497, brand: "ProAqua", availability: "in_stock", name: "Муфта комбинированная разъемная (американка) УСИЛЕННАЯ ВР PP-R 25х3/4", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA20018S", article: "PA20018S", price: 672, brand: "ProAqua", availability: "in_stock", name: "Муфта комбинированная разъемная (американка) УСИЛЕННАЯ ВР PP-R 32х1", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA21008S", article: "PA21008S", price: 347, brand: "ProAqua", availability: "in_stock", name: "Муфта комбинированная разъемная (американка) УСИЛЕННАЯ НР PP-R 20х1/2", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA21014S", article: "PA21014S", price: 589, brand: "ProAqua", availability: "in_stock", name: "Муфта комбинированная разъемная (американка) УСИЛЕННАЯ НР PP-R 25х3/4", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA21018S", article: "PA21018S", price: 814, brand: "ProAqua", availability: "in_stock", name: "Муфта комбинированная разъемная (американка) УСИЛЕННАЯ НР PP-R 32х1", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA22518P", article: "PA22518P", price: 504, brand: "ProAqua", availability: "in_stock", name: "Муфта комбинированная под ключ ВР PP-R 32х1", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA23518P", article: "PA23518P", price: 700, brand: "ProAqua", availability: "in_stock", name: "Муфта комбинированная под ключ НР PP-R 32х1", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA280008P", article: "PA280008P", price: 242, brand: "ProAqua", availability: "in_stock", name: "Угольник двойной с креплением комбинированный ВР PP-R 20х1/2", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA280012P", article: "PA280012P", price: 256, brand: "ProAqua", availability: "in_stock", name: "Угольник двойной с креплением комбинированный ВР PP-R 25х1/2", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA280108P", article: "PA280108P", price: 321, brand: "ProAqua", availability: "in_stock", name: "Угольник двойной с креплением комбинированный НР PP-R 20х1/2", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA280112P", article: "PA280112P", price: 532, brand: "ProAqua", availability: "in_stock", name: "Угольник двойной с креплением комбинированный НР PP-R 25х1/2", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA28108P", article: "PA28108P", price: 151, brand: "ProAqua", availability: "in_stock", name: "Угольник с креплением комбинированный НР PP-R 20х1/2", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA28112P", article: "PA28112P", price: 154, brand: "ProAqua", availability: "in_stock", name: "Угольник с креплением комбинированный НР PP-R 25х1/2", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29008", article: "PA29008", price: 206, brand: "ProAqua", availability: "in_stock", name: "Муфта с накидной гайкой PP-R 20х1/2", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29010", article: "PA29010", price: 299, brand: "ProAqua", availability: "in_stock", name: "Муфта с накидной гайкой PP-R 20х3/4", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29014", article: "PA29014", price: 319, brand: "ProAqua", availability: "in_stock", name: "Муфта с накидной гайкой PP-R 25х3/4", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29015", article: "PA29015", price: 554, brand: "ProAqua", availability: "in_stock", name: "Муфта с накидной гайкой PP-R 25х1", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29018", article: "PA29018", price: 575, brand: "ProAqua", availability: "in_stock", name: "Муфта с накидной гайкой PP-R 32х1", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29019", article: "PA29019", price: 776, brand: "ProAqua", availability: "in_stock", name: "Муфта с накидной гайкой PP-R 32х1 1/4", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29108", article: "PA29108", price: 218, brand: "ProAqua", availability: "in_stock", name: "Тройник с накидной гайкой PP-R 20х1/2", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29110", article: "PA29110", price: 311, brand: "ProAqua", availability: "in_stock", name: "Тройник с накидной гайкой PP-R 20х3/4", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29114", article: "PA29114", price: 316, brand: "ProAqua", availability: "in_stock", name: "Тройник с накидной гайкой PP-R 25х3/4", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29115", article: "PA29115", price: 546, brand: "ProAqua", availability: "in_stock", name: "Тройник с накидной гайкой PP-R 25х1", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29118", article: "PA29118", price: 526, brand: "ProAqua", availability: "in_stock", name: "Тройник с накидной гайкой PP-R 32х1", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29119", article: "PA29119", price: 756, brand: "ProAqua", availability: "in_stock", name: "Тройник с накидной гайкой PP-R 32х1 1/4", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29208", article: "PA29208", price: 225, brand: "ProAqua", availability: "in_stock", name: "Угольник с накидной гайкой PP-R 20х1/2", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29210", article: "PA29210", price: 293, brand: "ProAqua", availability: "in_stock", name: "Угольник с накидной гайкой PP-R 20х3/4", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29214", article: "PA29214", price: 322, brand: "ProAqua", availability: "in_stock", name: "Угольник с накидной гайкой PP-R 25х3/4", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29215", article: "PA29215", price: 521, brand: "ProAqua", availability: "in_stock", name: "Угольник с накидной гайкой PP-R 25х1", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29218", article: "PA29218", price: 581, brand: "ProAqua", availability: "in_stock", name: "Угольник с накидной гайкой PP-R 32х1", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA29219", article: "PA29219", price: 827, brand: "ProAqua", availability: "in_stock", name: "Угольник с накидной гайкой PP-R 32х1 1/4", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA42009", article: "PA42009", price: 655, brand: "ProAqua", availability: "in_stock", name: "Клапан (вентиль) PP-R 20 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA42011", article: "PA42011", price: 783, brand: "ProAqua", availability: "in_stock", name: "Клапан (вентиль) PP-R 25 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA42013", article: "PA42013", price: 1134, brand: "ProAqua", availability: "in_stock", name: "Клапан (вентиль) PP-R 32 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA43008", article: "PA43008", price: 1106, brand: "ProAqua", availability: "in_stock", name: "Клапан (вентиль) с хромированной рукояткой PP-R 20 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA43010", article: "PA43010", price: 1203, brand: "ProAqua", availability: "in_stock", name: "Клапан (вентиль) с хромированной рукояткой PP-R 25 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA43012", article: "PA43012", price: 1490, brand: "ProAqua", availability: "in_stock", name: "Клапан (вентиль) с хромированной рукояткой PP-R 32 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA60008", article: "PA60008", price: 705, brand: "ProAqua", availability: "in_stock", name: "Универсальный настенный комплект PP-R 20х1/2", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA63010P", article: "PA63010P", price: 156, brand: "ProAqua", availability: "in_stock", name: "Распределительный блок для систем отопления PP-R 25х20", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA671000P", article: "PA671000P", price: 22, brand: "ProAqua", availability: "in_stock", name: "Заглушка для коллектора PP-R 25 мм", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA70014", article: "PA70014", price: 283, brand: "ProAqua", availability: "in_stock", name: "Штуцер с накидной гайкой PP-R 25х1", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA70016", article: "PA70016", price: 440, brand: "ProAqua", availability: "in_stock", name: "Штуцер с накидной гайкой PP-R 32х1 1/4", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA72008", article: "PA72008", price: 441, brand: "ProAqua", availability: "on_order", name: "Соединение разъемное комбинированное PP-R 20х3/4", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA72010", article: "PA72010", price: 654, brand: "ProAqua", availability: "in_stock", name: "Соединение разъемное комбинированное PP-R 25х1", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA72012", article: "PA72012", price: 959, brand: "ProAqua", availability: "in_stock", name: "Соединение разъемное комбинированное PP-R 32х1 1/4", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA75010P", article: "PA75010P", price: 414, brand: "ProAqua", availability: "in_stock", name: "Муфта с накидной гайкой, евроконус PP-R 20х3/4", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA76008P", article: "PA76008P", price: 302, brand: "ProAqua", availability: "in_stock", name: "Переход на PEX или металлопластиковую трубу PP-R 20х16", unit: "шт", price_date: "2026-12-20" },
+        { id: "PA91100", article: "PA91100", price: 239, brand: "ProAqua", availability: "in_stock", name: "Установочная пластина PP-R 200 мм", unit: "шт", price_date: "2026-12-20" }
     ],
 
      
@@ -6902,18 +6903,18 @@ const catalog = {
  
  
     sealants: [
-        { id: "MB5030300050", article: "MB5030300050", name: "Лён сантехнический Mr.Bond, 50 г", price: 295, brand: "Mr.Bond", unit: "шт", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "MB5030300100", article: "MB5030300100", name: "Лён сантехнический Mr.Bond, 100 г", price: 535, brand: "Mr.Bond", unit: "шт", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "MB5030300200", article: "MB5030300200", name: "Лён сантехнический Mr.Bond, 200 г", price: 985, brand: "Mr.Bond", unit: "шт", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "MB5030500100", article: "MB5030500100", name: "Лён сантехнический коса Mr.Bond, 100 г", price: 535, brand: "Mr.Bond", unit: "шт", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "MB5030500200", article: "MB5030500200", name: "Лён сантехнический коса Mr.Bond, 200 г", price: 985, brand: "Mr.Bond", unit: "шт", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "MB5050500070", article: "MB5050500070", name: "Паста для пропитки льна Mr.Bond, 70 г", price: 295, brand: "Mr.Bond", unit: "шт", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "MB5050500250", article: "MB5050500250", name: "Паста для пропитки льна Mr.Bond, 250 г", price: 496, brand: "Mr.Bond", unit: "шт", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "MB5030300050", article: "MB5030300050", name: "Лён сантехнический Mr.Bond, 50 г", price: 294, brand: "Mr.Bond", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "MB5030300100", article: "MB5030300100", name: "Лён сантехнический Mr.Bond, 100 г", price: 534, brand: "Mr.Bond", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "MB5030300200", article: "MB5030300200", name: "Лён сантехнический Mr.Bond, 200 г", price: 984, brand: "Mr.Bond", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "MB5030500100", article: "MB5030500100", name: "Лён сантехнический коса Mr.Bond, 100 г", price: 534, brand: "Mr.Bond", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "MB5030500200", article: "MB5030500200", name: "Лён сантехнический коса Mr.Bond, 200 г", price: 984, brand: "Mr.Bond", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "MB5050500070", article: "MB5050500070", name: "Паста для пропитки льна Mr.Bond, 70 г", price: 294, brand: "Mr.Bond", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "MB5050500250", article: "MB5050500250", name: "Паста для пропитки льна Mr.Bond, 250 г", price: 496, brand: "Mr.Bond", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
         { id: "4040", article: "4040", name: "Паста уплотнительная Aquaflax nano, 30 г", price: 94, brand: "Aquaflax", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
         { id: "4041", article: "4041", name: "Паста уплотнительная Aquaflax nano, 80 г", price: 175, brand: "Aquaflax", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
         { id: "4042", article: "4042", name: "Паста уплотнительная Aquaflax nano, 270 г", price: 464.5, brand: "Aquaflax", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
         { id: "4062", article: "4062", name: "Нить сантехническая уплотнительная SPRINT", price: 266, brand: "SPRINT", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
-        { id: "MB402700650", article: "MB402700650", name: "Обезжириватель резьбы Mr.Bond, 650 мл", price: 935, brand: "Mr.Bond", unit: "шт", availability: "in_stock", price_date: "2026-11-20" }
+        { id: "MB402700650", article: "MB402700650", name: "Обезжириватель резьбы Mr.Bond, 650 мл", price: 935, brand: "Mr.Bond", unit: "шт", availability: "in_stock", price_date: "2026-12-20" }
     ],
 
     mounting_system: [
@@ -6977,28 +6978,28 @@ const catalog = {
         { id: "SMH-3001-104212", name: "Контроллер Thermatic 3001", price: 67000, brand: "STOUT", unit: "шт", availability: "in_stock", price_date: "2026-11-10" },
         
         
-        { id: "ML00007406", name: "Блок расширения EX-108 (+3 контура отопления)", price: 27900, brand: "ZONT", unit: "шт", circuits: 3, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ML00004766", name: "Блок расширения EX-77 (+2 контура отопления)", price: 16100, brand: "ZONT", unit: "шт", circuits: 2, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ML13968", name: "Блок питания 12 Вт / 12–24 В на DIN-рейку", price: 2700, brand: "ZONT", unit: "шт", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "ML00007406", name: "Блок расширения EX-108 (+3 контура отопления)", price: 27900, brand: "ZONT", unit: "шт", circuits: 3, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ML00004766", name: "Блок расширения EX-77 (+2 контура отопления)", price: 16099, brand: "ZONT", unit: "шт", circuits: 2, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ML13968", name: "Блок питания 12 Вт / 12–24 В на DIN-рейку", price: 2700, brand: "ZONT", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
         
         
         
         
-        { id: "ML00005517", name: "Датчик давления MLD-10.01, нерж. сталь, 0–10 бар", price: 6360, brand: "ZONT", unit: "шт", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "ML00005517", name: "Датчик давления MLD-10.01, нерж. сталь, 0–10 бар", price: 6360, brand: "ZONT", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
         
         
         
         
-        { id: "ML00005518", name: "Датчик давления MLD 4–20 мА, нерж. сталь", price: 5580, brand: "ZONT", unit: "шт", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "ML00005518", name: "Датчик давления MLD 4–20 мА, нерж. сталь", price: 5580, brand: "ZONT", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
         
         
         
         
         
         
-        { id: "ML00005842", name: "Плата цифровых шин универсальная", price: 4500, brand: "ZONT", unit: "шт", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "ML00005842", name: "Плата цифровых шин универсальная", price: 4500, brand: "ZONT", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "ML00004742", name: "Панель ручного управления МЛ-753 (RS-485)", price: 8990, brand: "ZONT", unit: "шт", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "ML00004742", name: "Панель ручного управления МЛ-753 (RS-485)", price: 8990, brand: "ZONT", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
 
         
         
@@ -7062,35 +7063,35 @@ const catalog = {
         
         
         
-        { id: "ML00007105", name: "Контроллер Climatic.V2", price: 67000, brand: "ZONT", unit: "шт", zont: true, sys: "full", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ML00004479", name: "Контроллер SMART 2.0 (GSM / Wi-Fi)", price: 16430, brand: "ZONT", unit: "шт", zont: true, sys: "basic", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "ML00007105", name: "Контроллер Climatic.V2", price: 66999, brand: "ZONT", unit: "шт", zont: true, sys: "full", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ML00004479", name: "Контроллер SMART 2.0 (GSM / Wi-Fi)", price: 16429, brand: "ZONT", unit: "шт", zont: true, sys: "basic", availability: "in_stock", price_date: "2026-12-20" },
         
         
         
-        { id: "ML00005505", name: "Адаптер цифровых шин универсальный (DIN)", price: 3980, brand: "ZONT", unit: "шт", zont: true, sys: "basic", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "ML00005505", name: "Адаптер цифровых шин универсальный (DIN)", price: 3979, brand: "ZONT", unit: "шт", zont: true, sys: "basic", availability: "in_stock", price_date: "2026-12-20" },
         
         
-        { id: "ML00000291", name: "Реле промежуточное 12 В DC на DIN-рейку", price: 1260, brand: "ZONT", unit: "шт", zont: true, sys: "basic", availability: "in_stock", price_date: "2026-11-20" },
-        
-        
-        
-        
+        { id: "ML00000291", name: "Реле промежуточное 12 В DC на DIN-рейку", price: 1259, brand: "ZONT", unit: "шт", zont: true, sys: "basic", availability: "in_stock", price_date: "2026-12-20" },
         
         
         
         
         
-        { id: "ML00007752", name: "Контроллер H700+ PRO.V2", price: 22180, brand: "ZONT", unit: "шт", zont: true, zontH: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ML00006584", name: "Контроллер H1000+ PRO.V2", price: 28200, brand: "ZONT", unit: "шт", zont: true, zontH: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ML00007756", name: "Контроллер H1500+ PRO.V2", price: 30680, brand: "ZONT", unit: "шт", zont: true, zontH: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ML00006086", name: "Контроллер H2000+ PRO.V2", price: 44300, brand: "ZONT", unit: "шт", zont: true, zontH: true, availability: "in_stock", price_date: "2026-11-20" },
         
         
         
-        { id: "ML00005703", name: "Блок расширения ZE-22 (2 реле, 2 вх/вых, 2 NTC)", price: 15150, brand: "ZONT", unit: "шт", zont: true, zontH: true, relays: 2, uni: 2, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ML00005696", name: "Блок расширения ZE-44 (4 реле, 4 вх/вых, 4 NTC)", price: 20500, brand: "ZONT", unit: "шт", zont: true, zontH: true, relays: 4, uni: 4, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ML00004775", name: "Датчик температуры NTC (воздух / теплоноситель)", price: 500, brand: "ZONT", unit: "шт", zont: true, sys: "basic", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ML00003614", name: "Термодатчик теплоносителя DS18B20 (в гильзу)", price: 950, brand: "ZONT", unit: "шт", zont: true, sys: "basic", availability: "in_stock", price_date: "2026-11-20" },
+        
+        { id: "ML00007752", name: "Контроллер H700+ PRO.V2", price: 22180, brand: "ZONT", unit: "шт", zont: true, zontH: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ML00006584", name: "Контроллер H1000+ PRO.V2", price: 28200, brand: "ZONT", unit: "шт", zont: true, zontH: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ML00007756", name: "Контроллер H1500+ PRO.V2", price: 30680, brand: "ZONT", unit: "шт", zont: true, zontH: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ML00006086", name: "Контроллер H2000+ PRO.V2", price: 44300, brand: "ZONT", unit: "шт", zont: true, zontH: true, availability: "in_stock", price_date: "2026-12-20" },
+        
+        
+        
+        { id: "ML00005703", name: "Блок расширения ZE-22 (2 реле, 2 вх/вых, 2 NTC)", price: 15150, brand: "ZONT", unit: "шт", zont: true, zontH: true, relays: 2, uni: 2, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ML00005696", name: "Блок расширения ZE-44 (4 реле, 4 вх/вых, 4 NTC)", price: 20499, brand: "ZONT", unit: "шт", zont: true, zontH: true, relays: 4, uni: 4, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ML00004775", name: "Датчик температуры NTC (воздух / теплоноситель)", price: 500, brand: "ZONT", unit: "шт", zont: true, sys: "basic", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ML00003614", name: "Термодатчик теплоносителя DS18B20 (в гильзу)", price: 950, brand: "ZONT", unit: "шт", zont: true, sys: "basic", availability: "in_stock", price_date: "2026-12-20" },
 
         
         
@@ -7105,37 +7106,37 @@ const catalog = {
         
         
         
-        { id: "6280", name: "Контроллер GO!", price: 16990, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "6279", name: "Контроллер GO!+ (аккумулятор, радиодатчик в комплекте)", price: 22490, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "6281", name: "Контроллер Smart 2 (GSM / Wi-Fi)", price: 18990, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "6284", name: "Контроллер Pro (модульный)", price: 44990, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "7007", name: "Контроллер Eco Smart (аккумулятор, радио, 6 реле)", price: 46990, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-11-20" },
+        { id: "6280", name: "Контроллер GO!", price: 16989, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "6279", name: "Контроллер GO!+ (аккумулятор, радиодатчик в комплекте)", price: 22489, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "6281", name: "Контроллер Smart 2 (GSM / Wi-Fi)", price: 18990, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "6284", name: "Контроллер Pro (модульный)", price: 44990, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "7007", name: "Контроллер Eco Smart (аккумулятор, радио, 6 реле)", price: 46989, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "6320", name: "Датчик температуры в колбе NTC 10K", price: 1793, brand: "MyHeat", unit: "шт", myheat: true, availability: "on_order", price_date: "2026-11-20" },
+        { id: "6320", name: "Датчик температуры в колбе NTC 10K", price: 1793, brand: "MyHeat", unit: "шт", myheat: true, availability: "on_order", price_date: "2026-12-20" },
         
-        { id: "6298", name: "Блок дискретных входов DI6 (6 входов 12 В)", price: 7990, brand: "MyHeat", unit: "шт", myheat: true, inputs: 6, availability: "in_stock", price_date: "2026-11-20" },
-        
-        
-        { id: "6295", name: "Блок расширения RL2 (2 реле 3 А)", price: 3890, brand: "MyHeat", unit: "шт", myheat: true, relays: 2, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "6296", name: "Блок расширения RL2S (2 симистора 1 А)", price: 3890, brand: "MyHeat", unit: "шт", myheat: true, triacs: 2, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "6291", name: "Блок расширения RL6 (6 реле 3 А)", price: 8990, brand: "MyHeat", unit: "шт", myheat: true, relays: 6, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "6292", name: "Блок расширения RL6S (6 симисторов 1 А)", price: 9990, brand: "MyHeat", unit: "шт", myheat: true, triacs: 6, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "7010", name: "Блок расширения RL6W (6 реле 3 А, Wi-Fi, DIN)", price: 14990, brand: "MyHeat", unit: "шт", myheat: true, relays: 6, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "7011", name: "Блок расширения RL6SW (6 симисторов 1 А, Wi-Fi, DIN)", price: 15990, brand: "MyHeat", unit: "шт", myheat: true, triacs: 6, availability: "on_order", price_date: "2026-11-20" },
+        { id: "6298", name: "Блок дискретных входов DI6 (6 входов 12 В)", price: 7990, brand: "MyHeat", unit: "шт", myheat: true, inputs: 6, availability: "in_stock", price_date: "2026-12-20" },
         
         
-        { id: "6309", name: "Адаптер цифровой шины для Pro", price: 6990, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "7008", name: "Адаптер цифровой шины для Eco Smart", price: 6990, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-11-20" },
+        { id: "6295", name: "Блок расширения RL2 (2 реле 3 А)", price: 3889, brand: "MyHeat", unit: "шт", myheat: true, relays: 2, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "6296", name: "Блок расширения RL2S (2 симистора 1 А)", price: 3889, brand: "MyHeat", unit: "шт", myheat: true, triacs: 2, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "6291", name: "Блок расширения RL6 (6 реле 3 А)", price: 8990, brand: "MyHeat", unit: "шт", myheat: true, relays: 6, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "6292", name: "Блок расширения RL6S (6 симисторов 1 А)", price: 9990, brand: "MyHeat", unit: "шт", myheat: true, triacs: 6, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "7010", name: "Блок расширения RL6W (6 реле 3 А, Wi-Fi, DIN)", price: 14989, brand: "MyHeat", unit: "шт", myheat: true, relays: 6, availability: "on_order", price_date: "2026-12-20" },
+        { id: "7011", name: "Блок расширения RL6SW (6 симисторов 1 А, Wi-Fi, DIN)", price: 15989, brand: "MyHeat", unit: "шт", myheat: true, triacs: 6, availability: "on_order", price_date: "2026-12-20" },
+        
+        
+        { id: "6309", name: "Адаптер цифровой шины для Pro", price: 6990, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "7008", name: "Адаптер цифровой шины для Eco Smart", price: 6990, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-12-20" },
         
         
         
         
-        { id: "6288", name: "Радиомодуль RDT2 (868 МГц)", price: 4990, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "6310", name: "Блок питания на DIN-рейку 12 В", price: 796, brand: "MyHeat", unit: "шт", myheat: true, availability: "on_order", price_date: "2026-11-20" },
+        { id: "6288", name: "Радиомодуль RDT2 (868 МГц)", price: 4989, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "6310", name: "Блок питания на DIN-рейку 12 В", price: 796, brand: "MyHeat", unit: "шт", myheat: true, availability: "on_order", price_date: "2026-12-20" },
         
-        { id: "6286", name: "Датчик температуры в колбе (1-Wire)", price: 1450, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-11-20" },
+        { id: "6286", name: "Датчик температуры в колбе (1-Wire)", price: 1449, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "7002", name: "Датчик давления 4–20 мА", price: 5990, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-11-20" },
+        { id: "7002", name: "Датчик давления 4–20 мА", price: 5989, brand: "MyHeat", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-12-20" },
 
         
         
@@ -7150,19 +7151,19 @@ const catalog = {
         
         
         
-        { id: "ec01v40", name: "Центральный блок управления v4.0 (GSM / Wi-Fi, питание и аккумулятор в комплекте)", price: 18900, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-11-20" },
+        { id: "ec01v40", name: "Центральный блок управления v4.0 (GSM / Wi-Fi, питание и аккумулятор в комплекте)", price: 18900, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "ec01042", name: "Адаптер OpenTherm", price: 3590, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ec01045", name: "Адаптер eBus", price: 3590, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ec01058", name: "Адаптер Navien", price: 3590, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-11-20" },
+        { id: "ec01042", name: "Адаптер OpenTherm", price: 3590, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ec01045", name: "Адаптер eBus", price: 3590, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ec01058", name: "Адаптер Navien", price: 3590, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "ec01003", name: "Датчик температуры проводной в гильзе", price: 1590, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ec01001", name: "Датчик температуры воздуха проводной", price: 1390, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ec01060", name: "Блок управления смесительными контурами (ПИД-регулятор), RS485 — 4 канала", price: 15990, brand: "ectoControl", unit: "шт", ecto: true, mixChannels: 4, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ec01025", name: "Блок управления на 10 реле проводной RS485 (12 А)", price: 11490, brand: "ectoControl", unit: "шт", ecto: true, relays: 10, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ec01033", name: "Разветвитель устройств RS485 (10 разъёмов порта ДОП)", price: 700, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ec01055", name: "Разветвитель для контактных датчиков адресный RS485 (8 входов)", price: 1990, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ec01011", name: "Провод для подключения котла/насоса", price: 290, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-11-20" }
+        { id: "ec01003", name: "Датчик температуры проводной в гильзе", price: 1589, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ec01001", name: "Датчик температуры воздуха проводной", price: 1390, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ec01060", name: "Блок управления смесительными контурами (ПИД-регулятор), RS485 — 4 канала", price: 15989, brand: "ectoControl", unit: "шт", ecto: true, mixChannels: 4, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ec01025", name: "Блок управления на 10 реле проводной RS485 (12 А)", price: 11489, brand: "ectoControl", unit: "шт", ecto: true, relays: 10, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ec01033", name: "Разветвитель устройств RS485 (10 разъёмов порта ДОП)", price: 699, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ec01055", name: "Разветвитель для контактных датчиков адресный RS485 (8 входов)", price: 1989, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ec01011", name: "Провод для подключения котла/насоса", price: 290, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-12-20" }
     ],
 
     
@@ -7175,26 +7176,26 @@ const catalog = {
     
     
     air_sensors: [
-        { id: "ML00005143", name: "Датчик температуры комнатный МЛ-778 (RS-485)", price: 3100, brand: "ZONT", unit: "шт", kind: "sensor", link: "wired", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ML00004436", name: "Радиодатчик температуры комнатный МЛ-740 (868 МГц)", price: 3450, brand: "ZONT", unit: "шт", kind: "sensor", link: "radio", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ML00006088", name: "Комнатный термостат МЛ-232 (RS-485)", price: 6100, brand: "ZONT", unit: "шт", kind: "thermostat", link: "wired", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ML00006557", name: "Комнатный термостат МЛ-332 (868 МГц)", price: 6900, brand: "ZONT", unit: "шт", kind: "thermostat", link: "radio", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "ML00005143", name: "Датчик температуры комнатный МЛ-778 (RS-485)", price: 3099, brand: "ZONT", unit: "шт", kind: "sensor", link: "wired", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ML00004436", name: "Радиодатчик температуры комнатный МЛ-740 (868 МГц)", price: 3449, brand: "ZONT", unit: "шт", kind: "sensor", link: "radio", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ML00006088", name: "Комнатный термостат МЛ-232 (RS-485)", price: 6099, brand: "ZONT", unit: "шт", kind: "thermostat", link: "wired", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ML00006557", name: "Комнатный термостат МЛ-332 (868 МГц)", price: 6900, brand: "ZONT", unit: "шт", kind: "thermostat", link: "radio", availability: "in_stock", price_date: "2026-12-20" },
         
         
         
         
         
         
-        { id: "7000", name: "Датчик температуры комнатный проводной (1-Wire)", price: 1990, brand: "MyHeat", unit: "шт", kind: "sensor", link: "wired", myheat: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "6277", name: "Комнатный термостат (проводной, 1-Wire), белый", price: 9490, brand: "MyHeat", unit: "шт", kind: "thermostat", link: "wired", color: "white", myheat: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "6278", name: "Комнатный термостат (868 МГц), чёрный", price: 9490, brand: "MyHeat", unit: "шт", kind: "thermostat", link: "radio", color: "black", myheat: true, availability: "in_stock", price_date: "2026-11-20" },
+        { id: "7000", name: "Датчик температуры комнатный проводной (1-Wire)", price: 1989, brand: "MyHeat", unit: "шт", kind: "sensor", link: "wired", myheat: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "6277", name: "Комнатный термостат (проводной, 1-Wire), белый", price: 9489, brand: "MyHeat", unit: "шт", kind: "thermostat", link: "wired", color: "white", myheat: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "6278", name: "Комнатный термостат (868 МГц), чёрный", price: 9489, brand: "MyHeat", unit: "шт", kind: "thermostat", link: "radio", color: "black", myheat: true, availability: "in_stock", price_date: "2026-12-20" },
         
         
         
         
-        { id: "ec01002", name: "Датчик температуры воздуха проводной RS485 (Modbus)", price: 3190, brand: "ectoControl", unit: "шт", kind: "sensor", link: "wired", ecto: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ec01005", name: "Беспроводной датчик температуры воздуха", price: 3490, brand: "ectoControl", unit: "шт", kind: "sensor", link: "radio", ecto: true, availability: "in_stock", price_date: "2026-11-20" },
-        { id: "ec01091", name: "Термостат проводной RS-485 (дисплей, реле 12 А)", price: 6990, brand: "ectoControl", unit: "шт", kind: "thermostat", link: "wired", ecto: true, availability: "in_stock", price_date: "2026-11-20" },
+        { id: "ec01002", name: "Датчик температуры воздуха проводной RS485 (Modbus)", price: 3190, brand: "ectoControl", unit: "шт", kind: "sensor", link: "wired", ecto: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ec01005", name: "Беспроводной датчик температуры воздуха", price: 3490, brand: "ectoControl", unit: "шт", kind: "sensor", link: "radio", ecto: true, availability: "in_stock", price_date: "2026-12-20" },
+        { id: "ec01091", name: "Термостат проводной RS-485 (дисплей, реле 12 А)", price: 6990, brand: "ectoControl", unit: "шт", kind: "thermostat", link: "wired", ecto: true, availability: "in_stock", price_date: "2026-12-20" },
         
         
         
@@ -7234,7 +7235,7 @@ const catalog = {
         { id: "SMH-0002-010800", name: "Термостат комнатный беспроводной, LoRa", price: 6990, brand: "STOUT", unit: "шт", kind: "thermostat", link: "radio", sys: "basic", availability: "in_stock", price_date: "2026-11-10" }
     ],
     radio_modules: [
-        { id: "ML00004741", name: "Радиомодуль МЛ-590 (868 МГц)", price: 3720, brand: "ZONT", unit: "шт", capacity: 40, availability: "in_stock", price_date: "2026-11-20" }
+        { id: "ML00004741", name: "Радиомодуль МЛ-590 (868 МГц)", price: 3720, brand: "ZONT", unit: "шт", capacity: 40, availability: "in_stock", price_date: "2026-12-20" }
     ],
 
     
@@ -7242,16 +7243,16 @@ const catalog = {
     
     
     leak_sensors: [
-        { id: "ML11025", name: "Датчик протечки воды АСТРА-361, проводной", price: 1140, brand: "ZONT", unit: "шт", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "ML11025", name: "Датчик протечки воды АСТРА-361, проводной", price: 1139, brand: "ZONT", unit: "шт", availability: "in_stock", price_date: "2026-12-20" },
         
         
         { id: "SMH-0002-010060", name: "Датчик протечки воды проводной", price: 1490, brand: "STOUT", unit: "шт", sys: "basic", availability: "in_stock", price_date: "2026-11-10" },
         
         
         
-        { id: "100035557500", name: "Датчик протечки воды Neptun SW005 (3 провода, 12–24 В)", price: 1690, brand: "Neptun", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-11-20" },
+        { id: "100035557500", name: "Датчик протечки воды Neptun SW005 (3 провода, 12–24 В)", price: 1689, brand: "Neptun", unit: "шт", myheat: true, availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "ec01006", name: "Датчик протечки воды проводной", price: 1490, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-11-20" }
+        { id: "ec01006", name: "Датчик протечки воды проводной", price: 1490, brand: "ectoControl", unit: "шт", ecto: true, availability: "in_stock", price_date: "2026-12-20" }
     ],
     
     leak_valves: [
@@ -7292,7 +7293,7 @@ const catalog = {
     extra_items: [
         
         
-        { id: "JLX-9059", article: "9059", name: "Корпус для картриджного фильтра Джилекс 1 М 20\"", price: 5550, brand: "Джилекс", unit: "шт", availability: "on_order", price_date: "2026-11-20" },
+        { id: "JLX-9059", article: "9059", name: "Корпус для картриджного фильтра Джилекс 1 М 20\"", price: 5549, brand: "Джилекс", unit: "шт", availability: "on_order", price_date: "2026-12-20" },
 
         
         
@@ -7304,16 +7305,16 @@ const catalog = {
         
         
         
-        { id: "EFXT0150411SUPRK", name: "Теплоизоляция 15/4 Super Протект (Красная), бухта 11 м", price: 24.82, unit: "м", brand: "Energoflex", availability: "on_order", price_date: "2026-11-20" },
-        { id: "EFXT0150411SUPRS", name: "Теплоизоляция 15/4 Super Протект (Синяя), бухта 11 м", price: 24.82, unit: "м", brand: "Energoflex", availability: "on_order", price_date: "2026-11-20" },
-        { id: "EFXT0180411SUPRK", name: "Теплоизоляция 18/4 Super Протект (Красная), бухта 11 м", price: 26.45, unit: "м", brand: "Energoflex", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "EFXT0180411SUPRS", name: "Теплоизоляция 18/4 Super Протект (Синяя), бухта 11 м", price: 26.45, unit: "м", brand: "Energoflex", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "EFXT0220411SUPRK", name: "Теплоизоляция 22/4 Super Протект (Красная), бухта 11 м", price: 28.64, unit: "м", brand: "Energoflex", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "EFXT0220411SUPRS", name: "Теплоизоляция 22/4 Super Протект (Синяя), бухта 11 м", price: 28.64, unit: "м", brand: "Energoflex", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "EFXT0280411SUPRK", name: "Теплоизоляция 28/4 Super Протект (Красная), бухта 11 м", price: 36, unit: "м", brand: "Energoflex", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "EFXT0280411SUPRS", name: "Теплоизоляция 28/4 Super Протект (Синяя), бухта 11 м", price: 36, unit: "м", brand: "Energoflex", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "EFXT0350411SUPRK", name: "Теплоизоляция 35/4 Super Протект (Красная), бухта 11 м", price: 45.55, unit: "м", brand: "Energoflex", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "EFXT0350411SUPRS", name: "Теплоизоляция 35/4 Super Протект (Синяя), бухта 11 м", price: 45.55, unit: "м", brand: "Energoflex", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "EFXT0150411SUPRK", name: "Теплоизоляция 15/4 Super Протект (Красная), бухта 11 м", price: 25.27, unit: "м", brand: "Energoflex", availability: "on_order", price_date: "2026-12-20" },
+        { id: "EFXT0150411SUPRS", name: "Теплоизоляция 15/4 Super Протект (Синяя), бухта 11 м", price: 25.27, unit: "м", brand: "Energoflex", availability: "on_order", price_date: "2026-12-20" },
+        { id: "EFXT0180411SUPRK", name: "Теплоизоляция 18/4 Super Протект (Красная), бухта 11 м", price: 26.36, unit: "м", brand: "Energoflex", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "EFXT0180411SUPRS", name: "Теплоизоляция 18/4 Super Протект (Синяя), бухта 11 м", price: 26.36, unit: "м", brand: "Energoflex", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "EFXT0220411SUPRK", name: "Теплоизоляция 22/4 Super Протект (Красная), бухта 11 м", price: 28.55, unit: "м", brand: "Energoflex", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "EFXT0220411SUPRS", name: "Теплоизоляция 22/4 Super Протект (Синяя), бухта 11 м", price: 28.55, unit: "м", brand: "Energoflex", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "EFXT0280411SUPRK", name: "Теплоизоляция 28/4 Super Протект (Красная), бухта 11 м", price: 36.27, unit: "м", brand: "Energoflex", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "EFXT0280411SUPRS", name: "Теплоизоляция 28/4 Super Протект (Синяя), бухта 11 м", price: 36.27, unit: "м", brand: "Energoflex", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "EFXT0350411SUPRK", name: "Теплоизоляция 35/4 Super Протект (Красная), бухта 11 м", price: 45.09, unit: "м", brand: "Energoflex", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "EFXT0350411SUPRS", name: "Теплоизоляция 35/4 Super Протект (Синяя), бухта 11 м", price: 45.09, unit: "м", brand: "Energoflex", availability: "in_stock", price_date: "2026-12-20" },
 
         
         
@@ -7332,7 +7333,7 @@ const catalog = {
 
         
         
-        { id: "EPRL04825ARSKRDC", name: "Лента армированная самоклеящаяся Энергофлекс ENERGOPRO 48 мм х 25 м, красная", price: 545, unit: "шт", brand: "Energoflex", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "EPRL04825ARSKRDC", name: "Лента армированная самоклеящаяся Энергофлекс ENERGOPRO 48 мм х 25 м, красная", price: 545, unit: "шт", brand: "Energoflex", availability: "in_stock", price_date: "2026-12-20" },
         
         { id: "6103", article: "6103", name: "Гель уплотнительный СантехМастерГель Синий, тюбик 60 г, блистер", price: 717, unit: "шт", brand: "СантехМастер", availability: "in_stock", price_date: "2026-07-28" }
     ]
@@ -8722,14 +8723,14 @@ const tubeRoundRads = [
 
 
 const rommerRstRads = [
-    { id: "RST-115004-020", name: "Радиатор ROMMER RST 1150/04 трубчатый 1-колончатый 1500 мм, 4 секций, нижнее правое подключение, RAL9016", sec: 4, price: 16038, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-11-20" },
-    { id: "RST-115005-020", name: "Радиатор ROMMER RST 1150/05 трубчатый 1-колончатый 1500 мм, 5 секций, нижнее правое подключение, RAL9016", sec: 5, price: 17370, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-11-20" },
-    { id: "RST-115006-020", name: "Радиатор ROMMER RST 1150/06 трубчатый 1-колончатый 1500 мм, 6 секций, нижнее правое подключение, RAL9016", sec: 6, price: 18702, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-11-20" },
-    { id: "RST-115007-020", name: "Радиатор ROMMER RST 1150/07 трубчатый 1-колончатый 1500 мм, 7 секций, нижнее правое подключение, RAL9016", sec: 7, price: 20034, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-11-20" },
-    { id: "RST-115008-020", name: "Радиатор ROMMER RST 1150/08 трубчатый 1-колончатый 1500 мм, 8 секций, нижнее правое подключение, RAL9016", sec: 8, price: 21366, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-11-20" },
-    { id: "RST-115009-020", name: "Радиатор ROMMER RST 1150/09 трубчатый 1-колончатый 1500 мм, 9 секций, нижнее правое подключение, RAL9016", sec: 9, price: 22707, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-11-20" },
-    { id: "RST-115010-020", name: "Радиатор ROMMER RST 1150/10 трубчатый 1-колончатый 1500 мм, 10 секций, нижнее правое подключение, RAL9016", sec: 10, price: 24039, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-11-20" },
-    { id: "RST-115011-020", name: "Радиатор ROMMER RST 1150/11 трубчатый 1-колончатый 1500 мм, 11 секций, нижнее правое подключение, RAL9016", sec: 11, price: 25371, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-11-20" },
+    { id: "RST-115004-020", name: "Радиатор ROMMER RST 1150/04 трубчатый 1-колончатый 1500 мм, 4 секций, нижнее правое подключение, RAL9016", sec: 4, price: 16038, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-12-20" },
+    { id: "RST-115005-020", name: "Радиатор ROMMER RST 1150/05 трубчатый 1-колончатый 1500 мм, 5 секций, нижнее правое подключение, RAL9016", sec: 5, price: 17370, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-12-20" },
+    { id: "RST-115006-020", name: "Радиатор ROMMER RST 1150/06 трубчатый 1-колончатый 1500 мм, 6 секций, нижнее правое подключение, RAL9016", sec: 6, price: 18702, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-12-20" },
+    { id: "RST-115007-020", name: "Радиатор ROMMER RST 1150/07 трубчатый 1-колончатый 1500 мм, 7 секций, нижнее правое подключение, RAL9016", sec: 7, price: 20034, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-12-20" },
+    { id: "RST-115008-020", name: "Радиатор ROMMER RST 1150/08 трубчатый 1-колончатый 1500 мм, 8 секций, нижнее правое подключение, RAL9016", sec: 8, price: 21366, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-12-20" },
+    { id: "RST-115009-020", name: "Радиатор ROMMER RST 1150/09 трубчатый 1-колончатый 1500 мм, 9 секций, нижнее правое подключение, RAL9016", sec: 9, price: 22707, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-12-20" },
+    { id: "RST-115010-020", name: "Радиатор ROMMER RST 1150/10 трубчатый 1-колончатый 1500 мм, 10 секций, нижнее правое подключение, RAL9016", sec: 10, price: 24039, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-12-20" },
+    { id: "RST-115011-020", name: "Радиатор ROMMER RST 1150/11 трубчатый 1-колончатый 1500 мм, 11 секций, нижнее правое подключение, RAL9016", sec: 11, price: 25371, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-12-20" },
     { id: "RST-115012-020", name: "Радиатор ROMMER RST 1150/12 трубчатый 1-колончатый 1500 мм, 12 секций, нижнее правое подключение, RAL9016", sec: 12, price: 26703, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-11-20" },
     { id: "RST-115013-020", name: "Радиатор ROMMER RST 1150/13 трубчатый 1-колончатый 1500 мм, 13 секций, нижнее правое подключение, RAL9016", sec: 13, price: 28035, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-11-20" },
     { id: "RST-115014-020", name: "Радиатор ROMMER RST 1150/14 трубчатый 1-колончатый 1500 мм, 14 секций, нижнее правое подключение, RAL9016", sec: 14, price: 29367, power50: 58.5, power70: 90.6, height: 1540, nominalH: 1500, cols: 1, depth: 40, secMm: 41, connectionType: "bottom_right", color: "white", vertical: true, isDesignRad: true, brand: "ROMMER", availability: "on_order", price_date: "2026-11-20" },

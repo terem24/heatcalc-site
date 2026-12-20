@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'heatcalc-v42.29';
+﻿const CACHE_NAME = 'heatcalc-v42.30';
 // Подложки планов этажей — отдельным кэшем, который переживает смену версии
 // приложения. В общем кэше они терялись бы при каждом выпуске, а это как раз
 // то, что монтажник открывает на объекте, где связи может не быть.
@@ -444,6 +444,8 @@ const ASSETS = [
   '/index.html',
   '/start.html',
   '/style.css',
+  '/verification.css?v=1',
+  '/verification.js?v=1',
   '/installer.js',
   '/app.min.js',
   '/project.html',
