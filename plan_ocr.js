@@ -361,7 +361,7 @@
         });
       });
     },
-    explication: function (image) {
+    explication: function (image, progress) {
       if (!explicationP) {
         explicationP = loadScript(base + 'plan_explication_ocr.js?v=1.5');
         explicationP.catch(function () { explicationP = null; });
@@ -372,9 +372,14 @@
       return Promise.all([explicationP, getWorker('rus')]).then(function (parts) {
         return window.PlanExplicationOcr.read(c, async function (sample, mode, digits, blocks, grid) {
           var worker = grid && digits ? await getWorker('eng', null, 'gridDigits') : parts[1];
-          return worker.recognize(sample, {
+          
+          
+          var input = sample.width * sample.height <= 200000 ? sample.toDataURL('image/png') : sample;
+          var result = await worker.recognize(input, {
             tessedit_pageseg_mode: String(mode), tessedit_char_whitelist: digits ? '0123456789.,' : ''
-          }, { blocks: !!blocks }).then(function (r) { return r.data; });
+          }, { blocks: !!blocks });
+          if (progress && progress() === false) throw Error('Чтение таблицы отменено');
+          return result.data;
         });
       });
     },
