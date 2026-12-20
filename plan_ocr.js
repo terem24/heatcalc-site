@@ -348,7 +348,7 @@
     },
     circledRooms: function (canvas) {
       if (!circledP) {
-        circledP = loadScript(base + 'plan_circled_areas.js?v=1.2');
+        circledP = loadScript(base + 'plan_circled_areas.js?v=1.3');
         circledP.catch(function () { circledP = null; });
       }
       return circledP.then(function () {

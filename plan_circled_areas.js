@@ -322,12 +322,85 @@
     }) };
   }
 
+  
+  
+  
+  
+  function addEnclosedRooms(pic, geometry) {
+    if (!geometry || geometry.rooms.length < 3) return geometry;
+    var ppm = geometry.ppm, cols = wallBands(pic, false);
+    var widths = cols.map(function (r) { return r[1] - r[0]; }).sort(function (a, b) { return a - b; });
+    var t = widths[widths.length >> 1];
+    if (!t || t < 0.09 * ppm || t > 0.5 * ppm || cols.length > 32) return geometry;
+    
+    var rows = runs(pic.h, function (y) {
+      var line = runs(pic.w, function (x) { return pic.wall[y * pic.w + x]; }, Math.max(t * 1.6, ppm * 0.44));
+      return line.some(function (s) { return s[1] - s[0] > t * 1.7; });
+    }, Math.ceil(t * 0.55));
+    
+    var outer = wallBands(pic, true);
+    if (!outer.length) return geometry;
+    [outer[0], outer[outer.length - 1]].forEach(function (b) {
+      if (!rows.some(function (r) { return r[0] < b[1] && r[1] > b[0]; })) rows.push(b);
+    });
+    rows.sort(function (a, b) { return a[0] - b[0]; });
+    if (rows.length > 32) return geometry;
+
+    var cache = new Map();
+    function coverage(band, from, to, horizontal, outside) {
+      var key = [band[0], from, to, horizontal, outside].join('/');
+      if (cache.has(key)) return cache.get(key);
+      var n = 0, stroke = 0;
+      for (var a = band[0] - 2; a < band[1] + 2; a++) {
+        var dark = 0;
+        for (var b = from; b < to; b++) {
+          var k = horizontal ? a * pic.w + b : b * pic.w + a;
+          if (a >= band[0] && a < band[1]) n += pic.wall[k];
+          if (pic.gray[k] < 155) dark++;
+        }
+        stroke = Math.max(stroke, dark / (to - from));
+      }
+      
+      var value = outside && stroke > 0.85 ? 1 : n / ((to - from) * (band[1] - band[0]));
+      cache.set(key, value);
+      return value;
+    }
+    function bounded(bands, i, j, a, b, horizontal) {
+      var left = coverage(bands[i], a, b, horizontal, i === 0);
+      var right = coverage(bands[j], a, b, horizontal, j === bands.length - 1);
+      if (Math.min(left, right) < 0.33 || Math.max(left, right) < 0.84) return false;
+      for (var k = i + 1; k < j; k++) {
+        if (coverage(bands[k], a, b, horizontal, false) > 0.3) return false;
+      }
+      return true;
+    }
+    var boxes = geometry.rooms.map(function (r) { return [r.pts[0][0], r.pts[0][1], r.pts[2][0], r.pts[2][1]]; });
+    var candidates = [];
+    for (var l = 0; l < cols.length - 1; l++) for (var r = l + 1; r < cols.length; r++) {
+      var x0 = cols[l][1], x1 = cols[r][0];
+      if (x1 - x0 < ppm * 1.4) continue;
+      for (var u = 0; u < rows.length - 1; u++) for (var d = u + 1; d < rows.length; d++) {
+        var y0 = rows[u][1], y1 = rows[d][0], m2 = (y1 - y0) * (x1 - x0) / (ppm * ppm);
+        if (y1 - y0 < ppm * 1.4 || m2 < 4 || m2 > 120) continue;
+        if (boxes.some(function (b) { return x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]; })) continue;
+        if (bounded(rows, u, d, x0, x1, true) && bounded(cols, l, r, y0, y1, false))
+          candidates.push([x0, y0, x1, y1]);
+      }
+    }
+    candidates.forEach(function (b) {
+      if (candidates.some(function (q) { return q !== b && q[0] < b[2] && q[2] > b[0] && q[1] < b[3] && q[3] > b[1]; })) return;
+      geometry.rooms.push({ pts: [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]],
+        unmarked: true, label: { name: '', x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2 } });
+    });
+    return geometry;
+  }
+
   window.PlanCircledAreas = {
     read: async function (canvas, recognize) {
       var pic = raster(canvas);
       if (!pic) return null;
       var marks = circleMarks(pic);
-      var fallback = function () { return scaleByEdges(canvas, pic, marks, recognize); };
+      var fallback = async function () { return addEnclosedRooms(pic, await scaleByEdges(canvas, pic, marks, recognize)); };
       var readable = marks.filter(function (m) {
         m.sample = numberSample(pic, m);
         return m.sample;
@@ -350,9 +423,9 @@
       var scales = rooms.map(function (r) { return Math.sqrt(r.px2 / r.m2); }).sort(function (a, b) { return a - b; });
       ppm = scales[Math.floor(scales.length / 2)];
       if (scales.some(function (r) { return Math.abs(r / ppm - 1) > 0.047; })) return fallback();
-      return { ppm: ppm, rooms: rooms.map(function (r) {
+      return addEnclosedRooms(pic, { ppm: ppm, rooms: rooms.map(function (r) {
         return { pts: r.pts, label: { m2: r.m2, x: r.mark.x, y: r.mark.y, name: '', scan: true } };
-      }) };
+      }) });
     }
   };
 })();
