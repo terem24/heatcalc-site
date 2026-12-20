@@ -5102,8 +5102,11 @@ function frameScaleCheck() {
 /** Внутренняя площадь габарита, м²: (W − 2t)(H − 2t), t — толщина стены по маске (0,15–0,5 м). */
 function frameInnerM2() {
   var f = F(), fr = wallFrame(); if (!fr || !f.pxPerM) return 0;
-  var od = overallDims();
-  var Wm = od ? od.w.mm / 1000 : (fr.x1 - fr.x0) / f.pxPerM, Hm = od ? od.h.mm / 1000 : (fr.y1 - fr.y0) / f.pxPerM;
+  // Самый длинный отрезок размерной цепочки может быть шириной одной комнаты.
+  // Берём подписанный габарит только после сверки с наружными стенами и масштабом.
+  var check = frameScaleCheck(), verified = check && check.scaleOk;
+  var Wm = verified ? check.Wmm / 1000 : (fr.x1 - fr.x0) / f.pxPerM;
+  var Hm = verified ? check.Hmm / 1000 : (fr.y1 - fr.y0) / f.pxPerM;
   var t = Math.min(0.5, Math.max(0.15, fr.tPx / f.pxPerM));
   return Math.max(0, (Wm - 2 * t) * (Hm - 2 * t));
 }
