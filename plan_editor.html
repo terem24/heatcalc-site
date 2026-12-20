@@ -913,6 +913,8 @@ if (UFH) document.documentElement.classList.add('ufh');
 // Мастер раскладки открывается внутри калькулятора и оформляется его цветами
 // (app.openUfhPlan кладёт их в heatcalc_ufh_theme): светлый калькулятор —
 // светлое окно. Полный редактор проектирования остаётся тёмным, как САПР.
+// Проверка в отдельной вкладке использует те же права, разметку и ИИ, но не меняет смету.
+var planPreview = UFH && window.parent === window && new URLSearchParams(location.search).get('preview') === '1';
 var UFH_THEME = null;
 if (UFH) try { UFH_THEME = JSON.parse(localStorage.getItem('heatcalc_ufh_theme') || 'null'); } catch (e) {}
 // Тему можно сменить, пока окно открыто (кнопка в шапке калькулятора): app.syncUfhTheme
@@ -987,7 +989,7 @@ var FIXT = {
 };
 
 try {
-  var saved = JSON.parse(localStorage.getItem('floor_plans_v1'));
+  var saved = !planPreview && JSON.parse(localStorage.getItem('floor_plans_v1'));
   if (saved && saved.floors && saved.floors.length) DATA = saved;
 } catch (e) {}
 
@@ -4398,6 +4400,10 @@ function begetDown() {
 // Планы сохраняются через Beget, но распознаются через отдельную функцию Supabase.
 // Выбор относится к этой вкладке. По умолчанию модель нужна только для пробелов в OCR.
 var planReadMode = 'auto';
+try {
+  var readChoice = UFH && window.parent !== window && window.parent.document.getElementById('plan_read_mode');
+  if (readChoice && (readChoice.value === 'local' || readChoice.value === 'ai')) planReadMode = readChoice.value;
+} catch (e) {}
 function aiScanOn() { return planReadMode !== 'local' && planAiAvailable(); }
 function planReadControl() {
   if (!planAiAvailable()) return '<span class="wz-up">Без ИИ</span>';
@@ -8492,6 +8498,7 @@ function saveAll() {
   // на слабой связи монтажник минутами смотрел в «Отправляю подложки…», не
   // зная, идёт ли что-нибудь вообще. Теперь сохранение мгновенное, а
   // подложки уезжают следом, фоном, со счётчиком в полоске шагов.
+  if (planPreview) return Promise.resolve();
   var full = writeLocal(true);
   if (!full && !writeLocal()) {
     alert('Не удалось сохранить разметку в браузере. Освободите место и попробуйте снова.');
@@ -9065,6 +9072,7 @@ function ufhAskName(z) {
  * сервере план в смете был бы пустым.
  */
 function ufhDone() {
+  if (planPreview) { hint('Проверка без сохранения. Чтобы перенести план, откройте его в калькуляторе.'); return; }
   // комнаты без названия калькулятор не видит (связь по имени): даём им «Помещение N» по порядку
   DATA.floors.forEach(function (f) {
     var used = {}, n = 0;
@@ -9120,6 +9128,7 @@ function ufhPost(done) {
  * моменту уже в браузере (saveAll), полный редактор читает её оттуда.
  */
 function ufhSheets() {
+  if (planPreview) return ufhDone();
   saveAll();
   // открываем от имени калькулятора, а не окна мастера: окно сейчас закроется, а вкладке выпуска
   // нужно, куда вернуться (window.opener)
@@ -9503,6 +9512,7 @@ function wzBody(id) {
     tx: 'Радиаторы поставлены под окнами — проверьте расстановку.', tips: RAD_TIPS, diag: radWarnHtml() + reqHtml('base', false) };
   if (id === 'water') return wwBody();
   if (id === 'sewer') return wsBody();
+  if (planPreview) return { noNext: true, tx: wzSummary().html };
   return { next: 'Готово — в смету', tx: wzSummary().html,
     tips: [['Комнаты', 'уйдут в расчёт'], ['Раскладка', 'попадёт в смету и КП']] };
 }
@@ -9542,6 +9552,7 @@ function wzRender(box) {
       '<span class="n">' + (s.ok && s.id !== c ? '✓' : skipped ? '–' : (i + 1)) + '</span>' + s.t + '</span>';
   });
   h += '</div>';
+  if (planPreview) h = '<div class="wz-up">Проверка без сохранения в смету · <button onclick="location.reload()">Проверить другой план</button></div>' + h;
   var b = wzBody(c);
   b.soft = !!(L[ci] && L[ci].soft);
   h += wzDoHtml(ci, L.length, b, c);

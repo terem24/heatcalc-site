@@ -967,6 +967,13 @@
                 </span>
                 <span style="display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; align-items: stretch;">
                 <button type="button" id="plan_checked" hidden onclick="app.confirmPlanRooms()">Комнаты сверены</button>
+                <label style="display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:12px;color:var(--text-sec)">План
+                    <select id="plan_read_mode" aria-label="Распознавание" autocomplete="off" style="font:inherit;color:var(--text-main);background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:4px;min-width:0">
+                        <option value="auto">Авто</option>
+                        <option value="local">Без ИИ</option>
+                        <option value="ai">С ИИ</option>
+                    </select>
+                </label>
                 <button type="button" id="btn_ufhplan" onclick="app.pickPlanThenOpen()"
                     title="Загрузите план дома: комнаты перейдут в расчёт, тёплый пол отмечается кликом, радиаторы встают под окнами — раскладка и трассы появятся в смете и в КП"
                     style="font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--primary); background: transparent; color: var(--primary); cursor: pointer; flex-shrink: 0; display: none;">Загрузить планировку</button>
