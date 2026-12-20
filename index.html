@@ -229,7 +229,7 @@
         <link href="/fonts/inter.css?v=1"
             rel="stylesheet">
     </noscript>
-    <link rel="stylesheet" href="style.css?v=5.188">
+    <link rel="stylesheet" href="style.css?v=5.189">
     <link rel="stylesheet" href="hydro_check.css?v=1.22">
 
     <script src="supabase-js.js" defer></script>
@@ -266,7 +266,7 @@
     <script src="water_hydro.js?v=1.8" defer></script>
     <script src="assembly_check.js?v=1.17" defer></script>
     <script src="probe.js?v=1.0" defer></script>
-    <script src="app.min.js?v=20.04" defer></script>
+    <script src="app.min.js?v=20.05" defer></script>
     <script src="antifraud.js?v=1.3" defer></script>
     <!-- Общий вид котельной по смете (кадры спереди, трубы по смете, подписи): видит только владелец, см. app.renderRoomView -->
     <script src="boiler_room_list.js?v=1.0" defer></script>
@@ -947,6 +947,10 @@
                 </div>
                 <!-- Что даёт выбранный режим: подпись меняет app.syncPanelGroups -->
                 <div class="mode-sub" id="mode_sub">Для оценки укажите общую площадь дома</div>
+                <details id="mode_cost" class="no-print" hidden>
+                    <summary></summary>
+                    <div class="mode-cost-body"></div>
+                </details>
             </div>
 
             <!-- План дома — одно место загрузки плана: из него комнаты уходят в расчёт
@@ -958,10 +962,11 @@
                 style="margin: 0 0 15px; padding: 10px 0; gap: 10px; align-items: center; border-top: 1px dashed var(--border); border-bottom: 1px dashed var(--border); display: none;">
                 <span style="display: flex; flex-direction: column; gap: 2px; min-width: 0;">
                     <span class="lbl">План дома</span>
+                    <span id="plan_local_note" hidden role="status">Изображение плана осталось в этом браузере. Чтобы загрузить его на сервер, откройте план снова после входа и восстановления связи.</span>
                     <span id="plan_row_sum" style="font-size: 11px; line-height: 1.35; color: var(--text-sec);"></span>
                     <!-- Комнаты, где приборов и тёплого пола не хватает на теплопотери —
                          app.updatePlanRowWarn, клик по названию ведёт к карточке комнаты -->
-                    <span id="plan_row_warn" style="font-size: 11px; line-height: 1.4; color: #b45309; display: none;"></span>
+                    <span id="plan_row_warn" style="font-size: 11px; line-height: 1.4; color: var(--text-main); display: none;"></span>
                     <a id="plan_row_manual" href="#" onclick="app.goProjectStep('rooms'); return false;"
                         style="font-size: 11px; line-height: 1.35; color: var(--text-sec); display: none;">или ввести комнаты вручную</a>
                 </span>
@@ -4194,6 +4199,10 @@
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
             <span>Смета</span>
         </div>
+        <button type="button" class="mob-nav-item" id="mob_ai_fill" aria-label="Открыть ИИ-помощника" onclick="app.openGeminiChatModal()">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M10 4l2.4 6.6L19 13l-6.6 2.4L10 22l-2.4-6.6L1 13l6.6-2.4zM19 1v7m-3.5-3.5h7"/></svg>
+            <span>Помощник</span>
+        </button>
         <div class="mob-nav-item" id="mob_nav_profile" onclick="app.switchMobileTab('profile')">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
             <span>Профиль</span>

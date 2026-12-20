@@ -8611,7 +8611,7 @@ function saveAll() {
   var full = writeLocal(true);
   if (!full && !writeLocal()) {
     alert('Не удалось сохранить разметку в браузере. Освободите место и попробуйте снова.');
-    return Promise.resolve();
+    return Promise.resolve(false);
   }
   hint('<span class=ok>Сохранено.</span> ' + (full
     ? 'Откройте «Проект» — планы этажей и тёплый пол попадут в комплект.'
@@ -9195,26 +9195,29 @@ function ufhDone() {
   DATA.floors.forEach(function (f) {
     if ((f.zones || []).some(function (z) { return z.type === 'tp'; }) && !f.coll) ufhAutoColl(f);
   });
-  saveAll();
-  (function wait() {
-    if (upState && upState.run) {
-      hint(uploadStatus());
-      setTimeout(wait, 300);
-      return;
-    }
-    // Не ушло — из окна всё равно должен быть выход: второе нажатие
-    // возвращает к смете, разметка уже в браузере (картинку в смете
-    // увидят, когда план уйдёт на сервер со следующим сохранением).
-    // сервер подложек выключен надолго (begetDown): второе нажатие ничего не изменит, сразу возвращаем в смету
-    if (upState && upState.err && !ufhDone.retried && !begetDown()) {
-      ufhDone.retried = true;
-      hint('<b>План не ушёл на сервер:</b> ' + upState.err + '. Разметка сохранена в браузере. ' +
-        'Нажмите ещё раз — вернётесь к смете; картинка плана уйдёт на сервер, когда откроете план снова.');
-      return;
-    }
-    ufhDone.retried = false;
-    ufhPost(true);
-  })();
+  if (ufhDone.saving) return;
+  ufhDone.saving = true;
+  saveAll().then(function (saved) {
+    if (saved === false) { ufhDone.saving = false; return; }
+    (function wait() {
+      if (upState && upState.run) {
+        hint(uploadStatus());
+        setTimeout(wait, 300);
+        return;
+      }
+      var localOnly = DATA.floors.some(function (f) {
+        return !f.blank && f.img && f.img.indexOf('data:') === 0;
+      });
+      // Разметка могла поместиться без подложки. Не закрываем окно с единственной копией.
+      if (localOnly && !writeLocal(true)) {
+        ufhDone.saving = false;
+        alert('Разметка сохранена, но изображение не поместилось в браузере. Освободите место или повторите загрузку при подключении к сети.');
+        return;
+      }
+      ufhPost(true, localOnly);
+      ufhDone.saving = false;
+    })();
+  });
 }
 
 /**
@@ -9222,10 +9225,10 @@ function ufhDone() {
  * этим — итог мастера одной строкой: калькулятор покажет его в строке
  * «План дома», чтобы было видно, что изменилось.
  */
-function ufhPost(done) {
+function ufhPost(done, localOnly) {
   try {
     if (window.parent && window.parent !== window)
-      window.parent.postMessage({ type: 'hc-ufhplan', done: !!done, sum: wzSummary().plain }, location.origin);
+      window.parent.postMessage({ type: 'hc-ufhplan', done: !!done, localOnly: !!localOnly, key: planKey(), sum: wzSummary().plain }, location.origin);
     else if (done) hint('<span class=ok>Сохранено.</span> Вернитесь в калькулятор — раскладка появится в смете.');
   } catch (e) {}
 }
