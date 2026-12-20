@@ -84,7 +84,7 @@ window.AntiFraud = (() => {
             return query.order(key);
         }, alive);
         const [users, hits, sessions, payments] = await Promise.allSettled([
-            all('users', 'id,first_name,last_name,middle_name,username,email,phone,created_at,account_type', 'id'),
+            all('users', 'id,first_name,last_name,middle_name,username,email,phone,created_at,account_type,auth_user_id,is_test,tour_done_at', 'id'),
             all('device_hits', 'visit,user_id,device_id,ip,at', 'visit', 'at'),
             all('user_sessions', 'id,user_id,device', 'id', 'started_at'),
             readAll(() => db.rpc('unconfirmed_payments', {p_days:0}, {count:'exact'})
@@ -96,6 +96,109 @@ window.AntiFraud = (() => {
         result.noHits = hits.status === 'rejected';
         result.noSessions = sessions.status === 'rejected';
         return result;
+    }
+
+    // Сравниваем только прямые пары. Общая сеть сама по себе не связывает людей.
+    function observeTrials(users, hits, events, payments, estimates, actions, currentDays) {
+        const real = users.filter(u => !u.is_test);
+        const { shared, histories } = analyze(real, hits.filter(h => h.device_id?.trim()), []);
+        const pairs = new Map(), profiles = new Map();
+        for (const g of shared) {
+            if (g.kind === 'ip') continue;
+            const ids = [...g.members.keys()].sort();
+            for (let i = 0; i < ids.length; i++) {
+                for (const right of ids.slice(i + 1)) {
+                    const left = ids[i], key = left + ':' + right;
+                    if (!pairs.has(key)) pairs.set(key, { ids:[left,right], reasons:new Set() });
+                    pairs.get(key).reasons.add(g.kind);
+                    for (const id of [left,right]) if (!profiles.has(id)) profiles.set(id, {
+                        user:g.members.get(id).user, events:[], payments:[], trials:[], other:0,
+                        saved:new Set(), exported:new Set(), printed:0, excel:0, pdf:0, sent:0, paid:0, rub:0
+                    });
+                }
+            }
+        }
+        const byId = new Map(profiles), byEmail = new Map();
+        const mail = s => (s || '').trim().toLowerCase();
+        for (const u of users) {
+            if (u.auth_user_id) byId.set(u.auth_user_id,profiles.get(u.id));
+            const email = mail(u.email);
+            if (email) byEmail.set(email,byEmail.has(email) ? null : profiles.get(u.id));
+        }
+        const find = (id,email) => id ? byId.get(id) : byEmail.get(mail(email));
+        for (const e of events) profiles.get(e.user_id)?.events.push(e);
+        for (const p of payments) find(p.user_id,p.email)?.payments.push(p);
+        for (const e of estimates) byId.get(e.user_id)?.saved.add(e.id);
+        for (const a of actions) {
+            const row = find(a.user_id,a.user_email);
+            if (!row) continue;
+            if (a.event === 'sent') { row.sent++; continue; }
+            if (a.event !== 'printed') continue;
+            row.printed++;
+            if (a.calc_id && !['null','undefined'].includes(a.calc_id)) row.exported.add(a.calc_id);
+            if (a.channel === 'excel') row.excel++;
+            if (a.channel === 'pdf') row.pdf++;
+        }
+        for (const row of profiles.values()) {
+            for (const p of row.payments) if (p.status === 'paid') {
+                row.paid++;
+                row.rub += Number(p.paid_rub ?? p.rub) || 0;
+            }
+            // В старых записях source зависел от магазина. Отбор по сроку
+            // приблизительный, поэтому показываем даты и не принимаем решений.
+            for (const t of row.events) {
+                if (!['granted','returned'].includes(t.kind)) continue;
+                const start = Date.parse(t.changed_at), end = Date.parse(t.now_until);
+                const days = Math.round((end - start) / 86400000);
+                const known = [2,7,14,currentDays].includes(days);
+                const bonus = Math.abs(start - Date.parse(row.user.tour_done_at)) < 5000;
+                const advance = row.payments.some(p => Date.parse(p.grace_until) === end);
+                if (t.kind === 'granted' && !t.paid && !bonus && !advance && known &&
+                    (!t.actor_label || t.actor_label === 'Сам пользователь') &&
+                    Math.abs(end - start - days * 86400000) <= 120000) {
+                    row.trials.push({start,days});
+                } else row.other++;
+            }
+        }
+        const rows = [...pairs.values()].map(pair => {
+            const members = pair.ids.map(id => profiles.get(id)).sort((a,b) =>
+                Date.parse(a.user.created_at) - Date.parse(b.user.created_at));
+            return { members, reasons:[...pair.reasons], count:members.filter(r => r.trials.length).length };
+        }).sort((a,b) => b.count - a.count || b.reasons.length - a.reasons.length);
+        return { rows, real:real.length, covered:real.filter(u => histories.has(u.id)).length, histories };
+    }
+
+    async function loadTrials(db, people, alive) {
+        const read = (table,fields,key='id',filter=q=>q) => readAll(() =>
+            filter(db.from(table).select(fields,{count:'exact'})).order(key),alive);
+        const parts = await Promise.all([
+            read('device_hits','visit,user_id,device_id,ip,at','visit'),
+            read('tariff_events','id,user_id,kind,changed_at,now_until,paid,actor_label','id',
+                q => q.in('kind',['granted','returned'])),
+            read('subscription_payments','id,user_id,email,status,paid_rub,rub,grace_until'),
+            read('estimates','id,user_id'),
+            read('invoice_events','id,user_id,user_email,calc_id,event,channel:meta->>channel','id',
+                q => q.in('event',['printed','sent']))
+        ]);
+        const days = typeof Subscription !== 'undefined' ? Subscription.trialSettings().days : 14;
+        return observeTrials([...people.values()],...parts,days);
+    }
+
+    function trialCard(pair,person) {
+        const fmt = t => new Date(t).toLocaleString('ru-RU', {
+            timeZone:'Europe/Moscow', dateStyle:'short', timeStyle:'short'
+        });
+        const status = ['Пробных не найдено','Пробный на одном аккаунте','Возможный повтор'][pair.count];
+        return `<section class="af-box"><div class="af-row"><strong>${status}</strong>
+            ${pair.reasons.map(k => '<span class="af-badge">' + kinds[k] + '</span>').join('')}</div>
+            ${pair.members.map(r => person(r.user) + `
+                <div class="af-note"><strong>Пробных · ${r.trials.length}</strong>
+                ${r.trials.map(t => fmt(t.start) + ' МСК (' + t.days + ' дн.)').join(' · ')}
+                · Прочих выдач Профи · ${r.other}<br>
+                Сохранено смет · ${r.saved.size} · Выгружено разных расчётов · ${r.exported.size}<br>
+                Выгрузок · ${r.printed} (PDF / печать · ${r.pdf}, Excel · ${r.excel}, без формата · ${r.printed-r.pdf-r.excel})
+                · Отправок · ${r.sent}<br>
+                Подтверждённых оплат · ${r.paid} · ${r.rub.toLocaleString('ru-RU')} ₽</div>`).join('')}</section>`;
     }
 
     const css = `<style>
@@ -228,6 +331,7 @@ window.AntiFraud = (() => {
         }
         function render() {
             if (!data || !root.isConnected || !allowed()) return;
+            root.querySelector('select').disabled = state.kind === 'trials';
             const { people, histories, missing, appMissing, total, noHits, noSessions } = data;
             const selected = people.get(state.userId);
             const q = state.query.trim().toLowerCase();
@@ -245,7 +349,46 @@ window.AntiFraud = (() => {
                 (!q || ids.has(r.user_id) || [r.email,r.id,r.user_id].some(v => v?.toLowerCase().includes(q))));
             const badges = tab('all','Все группы',groups.length) + Object.keys(kinds).map(k =>
                 tab(k, kinds[k], groups.filter(g => g.kind === k).length)).join('') +
+                '<button type="button" data-kind="trials" aria-pressed="' + (state.kind === 'trials') + '">Пробные периоды</button>' +
                 tab('payments','Неподтверждённые оплаты',data.payments ? payments.length : '—');
+            if (state.kind === 'trials') {
+                const header = '<div class="af-tabs">' + badges + '</div>' +
+                    (state.userId ? '<button type="button" data-action="reset">Все аккаунты</button>' : '');
+                if (!data.trials) {
+                    output.innerHTML = header + (data.trialError ?
+                        '<p role="alert">Не удалось сверить пробные периоды. Нажмите «Обновить».</p>' :
+                        '<p>Сверяем выдачи, сметы и оплаты…</p>');
+                    if (!data.trialError && !data.loadingTrials) {
+                        const current = data;
+                        current.loadingTrials = true;
+                        const alive = () => current === data && root.isConnected && allowed();
+                        loadTrials(db,people,alive).then(report => {
+                            if (alive()) { current.trials = report; render(); }
+                        }, () => {
+                            if (alive()) { current.trialError = true; render(); }
+                        });
+                    }
+                    return;
+                }
+                const report = data.trials;
+                const pairs = report.rows.filter(p => (!state.userId || p.members.some(r => r.user.id === state.userId)) &&
+                    (!q || p.members.some(({user:u}) => matches(u) || mailbox(u.email).includes(q) ||
+                        report.histories.get(u.id)?.some(h => [h.device_id,h.ip].some(v => v?.toLowerCase().includes(q))))));
+                output.innerHTML = header +
+                    `<div class="af-box"><strong>Возможных повторов · ${pairs.filter(p => p.count === 2).length} из ${pairs.length} пар</strong>
+                    <div class="af-note">Проверено аккаунтов без тестовых · ${report.real}. С ID устройства · ${report.covered}.
+                    Весь доступный журнал, независимо от периода визитов. Совпадения только по IP сюда не входят.</div>
+                    <details><summary>Как считаем</summary><p class="af-note">
+                    В паре должны совпасть устройство, телефон из анкеты или почта с учётом алиасов. Это не доказывает, что владелец один.
+                    Возможный повтор означает, что на обоих аккаунтах есть выдача на типичный пробный срок.
+                    Исключаем известные бонусы за обучение, авансы, оплаты и выдачи с известным другим автором.
+                    В старых записях причина приблизительная. Данные устройств могут быть неполными.
+                    За всё время считаем сохранённые в базе сметы без удалённых, разные ID выгруженных расчётов, действия печати и экспорта,
+                    отправки и подтверждённые в журнале платежи. Одно действие не гарантирует скачивание файла.</p></details></div>` +
+                    (pairs.slice(0,limit).map(p => trialCard(p,person)).join('') || '<p>Совпадений по выбранным условиям нет.</p>') +
+                    (pairs.length > limit ? '<button type="button" data-action="more">Показать ещё</button>' : '');
+                return;
+            }
             if (state.kind === 'payments') {
                 const pending = payments.filter(r => r.status === 'requested').length;
                 output.innerHTML = '<div class="af-tabs">' + badges + '</div>' +
@@ -313,7 +456,7 @@ window.AntiFraud = (() => {
         input.oninput = () => {
             state.query = input.value;
             state.userId = null;
-            if (state.kind !== 'payments') state.kind = 'all';
+            if (!['payments','trials'].includes(state.kind)) state.kind = 'all';
             limit = 20;
             render();
         };
@@ -336,5 +479,5 @@ window.AntiFraud = (() => {
         };
         reload();
     }
-    return { mount, analyze, load, paymentPermission };
+    return { mount, analyze, load, paymentPermission, observeTrials };
 })();
