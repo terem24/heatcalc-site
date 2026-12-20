@@ -291,12 +291,14 @@
   function windowKind(bar, W, H, m, hz, mask) {
     if (mask && mask.dl) return vecWindowKind(mask, hz);
     return function (c, t, g0, g1) {
-      var rows = 0, half = Math.max(1, Math.round(t / 2));
+      var rows = 0, inBand = false, half = Math.max(1, Math.round(t / 2));
       for (var y = Math.round(c) - half - 1; y <= Math.round(c) + half + 1; y++) {
         if (y < 0 || y >= H) continue;
         var dark = 0, n = 0;
         for (var x = g0; x <= g1; x++) { n++; if (bar[y * W + x]) dark++; }
-        if (n && dark / n >= 0.7) rows++;
+        var line = n > 0 && dark / n >= 0.7;
+        if (line && !inBand) rows++;
+        inBand = line;
       }
       return rows >= 2 ? 'win' : 'door';
     };
@@ -312,9 +314,18 @@
         if (ov <= 0) return;
         var lv = null;
         levels.forEach(function (v) { if (Math.abs(v.a - l.a) < 0.9) lv = v; });
-        if (!lv) levels.push({ a: l.a, cov: ov }); else lv.cov += ov;     
+        if (!lv) { lv = { a: l.a, parts: [] }; levels.push(lv); }
+        lv.parts.push([Math.max(l.s,a), Math.min(l.e,b)]);     
       });
-      return levels.filter(function (v) { return v.cov >= need; }).length >= 2 ? 'win' : 'door';
+      
+      return need > 0 && levels.filter(function (v) {
+        var end = a, total = 0;
+        v.parts.sort(function (p,q) {return p[0]-q[0];}).forEach(function (part) {
+          total += Math.max(0, part[1] - Math.max(end,part[0]));
+          end = Math.max(end,part[1]);
+        });
+        return total >= need;
+      }).length >= 2 ? 'win' : 'door';
     };
   }
 

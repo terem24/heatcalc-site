@@ -555,6 +555,50 @@
     return best;
   }
 
+  
+  
+  function roomWord(text) {
+    var word=text.toLowerCase().replace(/[\s-]/g,'');
+    if (!/^[а-яё]{4,24}$/.test(word)) return '';
+    var matches='холл кухня санузел кладовая кладовка гостиная детская спальня гараж коридор тамбур ванная кабинет котельная техпомещение крыльцо терраса балкон лоджия веранда лестница'.split(' ').filter(function(name){
+      var limit=word.length>=10 ? 2 : word.length>=6 ? 1 : 0;
+      if (Math.abs(word.length-name.length)>limit) return false;
+      var prev=Array.from({length:name.length+1},function(_,i){return i;});
+      for (var i=0;i<word.length;i++) {
+        var row=[i+1];
+        for (var j=0;j<name.length;j++) row.push(Math.min(prev[j+1]+1,row[j]+1,prev[j]+(name[j]!==word[i])));
+        prev=row;
+      }
+      return prev[name.length]<=limit;
+    });
+    return matches.length===1 ? matches[0] : '';
+  }
+  
+  
+  async function recoverColorArea(c,line,region) {
+    var r=line.row,h=r.b-r.y,cx=(r.x+r.r)/2,x=cx-h*2.15,y=r.b+1;
+    if (!region.bands.some(function(b){return x>b.l && x+h*4.3<b.r && y>b.top && y+h*1.7<b.bottom;})) return '';
+    var worker=await getWorker('rus'), best='';
+    for (var stretch of ('filter' in document.createElement('canvas').getContext('2d') ? [1.32,1.65] : [1.32,1.4])) {
+      var strip=document.createElement('canvas');
+      strip.width=Math.max(450,Math.ceil(4.3*h*4*stretch)+24,Math.ceil((r.r-r.x+4)*3*stretch)+24);strip.height=Math.max(200,Math.ceil(h*6.8)+111);
+      var g=strip.getContext('2d');
+      g.fillStyle='white';g.fillRect(0,0,strip.width,strip.height);
+      g.filter='grayscale(1) contrast(1.7)';
+      g.drawImage(c,r.x-2,r.y-2,r.r-r.x+4,h+4,10,9,(r.r-r.x+4)*3*stretch,(h+4)*3);
+      g.drawImage(c,x,y,4.3*h,1.7*h,10,99,4.3*h*4*stretch,1.7*h*4);
+      var res=await worker.recognize(strip,{tessedit_pageseg_mode:'6',tessedit_char_whitelist:''},{blocks:true});
+      var rows=readLines(res).filter(function(l){return l.bbox.y0>90;});
+      if (rows.length!==1) return '';
+      var text=rows[0].text.trim().replace(/\s/g,'').replace(',','.');
+      if (!/^\d{1,3}(\.\d{1,2})?[мm][2²]$/i.test(text)) return '';
+      text=text.replace(/[мm][2²]$/i,'');
+      if (best && best!==text) return '';
+      best=text;
+    }
+    return best;
+  }
+
   async function filledRooms(c,scale) {
     var regions=fills(c);
     if (regions.length<3) return null;
@@ -563,12 +607,22 @@
     if (!measured || (scale && scale.ppm && Math.abs(scale.ppm/measured.ppm-1)>0.055)) return null;
     var lines=await draftWords(c,true), reliable=0;
     function center(l) {return [(l.row.x+l.row.r)/2,(l.row.y+l.row.b)/2];}
+    var misses=[];
     regions.forEach(function (r) {
       var inside=lines.filter(function(l) {
         var p=center(l);
         return r.bands.some(function(b){return p[0]>b.l && p[0]<b.r && p[1]>b.top && p[1]<b.bottom;});
       });
       var areas=inside.filter(function(l){return /^\d{1,3}([.,]\d{1,2})?\s*[мm]\s*[²2]$/i.test(l.text);});
+      var titles=inside.filter(function(l){return !!roomWord(l.text);});
+      if (titles.length===1) {
+        var word=roomWord(titles[0].text);
+        if (/^(крыльцо|терраса|балкон|лоджия|веранда|лестница)$/.test(word)) {
+          r.checkKind=word;
+          return;
+        }
+        if (!areas.length) misses.push({region:r,title:titles[0],word:word});
+      }
       if (areas.length!==1) return;
       var label=areas[0], xy=center(label);
       var names=inside.filter(function(l){
@@ -586,6 +640,16 @@
       reliable++;
     });
     if (reliable<2) return null;
+    for (var item of misses.slice(0,4)) {
+      var raw=await recoverColorArea(c,item.title,item.region).catch(function(){return '';});
+      if (!raw) continue;
+      var value=Number(raw), area=item.region.px/(measured.ppm*measured.ppm);
+      if (!raw.includes('.') && value>=10 && Math.abs(value/10/area-1)<0.06) value/=10;
+      if (value>=0.9 && value<=300 && Math.abs(value/area-1)<0.06) {
+        item.region.suggest=value;
+        item.region.checkKind=item.word;
+      }
+    }
     
     
     for (var j=0;j<regions.length;j++) for (var k=0;k<j;k++) {
