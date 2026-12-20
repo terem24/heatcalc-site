@@ -212,27 +212,53 @@ window.AntiFraud = (() => {
             let device = null, power = null;
             try { device = window.SessionTrack?.deviceId() || null; } catch (_) {}
             try { power = finite(app.getHouseHeatLoss()); } catch (_) {}
-            const items = new Map();
-            for (const it of app.currentEquipmentList || []) {
-                const code = String(it?.originalId || it?.id || '').slice(0,100);
-                if (!code) continue;
-                const line = items.get(code) || [code,0,0];
-                const qty = finite(it.q) ?? 1;
-                line[1] += qty;
-                line[2] += finite(it.sum) ?? qty * (finite(it.price) || 0);
-                items.set(code,line);
-            }
             const info = {
                 area:finite(s.area), floors:finite(s.floors), mat:finite(s.mat), power,
                 city:String(s.selectedCity?.name || '').trim().slice(0,90), climate:finite(s.region),
                 type:s.objectType === 'flat' ? 'flat' : 'house',
                 eq:finite(app.lastEqSum), works:finite(app.lastWorksSum),
                 showEq:!!opts.eq, showWorks:!!opts.works, version:finite(s.kpVersion),
-                count:items.size
+                count:0, uniqueCount:0
             };
             return {p_user:s.tgUser.id, p_event:id, p_calc:String(s.calc_id), p_channel:channel,
-                p_device:device, p_snapshot:{info, items:[...items.values()],objectOpen:app.objectProState() === 'open'}};
+                p_device:device, p_snapshot:{info, items:[],objectOpen:app.objectProState() === 'open'}};
         } catch (_) { return null; }
+    }
+
+    
+    
+    function captureRows(observation, equipment, rows) {
+        const snap = observation?.p_snapshot;
+        if (!snap?.info.showEq) return;
+        try {
+            const items = new Map();
+            for (const indices of rows) {
+                for (const index of indices) {
+                    const it = equipment[index];
+                    const code = String(it?.id || it?.originalId || '').slice(0,100);
+                    if (!code) continue;
+                    const line = items.get(code) || [code,0,0];
+                    const qty = finite(it.q) ?? 1;
+                    line[1] += qty;
+                    line[2] += finite(it.sum) ?? qty * (finite(it.price) || 0);
+                    items.set(code,line);
+                }
+            }
+            snap.items = [...items.values()];
+            snap.info.count = rows.length;
+            snap.info.uniqueCount = items.size;
+        } catch (_) {   }
+    }
+
+    function capturePrintRows(observation, clone, equipment) {
+        try {
+            const rows = [];
+            for (const tr of clone.querySelectorAll('tr[data-eq-index]')) {
+                if (tr.matches('.no-print, .hidden-col, .row-opt-out') || tr.style.display === 'none') continue;
+                rows.push([Number(tr.dataset.eqIndex)]);
+            }
+            captureRows(observation, equipment, rows);
+        } catch (_) {   }
     }
 
     async function recordExport(db, payload) {
@@ -313,7 +339,8 @@ window.AntiFraud = (() => {
             ['Объект',v => v.type === 'flat' ? 'Квартира' : v.type === 'house' ? 'Дом' : '—'],['Город / регион',place],
             ['Площадь, м²',v => formatN(v.area)],['Этажей',v => formatN(v.floors)],
             ['Мощность, кВт',v => formatN(v.power)],['Коэф. стен',v => formatN(v.mat)],
-            ['Артикулов',v => formatN(v.count)],['Оборудование, ₽',v => formatN(v.eq)],
+            ['Позиций в файле',v => formatN(v.uniqueCount == null ? null : v.count)],
+            ['Артикулов',v => formatN(v.uniqueCount ?? v.count)],['Оборудование, ₽',v => formatN(v.eq)],
             ['Монтаж, ₽',v => formatN(v.works)]
         ];
         const info = fields.map(([label,fn]) => {
@@ -330,6 +357,7 @@ window.AntiFraud = (() => {
         const sections = [b.showEq && 'оборудование', b.showWorks && 'монтаж'].filter(Boolean).join(' и ') || 'без ценовых разделов';
         return `<article class="af-event"><strong>${dateTime} МСК · ${r.channel==='excel'?'Excel':'PDF / печать'}</strong>
             · КП ${esc(b.version || '—')} · ${sections}
+            ${b.uniqueCount == null ? '<div class="af-note">Старая запись. Артикулы по расчёту до выгрузки.</div>' : ''}
             <div class="af-note">Тариф «${esc(plan)}» · ${accessLabels.get(r.access_kind) || 'Нет данных'}
             <br>Устройство · ${esc(r.device_id || 'нет ID')}</div>${flags}
             <div class="af-values">${info}</div>${details}</article>`;
@@ -708,5 +736,5 @@ window.AntiFraud = (() => {
         };
         reload();
     }
-    return { mount, analyze, load, paymentPermission, observeTrials, captureExport, recordExport, exportHistory, productChanges };
+    return { mount, analyze, load, paymentPermission, observeTrials, captureExport, captureRows, capturePrintRows, recordExport, exportHistory, productChanges };
 })();

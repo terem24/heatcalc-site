@@ -493,7 +493,8 @@
             if (kind === 'item' && placed.length === 1 && cols.length > 1) kind = 'wide';
 
             if (cells.every(function (c) { return !c || !c.text; })) return;   
-            rows.push({ kind: kind, cells: cells });
+            const index = tr.dataset?.eqIndex;
+            rows.push({ kind: kind, cells: cells, indices: index == null ? [] : [Number(index)] });
         });
 
         return { cols: cols, rows: rows };
@@ -645,10 +646,11 @@
             const same = byKey[key];
             if (same && qty !== null && same.qty !== null && price !== null) {
                 same.qty += qty;
+                same.indices.push(...r.indices);
                 same.sum = (same.sum !== null && sum !== null) ? same.sum + sum : null;
                 return;
             }
-            const row = { kind: 'item', cells: cells.slice(), qty: qty, sum: sum };
+            const row = { kind: 'item', cells: cells.slice(), qty: qty, sum: sum, indices: r.indices.slice() };
             byKey[key] = row;
             out.push(row);
         });
@@ -676,6 +678,10 @@
         let data = table ? readTable(table) : null;
         if (data && opts && opts.flat && node.id !== 'heat_loss_table_page') data = flattenRows(data);
         if (!data || !data.rows.length) return null;
+        
+        if (node.id === 'print_eq_clone' && opts?.onEquipment) {
+            opts.onEquipment(data.rows.filter(r => r.kind === 'item').map(r => r.indices));
+        }
 
         const cols = data.cols;
         const n = cols.length;
