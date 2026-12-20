@@ -52,9 +52,25 @@
   }
 
   
+  
+  var partLabels = {
+    "109.99.41.6": "Пресс-зажим H PRANDELLI 16 мм",
+    "109.99.42.0": "Пресс-зажим H PRANDELLI 20 мм",
+    "109.99.42.6": "Пресс-зажим H PRANDELLI 26 мм",
+    "109.99.43.2": "Пресс-зажим H PRANDELLI 32 мм",
+    "160.01.01.6": "Муфта обжимная PRANDELLI 16 мм",
+    "160.01.02.0": "Муфта обжимная PRANDELLI 20 мм",
+    "160.01.02.6": "Муфта обжимная PRANDELLI 26 мм",
+    "160.01.03.2": "Муфта обжимная PRANDELLI 32 мм",
+    "109.80.01.6": "Кольцо уплотнительное PRANDELLI 16 × 2,0 мм",
+    "109.80.02.0": "Кольцо уплотнительное PRANDELLI 20 × 2,0 мм",
+    "109.80.02.6": "Кольцо уплотнительное PRANDELLI 26 × 3,0 мм",
+    "109.80.03.2": "Кольцо уплотнительное PRANDELLI 32 × 3,0 мм"
+  };
   function productName(it) {
     var name = window.HcShortName ? window.HcShortName.of(it) : it.name;
     var sku = it.displaySku || it.id || '';
+    if (/Эко-пресс REMS/i.test(it.name || '') && Object.prototype.hasOwnProperty.call(partLabels, sku)) name = partLabels[sku];
     if (!name && /^SMS-0917-0000(?:0[2-9]|1[0-3])$/.test(sku)) {
       name = 'Коллектор с расходомерами, ' + Number(sku.slice(-2)) + ' вых.';
     }
@@ -74,6 +90,97 @@
   function noPhoto() {
     return '<span class="u-ph ph0" role="img" aria-label="Нет фотографии">' + ico('tool') + '</span>';
   }
+  
+  
+  function namedExample(it, sku) {
+    var name = it.name || '';
+    if (sku === '301' && /QUADRO/i.test(name) && /QV40-1750-5/i.test(name)) return 'analog-stout-quadro-5';
+    if (sku === 'н/д' && /кронштейн/i.test(name) && /7[хx×]180/i.test(name)) return 'analog-rommer-7180';
+    return '';
+  }
+  
+  var exampleSkus = new Set([
+    "4017", "4019", "4050", "4051", "4052",
+    "4063", "12135", "14634", "20410", "20440",
+    "22410", "22440", "22453", "22460", "23440",
+    "23460", "26079", "26082", "28767", "34825",
+    "46778", "47564", "47566", "50715", "50716",
+    "53464", "112725", "115755", "115945", "306257",
+    "333488", "333490", "333493", "333494", "333495",
+    "457111", "475631", "602227", "602272", "620200",
+    "656532", "828015", "828018", "828022", "828028",
+    "828035", "855822", "881835", "881875", "910990",
+    "1181462", "1181463", "1404362", "1407152", "1407153",
+    "1440011", "1440019", "3130004", "3130005", "3870010",
+    "3870030", "6253606", "6505294", "7206401", "7722582",
+    "10004679", "10017685", "10021537", "10026450", "10026881",
+    "10050971", "10051822", "10052038", "10079030", "10081351",
+    "60155090", "67790250", "69182700", "69182701", "141301834",
+    "1531150000", "1831150000", "SCR-6010-000024", "SCR-8125-001500", "SCR-8125-002000",
+    "SCR-8125-700500", "SCR-8125-701000", "SCR-8012-800001", "SCR-8012-700250", "SCR-8012-700500",
+    "SCR-8012-701000", "SCR-8012-800011", "SCR-8012-800021", "SCR-1116-000751", "SCR-8080-800001",
+    "SCR-0080-000045", "SCR-0080-000190", "SCR-8080-000002", "SCR-8080-000004", "SCR-8080-000005",
+    "SCR-8080-000006", "SCR-8080-800002", "SCR-8080-800011", "SCR-8080-800012", "SCR-8080-800021",
+    "SCR-8080-800022", "SDG-0001-002504", "SDG-0003-002504", "SSN4040", "MVA20-1-010-C",
+    "PEXpress 16/20", "PEXpress 25/32", "SFT-0032-001275*", "SFT-0051-000001*", "SFT-0053-000012*",
+    "SFT-0053-000034*", "**SFA-0037-100000", "**SFA-0037-200000", "SVS-0001-003025", "SVS-0001-003032",
+    "SVS-0001-016015", "SVS-0003-008020", "SVS-0003-010020", "SVS-0003-006025", "SVS-0003-008025",
+    "SVS-0003-010025", "SVS-0007-000015", "STE-0004-000133", "SAC-0020-400150", "SAC-0020-400200",
+    "SAC-0022-300000", "SAC-0022-601000", "008-9682", "6105500209", "3.80001",
+    "3.80002", "3.80003", "STW-0002-001500", "STW-0002-002000", "STW-0002-003000",
+    "V42500S", "SIM-1006-801615", "SMN-0010-000015", "RPT-0003-060100", "WGN",
+    "RDG-0019-000006", "RDG-0019-000007", "RDG-0019-000008", "RCA-0080-100090", "RCA-8125-002000",
+    "px_Ниппель межсекционный 1\" (ALPHA, VEGA)", "px_Комплект из 4-х прокладок O-Ring 1\" для ", "*SFA-0031-000025", "RSP-1003-000007", "RSP-1004-000007",
+    "RCA-6010-701751", "Global Sebino 2000 6", "VOX – R 500", "px_KIT 1/2 Присоединительный набор для ради", "px_KIT 3/4 Присоединительный набор для ради",
+    "px_Переходник с прокладкой 1/4'' (SN - левы", "px_Клапан выпуска воздуха автомат (левый 1\"", "px_Кронштейн с дюбелем 195 мм (цвет cod.07 ", "px_Кронштейн с дюбелем 195 мм (цвет cod.08 ", "D105203701 03",
+    "D205203702", "KMT71405951", "KMT71405981", "MT71414061", "MT71414031",
+    "MT71414051", "MT76785890", "3.030033", "3.030034", "GCBY6KYA",
+    "GCBY8KYA", "GCBY9KYA", "GCBG82YA", "GCBG92YA", "05.59.214",
+    "M27409.3", "M45101.762", "M66832.36WIRU", "M45890.5EARU", "M45841.5EARU",
+    "M45811.20", "M45811.30", "M66814.36WI", "M60364.503", "SP8041",
+    "M61840", "M61851", "M61861", "M61855.4", "M61810.83",
+    "M61840.10", "M66625.2", "M43.550D", "M66306.384", "RP-3",
+    "ec01043", "25М/125/40/3", "25М/125/40/5", "25М/125/40/6", "25М/125/40/7",
+    "32М/125/50/2", "32М/125/50/4", "32М/125/50/5", "25М/125/40/2+1", "25М/125/40/3+1",
+    "25М/125/40/3+2", "25М/125/40/4+1", "25М/125/40/4+2", "25М/125/40/4+3", "25М/125/40/5+2",
+    "32М/125/50/4+3", "25М/125/40/2D", "25М/125/40/3D", "25М/125/40/4D", "25М/125/40/5D",
+    "32М/125/40/4D", "32М/125/40/6D", "40F/125/40/9D", "32М/125/40/4+2D", "carbo.15.41",
+    "carbo.40.41", "hydro.40", "1-2-1205-0007", "1-2-2702-0076", "0-16-2450",
+    "0-16-2556", "XF70", "px_Кольцо уплотнительное на штуцер", "*ОГС15932", "6136001030",
+    "109.99.41.6", "109.99.42.0", "109.99.42.6", "109.99.43.2", "160.01.01.6",
+    "160.01.02.0", "160.01.02.6", "160.01.03.2", "109.80.01.6", "109.80.02.0",
+    "109.80.02.6", "109.80.03.2", "*ARL1300320", "*ARL1300430", "*ARL2400434",
+    "*ARL2103101", "*ARL2103202", "*ARL2104202", "*ARL2104303", "*ARL2110404",
+    "*ARL3803100", "SNK020KLXX", "SNK020KPXX", "SNKP020XXX", "SNKK020XXX",
+    "SKS040P20X", "SNSI06325X", "9000006320", "9000006325", "9000006332",
+    "9000006340", "9000006350", "9000050112", "9822200020", "9888002012",
+    "9888002034", "9888002534", "9888002501", "9300322025", "9000004040",
+    "9000001140", "11331693200", "11331793180", "11331893100", "11380621001",
+    "AM101/1120-3:1 M71-VE-01", "AM101/1120-4:1 M570-VE-01", "AM101/1120-4:1 M571-VE-01", "AM101/1120-4:1 M578-VE-01", "AM101/1120-4:1 M670-VE-01",
+    "AM101/1120-4:1 M671-VE-01", "AM101/1120-4:1 M678-VE-01", "V0056-ND", "140901534*", "SSFL1501/2NEF",
+    "526005.С", "ZHWC DR TK", "22110.I.B", "ZB-050", "ZB-110",
+    "WE-136504", "26081T", "03300019", "03300024", "03300029",
+    "LD 47.142.1.15P", "LD 47.142.1.20P", "LD 47.241.1.15P", "LD 47.306.25 W", "LD 47.241.1.15PW",
+    "LD 47.241.1.20PW", "LD 47.242.1.15PW", "LD 47.242.1.20PW", "LD 44.345.15", "LD 46.526.1.15",
+    "LD 44.352.15.20", "LD 58.110.1.15 M02", "LD 58.110.1.20", "LD 58.100.25", "LD 58.110.1.32",
+    "FA 2389 12300", "FA 2389 12600", "6533008R", "EFXT1102ACU*", "EPRADH2/0B",
+    "*EFRM2014/8TKRAL", "*EFRP2011/6TKRAL", "*EFRM3013/2TKRAL", "EFXR2015SU*", "**BCA-PB25/2,3",
+    "FV+RH 90A25-FPC PE", "FV+RH200A90-FPC PE", "*4640107333708", "1/2", "BR-ABF-SS",
+    "px_MiniPlus-FF06, промываемый фильтр тонкой", "Т1000ФК2З", "px_MANIERO-295 71 М Пульт управления QA/50B", "px_MANIERO-295 72 QA/60С-пульт управления д", "px_MANIERO-295 73 QA/61С-пульт управления д",
+    "px_MANIERO-295 74 Пульт управления QA/62С 0", "px_LWR002527013 Кабельная муфта GT-2 4-6 mm", "px_LWR002527012 Кабельная муфта GPS-1.3M (4", "px_SPERONI7105986 Реле откл. при пониженном", "px_SPRN007104269 Шланг в металлической опле",
+    "px_SPRN007108207 Шланг в металлической опле", "px_SPRN007108201 Шланг сантехнический 1\" M/", "px_SPRN007108202 Шланг сантехнический 1\" M/", "px_SPRN007108203 Шланг сантехнический 1 1/4", "px_SPRN007108204 Шланг сантехнический 1 1/4",
+    "К+22030Р", "100037094300", "TI-900", "MB10110045V4", "ПромПульс",
+    "MB2021040010R",
+  ]);
+  function exampleSku(it) {
+    var sku = String(it.displaySku || it.id || '');
+    if ((it.imgRef && it.imgRef !== sku) || (it.imgId && it.imgId !== sku)) return '';
+    return exampleSkus.has(sku) ? sku : namedExample(it, sku);
+  }
+  function photoCaption(it, fallback) {
+    var brand = esc(it.brand || fallback || '');
+    return exampleSku(it) ? (brand ? brand + ' · ' : '') + 'Фото аналога' : brand;
+  }
   function imgHtml(it) {
     
     var sku = it.displaySku || it.id || '';
@@ -82,7 +189,7 @@
     if (/^SSC-0004-(?:000045|000067|000810|001112|001316|001718|001920)$/.test(sku)) {
       cabinet = sku.replace('SSC-0004-', 'SCC-0001-');
     }
-    var ids = [cabinet, it.imgRef, it.imgId, it.displaySku, it.id].map(function (id) {
+    var ids = [cabinet, exampleSku(it), it.imgRef, it.imgId, it.displaySku, it.id].map(function (id) {
       return id === 'МУ-25М' ? 'ASKON-MU-25M' : id;
     }).filter(function (id) {
       return id && id !== 'нет' && !/^(rec|custom|user)_/.test(id);
@@ -373,7 +480,7 @@
       var tiles = shelf.map(function (entry) {
         var it = entry[1]; if (!it) return '';
         return '<div class="u-tile">' + imgHtml(it) + '<div><div class="u-tn">' + entry[0] + '</div>' +
-          '<div class="u-tb">' + esc(it.brand || 'STOUT') + '</div><div class="u-tp">' + rub(it.price) + '</div></div></div>';
+          '<div class="u-tb">' + photoCaption(it, 'STOUT') + '</div><div class="u-tp">' + rub(it.price) + '</div></div></div>';
       }).join('');
       var chips = [
         ['160 м², газ, радиаторы', 'Дом 160 м² в Подмосковье, газ, радиаторы, бойлер 150 л'],
@@ -472,7 +579,7 @@
         '<div class="u-total d">' + rub(mon ? r.total : r.eq) + '</div>' +
         '<div class="u-sub" style="font-size:14px">' + (mon ? 'Оборудование ' + rub(r.eq) + ' · Монтаж ' + rub(r.works) : 'Монтажа в вашем регионе пока нет') + '</div>' +
         '<div class="u-list" style="margin-top:16px">' + top.map(function (it) {
-          return '<div class="u-pr">' + imgHtml(it) + '<div class="u-pmeta"><div class="u-pn">' + productName(it) + '</div><div class="u-sub">' + esc(it.brand || '') + (it.q > 1 ? ' · ' + it.q + ' ' + esc(it.unit || 'шт') : '') + '</div></div><div class="u-ps">' + rub(it.sum) + '</div></div>';
+          return '<div class="u-pr">' + imgHtml(it) + '<div class="u-pmeta"><div class="u-pn">' + productName(it) + '</div><div class="u-sub">' + photoCaption(it) + (it.q > 1 ? ' · ' + it.q + ' ' + esc(it.unit || 'шт') : '') + '</div></div><div class="u-ps">' + rub(it.sum) + '</div></div>';
         }).join('') +
         (r.items.length > 4 ? '<div class="u-sub" style="padding-top:8px">Ещё ' + (r.items.length - 4) + ' позиций</div>' : '') + '</div>' +
         '<button type="button" class="u-cta" onclick="UI2.go(3)">Открыть смету</button>';
@@ -558,7 +665,7 @@
         var shown = showAll ? list : list.slice(0, 3);
         var rows = shown.map(function (it) {
           return '<div class="u-rw">' + imgHtml(it) + '<div class="u-pmeta"><div class="u-pn">' + productName(it) + '</div>' +
-            '<div class="u-sub">' + esc(it.brand || '') + '</div></div><span class="u-val">' + esc(it.q || 1) + ' ' + esc(it.unit || 'шт') +
+            '<div class="u-sub">' + photoCaption(it) + '</div></div><span class="u-val">' + esc(it.q || 1) + ' ' + esc(it.unit || 'шт') +
             '<b class="u-ps" style="min-width:96px;text-align:right;color:var(--u-text)">' + rub(it.sum) + '</b></span></div>';
         }).join('');
         if (list.length > 3 && !showAll) rows += '<div class="u-rw u-more" onclick="UI2.openSec(' + gi + ')">Ещё ' + (list.length - 3) + ' позиций<span class="u-val">›</span></div>';
@@ -849,7 +956,7 @@
       });
       var html = groups.map(function (g) {
         var rows = g.items.map(function (x) {
-          return '<div class="u-rw">' + imgHtml(x) + '<div class="u-pmeta"><div class="u-pn">' + productName(x) + '</div><div class="u-sub">' + esc(x.brand) + '</div></div>' +
+          return '<div class="u-rw">' + imgHtml(x) + '<div class="u-pmeta"><div class="u-pn">' + productName(x) + '</div><div class="u-sub">' + photoCaption(x) + '</div></div>' +
             '<span class="u-val">' + esc(x.q) + ' ' + esc(x.unit) + '<b class="u-ps" style="min-width:96px;text-align:right;color:var(--u-text)">' + rub(x.sum) + '</b></span></div>';
         }).join('');
         return '<div class="u-cap"><span>' + esc(g.title) + '</span><span style="margin-left:auto">' + rub(g.sum) + '</span></div><div class="u-grp u-sec">' + rows + '</div>';
