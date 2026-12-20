@@ -860,7 +860,7 @@ const PayReadiness = {
             ${!f.registered ? '<div class="ad-sub">За этот период новых регистраций нет.</div>' : ''}
             <div class="pr-extra">Сохранили смету <b>${this.stageButton('saved','Сохранили смету',f.saved)}</b> · Ждут проверки оплаты <b>${this.stageButton('pending','Ждут проверки оплаты',f.pending)}</b></div>
             ${f.clicks != null && f.paid != null ? `<div class="pr-extra">Открыли форму без оплаты <b>${this.stageButton('unpaid','Открыли форму без оплаты',stages.unpaid.size)}</b></div>` : ''}
-            <div class="ad-sub">Переходы в банк, QR и экспорт учитываются с версии 20.01. Шаги могут пересекаться. Показ QR не означает оплату. До 19.12 пробы видны по сохранённым сметам.</div>
+            <div class="ad-sub">Переходы в банк, показ QR-кода и экспорт учитываются с версии 20.03. Шаги могут пересекаться. Показ QR не означает оплату. До 19.12 пробы видны по сохранённым сметам.</div>
             <div class="pr-extra">${f.clicks==null?'':'Печать, выгрузка или создание ссылки за период '+this.stageButton('issued','Запустили экспорт или создали ссылку',stages.issued.size)}</div>
             ${f.clicks === null ? '<div class="ad-warn">Журнал нажатий недоступен. Обновите отчёт.</div>' : ''}
             ${r ? `<div class="pr-revenue"><div><b>Оплаты за период</b><div class="ad-sub">Включая тех, кто зарегистрировался раньше</div></div>
