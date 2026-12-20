@@ -1130,6 +1130,7 @@
         if (numbered) {
           var anchors = await dottedMarks(raster, grid, numbered, recognize);
           return { rows: numbered.rows, total: numbered.total, numberedGrid: true, anchors: anchors,
+            tableBox: [grid.columns[0], grid.rows[0][0], grid.columns[3], grid.rows[grid.rows.length - 1][1]],
             width: canvas.width, height: canvas.height };
         }
       }
