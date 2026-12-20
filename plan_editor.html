@@ -3813,11 +3813,12 @@ function autoRooms() {
   // перечитываем по кускам плана в большем разрешении и запускаем поиск заново
   var bigN = rooms.filter(function (r) { return r.m2 > 4; }).length;
   if (SCAN_READ[cur] && !SCAN_BUSY[cur] && !REREAD[cur] && labs.length < bigN) {
-    var fiR = cur, was0 = labs.length;
+    var fiR = cur, was0 = labs.length, loadId = LOAD_TOK[cur], original = F();
     REREAD[fiR] = 1;
     hint('Подписей площадей прочитано ' + was0 + ', а контуров крупнее 4 м² — ' + bigN + '. Перечитываю план по частям, в большем разрешении…');
     scanBox(true, 'Перечитываю подписи по частям');
     rereadLabels(fiR).then(function (fresh) {
+      if (LOAD_TOK[fiR] !== loadId || DATA.floors[fiR] !== original) return;
       scanBox(false);
       var arr = PDF_AREAS[fiR] || (PDF_AREAS[fiR] = []);
       fresh.forEach(function (l) { arr.push(l); });
@@ -4718,56 +4719,85 @@ function scanBox(on, label) {
   scanTimer = setInterval(tick, 500);
 }
 
+// Меняем только копию для сети. Координаты ответа остаются в системе исходного плана.
+function planScanImage(c, compact) {
+  var k = Math.min(1, (compact ? 1120 : 1600) / Math.max(c.width, c.height));
+  var t = document.createElement('canvas');
+  t.width = Math.max(1, Math.round(c.width * k)); t.height = Math.max(1, Math.round(c.height * k));
+  var g = t.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, t.width, t.height); g.drawImage(c, 0, 0, t.width, t.height);
+  var url = t.toDataURL('image/webp', compact ? 0.70 : 0.86);
+  // Стараемся уместить простую схему с заголовками в 16 КБ, не уменьшая шрифт.
+  if (!compact && url.length > 15000 && url.length < 24000 && url.indexOf('data:image/webp;') === 0) {
+    var smaller = t.toDataURL('image/webp', 0.74);
+    if (smaller.length < url.length) url = smaller;
+  }
+  // Браузер без кодировщика WebP отдаёт PNG. Не выдаём его за WebP.
+  if (url.indexOf('data:image/webp;') !== 0) url = t.toDataURL('image/jpeg', compact ? 0.7 : 0.87);
+  var match = /^data:(image\/(?:webp|jpeg|png));base64,/.exec(url);
+  if (!match) throw Error('Не удалось подготовить изображение плана');
+  return { mime_type: match[1], data: url.slice(match[0].length) };
+}
+
 var scanPrompt = 'plan_geometry';
-async function readAreaLabelsFromCanvas(c, label, quiet) {
-  var t0 = Date.now(), result = [];
+async function readAreaLabelsFromCanvas(c, label, quiet, current) {
+  var t0 = Date.now(), result = [], visible = false;
   if (!aiScanOn()) { result.off = true; return result; }
-  var controller = new AbortController(), timer, visible = false;
   try {
     var token = await scanToken();
     if (!token) { result.why = 'нужен вход в аккаунт'; return result; }
     if (!quiet) { scanBox(true, label); visible = true; }
-    timer = setTimeout(function () { controller.abort(); }, 70000);
-    var k = Math.min(1, 1600 / Math.max(c.width, c.height));
-    var t = document.createElement('canvas');
-    t.width = Math.round(c.width * k); t.height = Math.round(c.height * k);
-    var g = t.getContext('2d');
-    g.fillStyle = '#fff'; g.fillRect(0, 0, t.width, t.height); g.drawImage(c, 0, 0, t.width, t.height);
-    var parts = [{ inline_data: { mime_type: 'image/jpeg', data: t.toDataURL('image/jpeg', 0.9).split(',')[1] } },
-      { text: 'Найди подписи площадей и размеры на этом плане.' }];
+    var deadline = Date.now() + 70000;
     var models = ['gemini-3-flash-preview', 'gemini-flash-latest'];
     for (var i = 0; i < models.length; i++) {
-      var promptId = scanPrompt;
-      if (quiet && promptId === 'floor_plan') { result.off = true; break; }
-      var response = await fetch(AREA_READ_URL, {
-        method: 'POST', signal: controller.signal,
-        headers: { 'Content-Type': 'application/json', apikey: AREA_READ_KEY, Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ model: models[i], prompt: promptId, messages: [{ role: 'user', parts: parts }] })
-      });
-      var data = await response.json().catch(function () { return null; });
-      // Версии страницы и Edge Function обновляются независимо. Неизвестный
-      // набор правил сервер отклоняет до обращения к модели и списания квоты.
-      if (response.status === 400 && promptId === 'plan_geometry' && data && data.error === 'Неизвестный набор правил') {
-        scanPrompt = 'floor_plan';
-        i--;
-        continue;
+      if (i) {
+        if (quiet || Date.now() + 3000 >= deadline || !aiScanOn() || (current && !current())) break;
+        scanExtra = 'Повторяю с компактной копией';
+        await new Promise(function (resolve) { setTimeout(resolve, 600); });
       }
-      if (response.ok && data && !data.error) {
-        result = parseAreaReply(data, c.width, c.height);
-        result.noCoordinates = promptId === 'floor_plan';
-        break;
+      if (current && !current()) break;
+      var parts = [{ inline_data: planScanImage(c, i > 0) },
+        { text: 'Найди подписи площадей и размеры на этом плане.' }];
+      var controller = new AbortController();
+      var limit = Math.min(!i && !quiet ? 40000 : 70000, deadline - Date.now());
+      if (limit <= 0) break;
+      var timer = setTimeout(function () { controller.abort(); }, limit);
+      try {
+        var response, data, promptId;
+        // Старый сервер отклоняет неизвестный набор до списания квоты.
+        do {
+          promptId = scanPrompt;
+          if (quiet && promptId === 'floor_plan') { result.off = true; return result; }
+          response = await fetch(AREA_READ_URL, {
+            method: 'POST', signal: controller.signal,
+            headers: { 'Content-Type': 'application/json', apikey: AREA_READ_KEY, Authorization: 'Bearer ' + token },
+            body: JSON.stringify({ model: models[i], prompt: promptId, messages: [{ role: 'user', parts: parts }] })
+          });
+          data = await response.json().catch(function () { return null; });
+          if (response.status !== 400 || promptId !== 'plan_geometry' || !data || data.error !== 'Неизвестный набор правил') break;
+          scanPrompt = 'floor_plan';
+        } while (true);
+        if (response.ok && data && !data.error) {
+          result = parseAreaReply(data, c.width, c.height);
+          result.noCoordinates = promptId === 'floor_plan';
+          if (!result.why) break;
+        } else {
+          result.why = response.status === 401 ? 'нужен вход в аккаунт' :
+            'сервис вернул ошибку ' + response.status + ': ' + String(data && data.error && (data.error.message || data.error) || '').slice(0, 100);
+          // Не повторяем отказ в доступе, исчерпание квоты и ошибку параметров.
+          if (!response.ok && [404, 408, 413, 500, 502, 503, 504].indexOf(response.status) < 0) break;
+        }
+      } catch (e) {
+        result.why = controller.signal.aborted ? 'истекло время ожидания' : 'соединение прервалось';
+      } finally {
+        clearTimeout(timer);
       }
-      result.why = response.status === 401 ? 'нужен вход в аккаунт' :
-        'сервис вернул ошибку ' + response.status + ': ' + String(data && data.error && (data.error.message || data.error) || '').slice(0, 100);
-      if (response.status === 502 || (response.status < 500 && response.status !== 404 &&
-          !(response.status === 429 && data && data.error && data.error.status === 'RESOURCE_EXHAUSTED'))) break;
     }
   } catch (e) {
-    result.why = controller.signal.aborted ? 'нет ответа за 70 с' : 'сервис недоступен';
+    result.why = 'не удалось подготовить запрос';
     console.warn('[plan_editor] подписи площадей:', e && e.message);
   } finally {
-    clearTimeout(timer);
-    if (visible) scanBox(false);
+    if (visible && (!current || current())) scanBox(false);
     result.sec = Math.round((Date.now() - t0) / 1000);
   }
   return result;
@@ -5141,13 +5171,19 @@ function rereadLabels(fi) {
       var g = cv.getContext('2d');
       g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
       g.drawImage(src, ox, oy, cw, ch, 0, 0, cv.width, cv.height);
-      jobs.push(readAreaLabelsFromCanvas(cv, null, true).then(function (labs) {
+      jobs.push(async function () {
+        var labs = await readAreaLabelsFromCanvas(cv, null, true);
         return labs.map(function (l) { return { m2: l.m2, x: (ox + l.x / s) * kx, y: (oy + l.y / s) * ky, name: l.name, scan: true }; });
-      }));
+      });
     });
   });
   var have = PDF_AREAS[fi] || [], near = Math.max(f.w, f.h) * 0.03;
-  return Promise.all(jobs).then(function (res) {
+  // Не запускаем сразу четыре загрузки на одном соединении.
+  var token = LOAD_TOK[fi];
+  return Promise.all(jobs.slice(0, 2).map(function (job) { return job(); })).then(function (first) {
+    if (LOAD_TOK[fi] !== token || DATA.floors[fi] !== f || !aiScanOn()) return [];
+    return Promise.all(jobs.slice(2).map(function (job) { return job(); })).then(function (second) { return first.concat(second); });
+  }).then(function (res) {
     var fresh = [];
     res.forEach(function (list) {
       list.forEach(function (l) {
@@ -5597,7 +5633,7 @@ async function scanPlanCanvas(c, fi, retry) {
     }
     if (!local.complete || edge || (!local.localGeometry && !results[1])) {
       scanExtra = edge || results[1] ? 'Размеры прочитаны' : '';
-      var ai = await readAreaLabelsFromCanvas(c);
+      var ai = await readAreaLabelsFromCanvas(c, null, false, current);
       if (!current()) return;
       if (ai.rot && !retry && !floor.pxPerM && !floor.zones.length && !edge) {
         var rc = document.createElement('canvas'), swap = ai.rot !== 180;
@@ -5605,7 +5641,7 @@ async function scanPlanCanvas(c, fi, retry) {
         var rg = rc.getContext('2d');
         rg.translate(rc.width / 2, rc.height / 2); rg.rotate(ai.rot * Math.PI / 180);
         rg.drawImage(c, -c.width / 2, -c.height / 2);
-        var second = await readAreaLabelsFromCanvas(rc, 'План повёрнут — читаю его заново');
+        var second = await readAreaLabelsFromCanvas(rc, 'План повёрнут — читаю его заново', false, current);
         if (!current()) return;
         if (!second.why && !second.off && !floor.pxPerM && !floor.zones.length) {
           turned = ai.rot; ai = second; c = rc; ORIG_IMG[fi] = rc; local = [];
@@ -5613,8 +5649,12 @@ async function scanPlanCanvas(c, fi, retry) {
           try { applyPlanCanvas(rc, true); } finally { cur = old; }
         }
       }
-      if (ai.why) diag.read = 'ИИ: ' + ai.why;
-      else if (ai.off) diag.read = 'ИИ отключён';
+      if (ai.why) {
+        diag.read = 'ИИ: ' + ai.why;
+        var reason = /вход в аккаунт/.test(ai.why) ? 'Для ИИ нужен вход в аккаунт.' :
+          /429|quota|billing/i.test(ai.why) ? 'Лимит ИИ исчерпан.' : 'Не удалось получить ответ ИИ.';
+        diag.aiResult = reason + ' Использовано распознавание на устройстве.';
+      } else if (ai.off) diag.read = 'ИИ отключён';
       else {
         diag.read = 'ИИ ответил за ' + ai.sec + ' с, размерных линий ' + (ai.dims || []).length + ', подписей ' + ai.length;
         diag.aiResult = ai.noCoordinates ? 'ИИ прочитал помещений ' + (ai.table ? ai.table.rows.length : 0) :
@@ -9214,9 +9254,9 @@ function wzTipsToggle() {
   try { localStorage.setItem('heatcalc_plan_tips', wzTipsOpen ? '1' : '0'); } catch (e) { }
   stepsHtml = ''; renderSteps();
 }
-function wzDoHtml(ci, n, b) {
+function wzDoHtml(ci, n, b, step) {
   var diag = SCAN_DIAG[cur];
-  if (diag && diag.aiResult && !SCAN_BUSY[cur] && !F().zones.length && !F().blank)
+  if (diag && diag.aiResult && !SCAN_BUSY[cur] && (step === 'rooms' || step === 'scale') && !F().blank)
     b.diag = '<div class="wz-up">' + diag.aiResult + '</div>' + (b.diag || '');
   var hasTips = !!(b.tips && b.tips.length);
   var tips = !wzTipsOpen ? '' : (b.tips || []).map(function (t) { return '<span class="ai-tip"><i>' + t[0] + '</i>' + t[1] + '</span>'; }).join('');
@@ -9323,7 +9363,7 @@ function wzRender(box) {
   h += '</div>';
   var b = wzBody(c);
   b.soft = !!(L[ci] && L[ci].soft);
-  h += wzDoHtml(ci, L.length, b);
+  h += wzDoHtml(ci, L.length, b, c);
   if (upState && upState.run) {
     h += '<div class="wz-up">' + uploadStatus() + '</div>';
   } else if (upState && upState.err && !(typeof begetDown === 'function' && begetDown())) {
@@ -10730,7 +10770,7 @@ function pjRender(box) {
   }
   var b = pjBody(c);
   b.nextFn = 'pjNext()';
-  h += wzDoHtml(ci, L.length, b);
+  h += wzDoHtml(ci, L.length, b, c);
   if (MODE_BAR[mode]) h += '<div class="wz-up" style="color:#9ccbe8">' + MODE_BAR[mode] + '</div>';
   if (upState && upState.run) {
     h += '<div class="wz-up">' + uploadStatus() + '</div>';
