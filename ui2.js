@@ -246,6 +246,9 @@
       
       if (this.customer) { try { app.closeAuthModal(); } catch (e) { } }
       this.step = 1;
+      if (this.customer && !app.state.tgUser && !this.text) {
+        try { this.text = sessionStorage.getItem('hc_guest_house') || ''; } catch (e) { }
+      }
       this.render();
     },
     close: function (keep) {
@@ -287,8 +290,10 @@
     
     offerBack: function () {
       if (!this.customer) return;
+      this.app._guestEstimate = false;
       this.customer = false; this.app._ui2Customer = false; this.app._ui2Offer = true;
       this.pill(true);
+      if (!this.app.state.tgUser) this.app.showAuthModal();
     },
     
     rememberClassic: function () {
@@ -325,7 +330,7 @@
       }
       return '<header class="u-head"><a class="u-logo d" onclick="UI2.go(1)">HeatCalc</a>' + prog +
         '<button type="button" class="u-theme" aria-label="Светлая или тёмная тема" onclick="UI2.toggleTheme()">' + ico(document.body.classList.contains('dark-mode') ? 'sun' : 'moon', '', 'width:18px;height:18px') + '</button>' +
-        (this.customer && this.fin && this.fin.id ? '' : '<button type="button" class="u-close" onclick="UI2.toNormal()">Обычный вид</button>') + '</header>';
+        (this.customer && this.fin && this.fin.id ? '' : '<button type="button" class="u-close" onclick="UI2.toNormal()">По комнатам</button>') + '</header>';
     },
     render: function () {
       var root = document.getElementById('ui2'); if (!root) return;
@@ -391,6 +396,9 @@
     },
     onType: function (ta) {
       this.text = ta.value;
+      if (this.customer && !this.app.state.tgUser) {
+        try { sessionStorage.setItem('hc_guest_house', this.text.slice(0, 2000)); } catch (e) { }
+      }
       var b = document.getElementById('ui2-send'); if (b) b.disabled = !ta.value.trim();
       ta.style.height = 'auto'; ta.style.height = Math.min(220, Math.max(64, ta.scrollHeight)) + 'px';
     },
@@ -422,7 +430,7 @@
       var ai = function (k) { return s[k] ? ico('spark', 'u-ai') : ''; };
       var ok = p.ok || {};
       var warn = function (k) { return s[k] || ok[k] ? '' : ' warn'; };
-      var note = function (k) { return s[k] || ok[k] ? '' : '<button type="button" class="u-note" onclick="UI2.accept(\'' + k + '\')">по умолчанию · верно</button>'; };
+      var note = function (k) { return s[k] || ok[k] ? '' : '<button type="button" class="u-note" onclick="UI2.accept(\'' + k + '\')">по умолчанию · подтвердить</button>'; };
       var seg = function (field, opts) {
         return '<div class="u-seg">' + opts.map(function (o) {
           return '<button type="button" class="' + (String(p[field]) === String(o[0]) ? 'on' : '') + '" onclick="UI2.set(\'' + field + '\',' + JSON.stringify(o[0]).replace(/"/g, '&quot;') + ')">' + o[1] + '</button>';
@@ -922,7 +930,7 @@
       return '<div class="u-capsule" id="ui2-capsule"><div style="line-height:1.15"><div class="u-sub">' + (mon ? 'Предварительно, с монтажом' : 'Оборудование, предварительно') + '</div>' +
         '<div class="d" style="font-size:24px;font-weight:600;letter-spacing:-.8px">' + (sum ? rub(sum) : '—') + '</div></div>' +
         '<button type="button" class="u-btn2" style="margin-left:auto" onclick="UI2.keepInCalc()">Открыть в калькуляторе</button>' +
-        '<button type="button" class="u-cta" onclick="UI2.go(4)">' + (mon ? 'Получить точную смету' : 'Что дальше') + '</button></div>';
+        '<button type="button" class="u-cta" onclick="UI2.go(4)">' + (mon ? 'Запросить расчёт у мастера' : 'Отправить смету') + '</button></div>';
     }
   };
 

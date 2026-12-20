@@ -739,6 +739,7 @@
                 t: 's', s: S.title, span: n
             }]
         });
+        labelled('Проверка.', readText(node.querySelector('#estimate_review'), ' '), 18);
         labelled('Объект:', projectName + (name ? '. ' + name : ''), 15);
         wide(readText(node.querySelector('#doc_summary'), ' · '), S.gray, 15);
         blank(6);

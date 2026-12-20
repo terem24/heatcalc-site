@@ -23526,3 +23526,84 @@ button.pr-count:hover, button.pr-count:focus-visible { background:#488bf02b; tex
 .ps-direct { width:min(940px,96%); margin:4px auto 10px; flex:none; box-sizing:border-box; color:var(--text-main); }
 .ps-direct button { font:inherit; font-size:13px; cursor:pointer; padding:8px; background:#719ceb14; border:1px solid #89ace95e; border-radius:8px; color:inherit; }
 .ps-direct .ps-close { position:absolute; right:6px; top:6px; background:none; border:none; font-size:19px; line-height:1; }
+
+.estimate-review, #quote_fix {
+    padding: 12px 14px;
+    background: #fff3d4;
+    color: #733700;
+    font-size: 15px;
+    line-height: 1.4;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    border: 1px solid #b7791f;
+    border-radius: 10px;
+    margin-bottom: 12px;
+}
+#quote_fix { min-height: 44px; cursor: pointer; }
+#quote_fix[hidden], #estimate_review[hidden] { display: none !important; }
+@media print {
+    #estimate_review:not([hidden]) { display: block !important; color: black; border-color: black; break-inside: avoid; }
+}
+
+.auth-invite { font-size: 14px; line-height: 1.4; }
+.auth-invite summary { cursor: pointer; min-height: 44px; padding: 10px 0; box-sizing: border-box; }
+
+#calc_notice:empty { display: none; }
+#quote_access, #quote_compare { font-size: 13px; line-height: 1.45; margin-top: 8px; }
+#quote_compare:empty { display: none; }
+#blk_detailed_rooms_header .lbl { cursor: pointer; }
+body:has(#ufhplan_overlay) .mobile-bottom-nav,
+body:has(#ufhplan_overlay) #ai_parse_fab_btn,
+body:has(#ufhplan_overlay) #proxyDownBanner { display: none !important; }
+@media (max-width: 768px) {
+    #proxyDownBanner {
+        position: static !important;
+        width: 100% !important;
+        margin: 0 0 12px !important;
+        padding: 8px 10px !important;
+        border-radius: 12px !important;
+        overflow-wrap: anywhere;
+        box-shadow: none !important;
+    }
+    #blk_plan_editor_row button, #ufhplan_overlay button, #mode_pro, #mode_fast,
+    #blk_detailed_rooms_header .label-row { min-height: 44px; }
+    #blk_plan_editor_row button { white-space: normal; }
+    #estimate_review { margin-top: 16px; }
+    #btn_ufhplan_paste { min-height: 44px; }
+    #blk_plan_editor_row > span:last-child { max-width: 55%; }
+    #plan_row_sum, #plan_row_manual, #plan_row_warn { font-size: 13px !important; overflow-wrap: anywhere; }
+    #mode_pro, #mode_fast { display: flex; align-items: center; justify-content: center; }
+    #blk_detailed_rooms_header .lbl { padding: 12px 0; flex: 1; }
+}
+
+.payment-state:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    font-size: 15px;
+    line-height: 1.4;
+    margin: 16px 0;
+    padding: 12px;
+    border: 1px solid currentColor;
+    border-radius: 12px;
+    overflow-wrap: anywhere;
+}
+.payment-state button { min-height: 44px; font: inherit; color: inherit; background: none; cursor: pointer; border: 0; text-decoration: underline; }
+
+#auth_guest[hidden] { display: none !important; }
+#auth_guest { margin-top: 12px; }
+.auth-code-action {
+    display: block; min-height: 44px; margin: auto; font: inherit; font-size: 14px;
+    background: transparent; color: var(--text-main); border: none; cursor: pointer;
+}
+.auth-code-action:disabled { color: var(--text-sec); cursor: default; }
+.room-heat { min-height: 44px; white-space: normal; }
+#sys_rad.multi-active::before, #sys_tp.multi-active::before { content: '✓ '; }
+
+#quote_trial[hidden] { display: none !important; }
+#quote_trial { min-height: 44px; }
+
+button.mode-tab { font-family: inherit; border: 0; background: transparent; }
+#plan_checked { padding: 8px; border: 1px solid currentColor; border-radius: 6px; background: none; color: var(--text-main); }
+#plan_checked[hidden] { display: none !important; }

@@ -3226,10 +3226,16 @@ function scaleTargets() {
  *  дважды — уже на его собственной сегментации. */
 /** Итог этажа для сверки. Зоны, созданные по площади экспликации (calc), сверяем с
  *  её итогом; остальные — комнаты с подписями на плане вне экспликации (Хамам, Баня…). */
+// Для сметы округляется каждая комната отдельно, как в app.planRooms.
+// Сравнение с таблицей на чертеже оставляем в исходной точности.
+function roomEstimateM2(z) {
+  var a = +zoneM2(z) || 0;
+  return UFH && z.type !== 'cold' && a > 0 ? Math.max(1, Math.round(a * 10) / 10) : a;
+}
 function floorSumNote() {
   var zs = F().zones || [], keyed = {}, extra = 0, exterior = 0;
   zs.forEach(function (z) {
-    var a = +zoneM2(z) || 0;
+    var a = roomEstimateM2(z);
     if (z.photoExterior) { exterior += a; return; }
     if (!z.calc) { extra += a; return; }
     var k = (z.roomId != null ? 'id' + z.roomId : 'n' + (z.name || ''));
@@ -3246,11 +3252,13 @@ function floorSumNote() {
     return ' Итог экспликации ' + table.total.toFixed(2).replace('.', ',') + ' м². С номерами связаны контуры ' +
       linked.size + ' из ' + table.rows.length + ' помещений.';
   }
+  if (expl && !matched && extra > 0) return ' На плане ' + f1(extra) + ' м², в исходном расчёте ' + f1(expl) +
+    ' м². Проверьте масштаб и названия комнат перед переносом.' + outdoors;
   if (!expl) return ' Сумма зон этажа: ' + f1(matched + extra) + ' м².' + outdoors;
   var dev = (matched - expl) / expl * 100;
   return ' По экспликации: ' + f1(matched) + ' из ' + f1(expl) + ' м² — ' +
     (Math.abs(dev) <= 5 ? 'сходится.' : 'расхождение ' + (dev > 0 ? '+' : '') + dev.toFixed(0) + ' %.') +
-    (extra > 0.05 ? ' Вне экспликации (подписи на плане): ' + f1(extra) + ' м².' : '') + outdoors;
+    (extra > 0.05 ? ' Без связи с исходными комнатами: ' + f1(extra) + ' м².' : '') + outdoors;
 }
 
 /** Выпуклая оболочка точек [[x,y],…] — алгоритм цепочки Эндрю. */
@@ -3736,6 +3744,93 @@ var scaleDoubt = '';         // плашка «масштаб не подтве�
 var lastRoomsExtra = '';   // плашки габарита и суммы — в конец подсказки
 var rereadInfo = null;      // итог второго прохода чтения подписей { before, after } — для журнала
 var lastSkipped = 0;   // сколько контуров пропущено как лишние (без подписи)   // почему комнаты не нашлись — для итоговой строки   // итог сверки с подписанными площадями — для строки «Найдено комнат…»
+// Дополнительная проверка толстых ортогональных стен на плане без подписей.
+// Заделываем только полосы шириной со стену, чтобы не заполнить узкую комнату.
+function structuralRooms(m, ppmImg) {
+  if (!m || !(ppmImg > 0)) return [];
+  var ppm = ppmImg * m.k, W = m.w, H = m.h, N = W * H;
+  if (ppm < 16 || N > 2500000) return [];
+  var walls = thickMask(m, ppm), closed = new Uint8Array(walls);
+  [true, false].forEach(function (horizontal) {
+    var filled = fillShortRuns(walls, W, H, Math.round(1.05 * ppm), horizontal, Math.round(0.13 * ppm));
+    var stride = horizontal ? W : 1, n = horizontal ? H : W;
+    for (var a = 0; a < (horizontal ? W : H); a++) {
+      var offset = horizontal ? a : a * W, start = -1;
+      for (var b = 0; b <= n; b++) {
+        var i = offset + b * stride;
+        if (b < n && filled[i] && !walls[i]) {
+          if (start < 0) start = b;
+        } else if (start >= 0) {
+          if (b - start >= 0.065 * ppm && b - start <= 0.4 * ppm)
+            for (var j = start; j < b; j++) closed[offset + j * stride] = 1;
+          start = -1;
+        }
+      }
+    }
+  });
+  var labels = new Int32Array(N), queue = new Int32Array(N), labMin = [-1], rooms = [];
+  var map = { w: W, h: H, k: m.k, labels: labels, labMin: labMin };
+  for (var s = 0; s < N; s++) {
+    if (closed[s] || labels[s]) continue;
+    var L = labMin.length, tail = 1, edge = false;
+    labMin.push(s); labels[s] = L; queue[0] = s;
+    for (var head = 0; head < tail; head++) {
+      var p = queue[head], x = p % W;
+      if (!x || x === W - 1 || p < W || p >= N - W) edge = true;
+      for (var d = 0; d < 4; d++) {
+        if ((!d && !x) || (d === 1 && x === W - 1)) continue;
+        var k = p + (d === 0 ? -1 : d === 1 ? 1 : d === 2 ? -W : W);
+        if (k < 0 || k >= N || closed[k] || labels[k]) continue;
+        labels[k] = L; queue[tail++] = k;
+      }
+    }
+    var m2 = tail / (ppm * ppm);
+    if (edge || m2 < 1 || m2 > 70) continue;
+    var pts = traceLabel(map, L);
+    if (!pts || !roomShapeOk(m2, pts, ppmImg)) continue;
+    var err = Math.abs(area(pts) / m2 - 1);
+    if (err < 0.09) rooms.push({ pts: pts, m2: m2 });
+  }
+  return rooms;
+}
+
+// Проверяем результат независимо от шаблонных комнат калькулятора.
+// Без уверенного внешнего габарита или при потере крупных комнат оставляем прежние контуры.
+function verifiedWallRooms(original, labs) {
+  if (labs.table || labs.localGeometry || labs.photo || !original.length) return null;
+  var inner = frameInnerM2();
+  if (!(inner > 0)) return null;
+  var rooms = structuralRooms(getMask(), F().pxPerM);
+  if (rooms.length < 2 || rooms.length > original.length * 2) return null;
+  var sum = rooms.reduce(function (s, r) { return s + r.m2; }, 0);
+  if (sum < inner * 0.85 || sum > inner * 1.02) return null;
+  var anchors = original.filter(function (r) { return r.m2 >= 4; });
+  var used = new Set();
+  for (var i = 0; i < anchors.length; i++) {
+    var a = anchors[i], c = centroid(a.pts);
+    var hit = rooms.find(function (r) { return pip(c, r.pts); });
+    if (!hit || used.has(hit) || hit.m2 > a.m2 * 1.25 || hit.m2 < a.m2 * 0.65) return null;
+    used.add(hit);
+  }
+  if (used.size < 2) return null;
+  // Подписи могут быть прочитаны лишь частично. Не заменяем прежнее
+  // распознавание, если нет однозначной пары для каждого контура.
+  if (labs.length) {
+    if (labs.length !== rooms.length) return null;
+    var assigned = new Set();
+    for (var j = 0; j < rooms.length; j++) {
+      var room = rooms[j], inside = labs.filter(function (l) { return pip([l.x, l.y], room.pts); });
+      if (inside.length !== 1 || assigned.has(inside[0])) return null;
+      var label = inside[0];
+      if (!(label.m2 > 0) || Math.abs(room.m2 / label.m2 - 1) > 0.08) return null;
+      assigned.add(label);
+      room.printed = label.m2;
+      if (label.name) room.pname = label.name;
+    }
+  }
+  return rooms;
+}
+
 function autoRooms() {
   lastRoomsWhy = '';
   // Масштаба ещё нет — берём сами (размеры чертежа, двери, площади комнат), а не отправляем
@@ -3868,6 +3963,12 @@ function autoRooms() {
       }
     }
   }
+  var byWalls = null;
+  if (UFH && !numbered && !dotted && !frameWarn) {
+    try { byWalls = verifiedWallRooms(rooms, labs); }
+    catch (e) { console.warn('[plan_editor] wall contours:', e); }
+    if (byWalls) rooms = byWalls;
+  }
   var free = rooms.filter(function (r) {
     var c = dotted && r.numberLabel ? [r.numberLabel.x, r.numberLabel.y] : centroid(r.pts);
     return !F().zones.some(function (z) { return pip(c, z.pts); });
@@ -3883,6 +3984,13 @@ function autoRooms() {
   });
   // Таблица-экспликация на листе, а марок на плане не нашлось — строки таблицы работают как
   // комнаты расчёта (сверка по площадям): названия и площади всё равно из таблицы
+  // Если план явно другого размера, не присваиваем контурам имена и системы
+  // из прежней сметы только из-за случайного совпадения площадей.
+  if (byWalls && targets.length) {
+    var actual = byWalls.reduce(function (s, r) { return s + r.m2; }, 0);
+    var expected = targets.reduce(function (s, t) { return s + Number(t.area); }, 0);
+    if (Math.abs(actual - expected) > 0.25 * Math.max(actual, expected)) targets = [];
+  }
   var tbl = labs.table || null;
   if (!targets.length && tbl && !labs.some(function (l) { return l.fromTable; })) {
     targets = tbl.rows.map(function (r) { return { name: r.name, area: r.m2, id: null, fromTable: true }; });
@@ -3961,7 +4069,7 @@ function autoRooms() {
     free.forEach(function (c) {
       var cc = dotted && c.numberLabel ? [c.numberLabel.x, c.numberLabel.y] : centroid(c.pts);
       if (F().zones.some(function (z) { return pip(cc, z.pts); })) return;
-      if (targets.length && !c.pname) { skippedExtra++; return; }
+      if (targets.length && !c.pname && !byWalls && !c.printed) { skippedExtra++; return; }
       var zone = { type: 'room', name: c.pname || '', nameSrc: c.pname ? 'plan' : undefined, pts: c.numberLabel || c.fitted ? c.pts : fitZonePts(c.pts, F().pxPerM || 100, c.printed), mergedM2: c.mergedM2, mergedNote: c.mergedNote };
       if (c.numberLabel && c.numberLabel.no != null) zone.explNum = c.numberLabel.no;
       F().zones.push(zone);
@@ -3969,6 +4077,7 @@ function autoRooms() {
     });
   }
   lastSkipped = skippedExtra + cellSkipped;
+  F().skippedContours = lastSkipped;
   if (!made && !targets.length) {
     free.forEach(function (c) {
       var zone = { type: 'tp', name: c.pname || '', nameSrc: c.pname ? 'plan' : undefined,
@@ -4042,7 +4151,7 @@ function autoRooms() {
     // режим на плане ведёт мастер (wzGo): на шаге «Комнаты» клик не должен включать тёплый пол
     renderZones(); draw();
     var roomCount = rooms.filter(function (r) { return !r.exterior; }).length;
-    hint('<span class=ok>Найдено комнат: ' + (roomCount - cellSkipped) + '.</span> ' +
+    hint('<span class=ok>Контуров: ' + roomCount + ' · принято комнат: ' + Math.max(0, roomCount - lastSkipped) + '.</span> ' +
       (cnt.tp ? 'Тёплый пол из расчёта уже отмечен: ' + cnt.tp + '.' : '') + lastRoomsNote + floorSumNote() + lastRoomsExtra +
       (lastSkipped ? ' Лишних контуров без подписи пропущено: ' + lastSkipped + ' — проверьте вручную.' : ''));
     return;
@@ -4122,7 +4231,7 @@ function roomsTotalHtml() {
     if (z.type === 'cold') return;
     var key = JSON.stringify(z.pts);
     if (seen[key]) return;                     // тёплый пол поверх комнаты — та же площадь
-    seen[key] = 1; n++; sum += +zoneM2(z) || 0;
+    seen[key] = 1; n++; sum += PDF_AREAS[cur]?.table ? (+zoneM2(z) || 0) : roomEstimateM2(z);
   });
   if (!n) return '';
   var fm = function (x) { return x.toFixed(1).replace('.', ','); };
@@ -6981,6 +7090,7 @@ cv.addEventListener('click', function (e) {
           pushUndo('scale');
           F().pxPerM = d / m; F().scaleSrc = 'manual';
           resetScaleCaches();
+          renderZones();
           hint('<span class=ok>Масштаб задан.</span> Теперь обведите зоны.');
         }
         scalePts = []; scaleCur = null; setMode('select');
@@ -8113,7 +8223,7 @@ function renderZonesUfh(box) {
     var em = document.createElement('div'); em.className = 'side-guide';
     var gb = function (fn, t, cls) { return '<button class="' + (cls || '') + '" onclick="' + fn + '">' + t + '</button>'; };
     var blankBtn = window.wallsEnabled && !f.blank ? gb(f.img && !f.blank ? 'wallsBlankSheet(true)' : 'wallsBlankSheet()', 'Рисовать без подложки, по размерам') : '';
-    if (!f.img) em.innerHTML = '<div class="sg-h">Начните с плана</div><div class="sg-t">Загрузите фото, скан или PDF плана: масштаб и комнаты найдутся сами.</div>' +
+    if (!f.img) em.innerHTML = '<div class="sg-h">Начните с плана</div><div class="sg-t">Загрузите фото, скан или PDF. Если масштаб не определится, укажите длину одной стены.</div>' +
       gb("wzGo('plan')", 'Загрузить план', 'go') + (blankBtn ? '<div class="sg-or">или</div>' + blankBtn : '');
     else if (!f.pxPerM) em.innerHTML = '<div class="sg-h">Нужен масштаб</div><div class="sg-t">Кликните два конца подписанного размера на плане и впишите число.</div>' +
       gb("enterMode('scale')", 'Задать масштаб', 'go') + (blankBtn ? '<div class="sg-or">нет подходящего плана?</div>' + blankBtn : '');
@@ -8688,7 +8798,7 @@ function ufhSteps() {
   var L = [];
   L.push({ id: 'plan', t: 'План', ok: !!f.img, btn: ['b_upload'], tipBtn: 'b_upload',
     tip: 'Загрузите план этажа: фото, скан или PDF. Несколько файлов — каждый станет своим этажом. ' +
-      'Дальше нажмите «Найти комнаты» — масштаб, стены и комнаты найдутся сами.' });
+      'Нажмите «Найти комнаты», затем проверьте масштаб и границы.' });
   L.push({ id: 'scale', t: 'Масштаб', ok: !!f.pxPerM, btn: ['b_autoscale', 'b_scale'], mode: 'scale',
     tipBtn: 'b_autoscale', demo: 'scale',
     tip: 'Масштаб подбирается сам — по размерам на чертеже или по площадям комнат расчёта. Не подобрался — ' +
@@ -9344,7 +9454,7 @@ function wzBody(id) {
   // Переключатель: видно, включён ли режим («Переставить коллектор» — пока он включён, клик по плану двигает коллектор)
   var T = wzTog;
   if (id === 'plan') return { noNext: true, acts: planReadControl() + B("wzGo('plan')", 'Загрузить план', 'go') + (window.wallsEnabled ? B('wallsBlankSheet()', 'Нарисовать без плана') : ''),
-    tx: 'Загрузите план этажа — масштаб и комнаты найду сама. Плана нет — нарисуйте стены на пустом листе с сеткой.',
+    tx: 'Загрузите фото или PDF. Проверьте масштаб и границы комнат. Плана нет — нарисуйте стены на пустом листе с сеткой.',
     tips: [['Фото', 'JPG, PNG'], ['Скан', 'любой'], ['PDF', 'страница с планом']] };
   if (id === 'walls') {
     var ws = window.wallsStats ? wallsStats() : { n: 0, ext: 0, int: 0 }, wk = window.wallsKindGet ? wallsKindGet() : 'ext';
@@ -10777,7 +10887,7 @@ function pjBody(id) {
   if (id === 'plan') return { noNext: true, acts: planReadControl() + B("pjGo('plan')", 'Загрузить план', 'go') + (window.wallsEnabled && !f.img ? B('wallsBlankSheet()', 'Нарисовать без плана') : ''),
     tx: (pjTodo().fi !== cur && DATA.floors.length > 1
       ? 'Этот этаж пока пуст. Нет отопления — пропустите: для выпуска хватит одного размеченного этажа.'
-      : 'Загрузите план этажа — масштаб и комнаты найду сама.' + (window.wallsEnabled && !f.img ? ' Плана нет — нарисуйте стены на пустом листе с сеткой.' : '')),
+      : 'Загрузите фото или PDF. Проверьте масштаб и границы комнат.' + (window.wallsEnabled && !f.img ? ' Плана нет — нарисуйте стены на пустом листе с сеткой.' : '')),
     tips: [['Фото', 'JPG, PNG'], ['Скан', 'любой'], ['PDF', 'страница с планом']] };
   if (id === 'scale' && SCAN_BUSY[cur]) return { noNext: true, acts: B("enterMode('scale')", 'Задать вручную'),
     tx: '<b>Ищу масштаб…</b> Читаю размеры на плане, до минуты.', tips: [['Не хотите ждать', 'задайте вручную']] };
@@ -11308,7 +11418,7 @@ function toggleFsDock() {
   try { if (fsHost() !== document) fsHost().addEventListener('fullscreenchange', h); } catch (e) {}
   // окно плана закрыли («← К смете») — вернуть браузер из полного экрана
   window.addEventListener('pagehide', function () {
-    try { var d = fsHost(); if (fsOn && d.fullscreenElement) d.exitFullscreen(); } catch (e) {}
+    try { var d = fsHost(); if (fsOn && d.fullscreenElement) { var exit = d.exitFullscreen(); if (exit && exit.catch) exit.catch(function () {}); } } catch (e) {}
   });
 })();
 
@@ -11634,6 +11744,6 @@ if (UFH && F().img && fsPref() !== '0') setTimeout(fsAuto, 0);
 <script src="plan_routes.js?v=1.0"></script>
 <script src="plan_walk.js?v=1.6"></script>
 <script src="plan_layout.js?v=1.3"></script>
-<script src="plan_theme.js?v=1.5"></script>
+<script src="plan_theme.js?v=1.6"></script>
 </body>
 </html>

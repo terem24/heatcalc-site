@@ -367,12 +367,21 @@
     'SPC-0003-2560180': { src: 'технический каталог STOUT, стр. 244–245: G 1 1/2"', ports: [P('M', '1 1/2', 2)] },
     'RCP-0004-2560180': { src: 'прайс ROMMER: насос 25/60-180 (G 1 1/2" по типоразмеру, паспорт не открывали)', ports: [P('M', '1 1/2', 2)] },
     'RCP-0030-2560180': { src: 'прайс ROMMER: EVO 25/60-180 «с гайками» (G 1 1/2" по типоразмеру, паспорт не открывали)', ports: [P('M', '1 1/2', 2)] },
+    'SPC-0011-2580180': { src: 'stout.ru, SPC-0011-2580180, стандарт подключения 1 1/2"', ports: [P('M', '1 1/2', 2)] },
     'SPC-0011-2560180': { src: 'паспорт SPC-0011 (stout_dbc0cd427cb8)', ports: [P('M', '1 1/2', 2)] },
     'SPC-0011-2540180': { src: 'паспорт STOUT SPC-0011, 25/40-180', ports: [P('M', '1 1/2', 2)] },
     'RCP-0004-2540180': { src: 'паспорт ROMMER PROFI RATE, 25/40-180', ports: [P('M', '1 1/2', 2)] },
     
     
     
+    
+    
+    
+    'BM 10030 21': { src: 'GIDRUSS BM-100-4D.21, схема обвязки HeatCalc',
+      ports: [P('M', '1 1/4', 2, { role: 'к котлу' }),
+              P('M', '1 1/4', 2, { role: 'боковой контур' }), P('M', '1', 6, { role: 'три контура' }),
+              P('F', '1/2', 2, { role: 'воздухоотводчик, слив' })] },
+    'hydro_high_flow_accessories': { src: 'комплект заглушек по свободным контурам BM-100-4D.21', ports: [] },
     'SDG-0018-004002': { src: 'паспорт SDG, ред. 30.03.2023 (stout_49e828f28dc3), табл. 4.3.6, п. 5',
       ports: [P('M', '1 1/2', 2, { role: 'к котлу' }), P('N', '1 1/2', 4, { role: 'к насосным группам' }), P('F', '1/2', 2, { role: 'воздухоотводчик, слив' })] },
     'SDG-0018-004003': { src: 'паспорт SDG, ред. 30.03.2023 (stout_49e828f28dc3), табл. 4.3.6, п. 5',
@@ -690,10 +699,28 @@
     var ext = [];      
     var pipe = {};     
     var colOut = {}, colItem = {}, grpIn = {}; 
-    (list || []).filter(function (it) { return !(it && it.isOpt) && filter(it); }).forEach(function (it) {
+    var selected = (list || []).filter(function (it) { return !(it && it.isOpt) && filter(it); });
+    var wide = selected.some(function (it) { return it.id === 'BM 10030 21'; });
+    selected.forEach(function (it) {
       var q = Number(it.q) || 1;
       var r = portsOf(it);
       if (!r) { unknown.push(it); return; }
+      if (wide && it.id === 'hydro_high_flow_accessories') {
+        
+        
+        
+        var ties = function (id) {
+          return selected.reduce(function (n, x) {
+            return n + (x.originalId === id + '_high_flow_header' ? Number(x.q) || 0 : 0);
+          }, 0);
+        };
+        var side = ties('SPC-1011-000032') > 0;
+        var normal = Math.min(3, Math.ceil(ties('SPC-1011-000025') / 2));
+        var caps = [];
+        if (normal < 3) caps.push(P('F', '1', 2 * (3 - normal)));
+        if (!side && ties('SPC-1011-000025') <= 6) caps.push(P('F', '1 1/4', 2));
+        r = { ports: caps, from: 'kit' };
+      }
       r.ports.forEach(function (p) {
         if (p.pipe) { pipe[p.size] = (pipe[p.size] || 0) + q; return; }
         var n = (p.qty || 1) * q;

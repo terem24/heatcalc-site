@@ -152,7 +152,15 @@
       }
 
       
-      if (fin && fin.pipe) {
+      if (fin && fin.external) {
+        
+        
+        if (!cur || cur.kind !== fin.kind || cur.size !== fin.size) {
+          res.ok = false;
+          res.problem = 'неверный выход «' + fin.external + '»: требуется ' + endName(fin) +
+            ', получено ' + (cur ? endName(cur) : 'нет свободного конца');
+        } else res.links.push(fin.external + ' [' + endName(cur) + ']');
+      } else if (fin && fin.pipe) {
         if (!cur || !/^[SP]$/.test(cur.kind)) {
           res.ok = false; res.problem = 'цепочка не доходит до трубы: последний конец «' + (cur ? cur.who + ' [' + endName(cur) + ']' : '—') + '» — резьба, а не пресс-гнездо';
         } else res.links.push('труба');
@@ -199,6 +207,10 @@
     var isSlime = function (row) { return /^Сепаратор шлама/i.test(row.name || ''); };
     var filt = { m: function (row) { return /^RFW-0080-256620/.test(row.id) && !isSlime(row); }, nm: 'фильтр-шламоотделитель RFW-0080' };
     var fitF = { m: pipeFit('F'), nm: 'переходник ВПр-ВР на трубу' };
+    var boilerEnd = rows.some(byId(/_boiler_reducer$/)) ? [
+      { m: byId(/_boiler_reducer$/), nm: 'футорка ВР 3/4″ × НР 1″ котла' },
+      { m: pipeFit('F', '1'), nm: 'переходник ВПр-ВР 1″ на трубу' }
+    ] : [fitF];
     var fitM = { m: pipeFit('M'), nm: 'переходник ВПр-НР на трубу' };
     var sepRow = rows.filter(function (r) { return /^RFW-0070/.test(r.id); })[0] || null;
     var sepSize = sepRow ? ((sepRow.units[0] || {}).ends || [{}])[0].size : null;
@@ -218,13 +230,13 @@
         if (sepRow && bo === sepBoiler && bi === 0) {
           supSteps.push({ m: byId(/^RFW-0070/), nm: 'сепаратор воздуха (ВР/ВР, прямо на резьбу)' });
           supSteps.push({ m: pipeFit('M', sepSize), nm: 'переходник ВПр-НР на трубу' });
-        } else supSteps.push(fitF);
+        } else supSteps = supSteps.concat(boilerEnd);
         if (sup) runChain(bn + ': подача отопления', { end: sup, who: bn + ' (подача)' }, supSteps, { pipe: true });
         
         var ret = haier ? pick(/обратка отопления/) : pick(/^подача и обратка$/);
         var hasSlime = !hasFilter && rows.some(function (r) { return isSlime(r) && !(r.it && r.it.commonSep) && /3\/4/.test(r.name || ''); });   
         if (ret) runChain(bn + ': обратка отопления' + (hasFilter ? ' (с фильтром)' : hasSlime ? ' (с сепаратором шлама)' : ''), { end: ret, who: bn + ' (обратка)' },
-          hasFilter ? [un34, crane34, filt, fitF] : hasSlime ? [un34, crane34, { m: isSlime, nm: 'сепаратор шлама ВР/ВР (прямо на резьбу)' }, fitM] : [un34, crane34, fitF], { pipe: true });
+          hasFilter ? [un34, crane34, filt].concat(boilerEnd) : hasSlime ? [un34, crane34, { m: isSlime, nm: 'сепаратор шлама ВР/ВР (прямо на резьбу)' }, fitM] : [un34, crane34].concat(boilerEnd), { pipe: true });
         if (haier) {
           var coilP = pick(/змеевик/);
           if (coilP) runChain(bn + ': подача в змеевик бойлера', { end: coilP, who: bn + ' (змеевик)' }, [un34, fitF], { pipe: true });
@@ -256,7 +268,9 @@
     var htank = firstRow(function (r) { return /^STH-/.test(r.id); });
     if (htank) {
       var he = htank.units[0].ends.filter(function (e) { return !e.used; })[0];
-      runChain('Бак отопления: на трубу', { end: he, who: htank.name }, [{ m: byId(/^SVS-0008/), nm: 'узел подключения бака SVS-0008' }, { m: pipeFit('M'), nm: 'переходник ВПр-НР на трубу' }], { pipe: true });
+      var links = [{ m: byId(/^SVS-0008/), nm: 'узел подключения бака SVS-0008' }, { m: pipeFit('M'), nm: 'переходник ВПр-НР на трубу' }];
+      if (he && he.size === '1') links.unshift({ m: byId(/^SFT-0007-000134_exp_heat$/), nm: 'муфта ВР 1" × НР 3/4"' });
+      runChain('Бак отопления: на трубу', { end: he, who: htank.name }, links, { pipe: true });
     }
 
     
@@ -303,7 +317,8 @@
       if (tsafe) runChain('В1: предохранительный клапан (патрубок бойлера)', { end: tsafe, who: tank.name + ' (предохранительный)' }, [{ m: byId(/^RVS-0003/), nm: 'клапан предохранительный 6 бар' }], null);
       if (labels.cross) {
         if (!tsafe) runChain('В1: предохранительный клапан', { ref: 'cross' }, [{ m: byId(/^SFT-0004-003412/), nm: 'ниппель 3/4"×1/2" НР' }, { m: byId(/^RVS-0003/), nm: 'клапан предохранительный 6 бар' }], null);
-        runChain('В1: дренажный кран', { ref: 'cross' }, [{ m: byId(/^SVB-0006-200020/), nm: 'кран шаровой 3/4" НР/НР (дренаж)' }], null);
+        runChain('В1: дренажный кран', { ref: 'cross' }, [{ m: byId(/^SVB-0006-200020/), nm: 'кран шаровой 3/4" НР/НР (дренаж)' }],
+          { external: 'шланг дренажа бойлера', kind: 'M', size: '3/4' });
       }
       var gt = firstRow(function (r) { return /^STW-/.test(r.id); });
       if (gt && (labels.tee_tank || labels.cross)) {
@@ -332,7 +347,8 @@
           runChain('Т3: подмес — врезка трубы', { ref: 'tee_mix' }, [fM34], { pipe: true });
           runChain('Т3: холодный подмес', { free: true }, [fM34, { m: byId(/^SVC-0012-000020/), nm: 'обратный клапан 3/4" ВР/ВР (подмес)' }, { m: byId(/^SVB-1009-000020/), nm: 'кран НР/накидная гайка (холодный вход)' }], { ref: 'mixv' });
         }
-        if (labels.mixv) runChain('Т3: выход термосмесителя в разводку', { ref: 'mixv' }, [{ m: byId(/^SVB-1009-000020/), nm: 'кран НР/накидная гайка (выход)' }], null);
+        if (labels.mixv) runChain('Т3: выход термосмесителя в разводку', { ref: 'mixv' }, [{ m: byId(/^SVB-1009-000020/), nm: 'кран НР/накидная гайка (выход)' }],
+          { external: 'разводка ГВС дома', kind: 'M', size: '3/4' });
       }
     }
 

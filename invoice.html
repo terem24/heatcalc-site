@@ -3571,6 +3571,7 @@
 
     <!-- Main Content proposal container -->
     <div id="invoice_content" class="container" style="display: none;">
+        <p id="estimate_review" style="padding:12px;border:2px solid currentColor;font-weight:600;overflow-wrap:anywhere" hidden></p>
 
         <!-- Corporate Header -->
         <header class="doc-header">
@@ -5374,6 +5375,7 @@
                     // тогда полей нет, и таймер не показывается)
                     sent_at: compact.o.sa || null,
                     valid_days: compact.o.vd == null ? undefined : compact.o.vd,
+                    review: compact.o.review,
                     valid_until: compact.o.vu || null
                 },
                 manager_info: {
@@ -5645,6 +5647,9 @@
 
         function renderInvoice(data) {
             recomputeTotalsFromLines(data);
+            const review = document.getElementById('estimate_review');
+            review.textContent = data.object_info?.review || '';
+            review.hidden = !review.textContent;
             const urlParams = new URLSearchParams(window.location.search);
             const isManager = urlParams.has('manager') || urlParams.get('manager') === '1' || urlParams.get('view') === 'manager';
             const copyBtn = document.getElementById('btn_copy_1c');
