@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'heatcalc-v42.22';
+﻿const CACHE_NAME = 'heatcalc-v42.23';
 // Подложки планов этажей — отдельным кэшем, который переживает смену версии
 // приложения. В общем кэше они терялись бы при каждом выпуске, а это как раз
 // то, что монтажник открывает на объекте, где связи может не быть.
@@ -114,10 +114,33 @@ const CATALOG_THUMBS = new Set([
   "SRB-3310-020006", "SRB-3310-035010", "SRB-3320-050006", "SRB-3320-050007", "SSV-0030-220050", "ST-21", "ST-21 CWU",
   "ST-2801 WIFI", "ST-281", "ST-292V3", "STZ-120", "датчик KTY",
 ]);
+// Обновлённые миниатюры требуют нового ключа даже в недельном кэше.
+const REVIEWED_THUMBS = new Set([
+  "4", "7", "8", "40",
+  "50", "301", "3150", "3224",
+  "3250", "3255", "4002", "5212",
+  "5229", "6274", "6321", "6354",
+  "10000", "12303", "12305", "12307",
+  "12309", "12312", "12314", "47563",
+  "100115", "114510", "201545", "306248",
+  "S422100005", "I-1", "Eco 25.0 IER L", "SHQ-S3QQ-008050",
+  "SVB-0010-000020", "0QN101YA", "0QN102YA", "0QN103YA",
+  "0QN105YA", "0QN106YA", "M61843.28", "220049В",
+  "F12160", "0DTO4ZYA", "0DTO7ZYA", "GA0G70E1CRU",
+  "GA0G72E1CRU", "GA0G71E1CRU", "M010202FAA", "M010202FAAK",
+  "25НТР2-ВТ", "1300212M", "P5104000Mm", "I-2 PLUS",
+  "M42602.02", "Eco 12.5 IER L", "0DTC4YYA", "0DTC7YYA",
+  "0DTF4YYA", "0DTF7YYA", "0DTF8YYA", "M45890.56",
+  "M45841.56", "M45890.54WIRU", "M45841.54WIRU", "F11879",
+  "0DAC4AYA", "0DAF4AYA", "0DAF7AYA", "0DAF8AYA",
+  "RDG-0017-005002", "RPF-0001-32120220", "RCP-0002-2581801", "SRA-0110-180003",
+  "22160.I.B", "ML00004766", "RPF-0003-40180380", "KN-902525",
+  "SKU-0111-130401",
+]);
 function revisedThumbnail(pn) {
   if (!pn.endsWith('.jpg')) return false;
   const id = decodeURIComponent(pn.slice(5, -4));
-  return /^(RRS|RST)-/.test(id) || CATALOG_THUMBS.has(id);
+  return /^(RRS|RST)-/.test(id) || CATALOG_THUMBS.has(id) || REVIEWED_THUMBS.has(id);
 }
 // В старых сметах встречаются и /, и %2F. Перенаправляем только известные артикулы.
 const SHOP_REPLACEMENTS = new Set([
@@ -605,7 +628,8 @@ self.addEventListener('fetch', (e) => {
     if (thumbPath && (VARIANT_THUMB_RE.test(pn) || revisedThumbnail(pn))) {
       // Фотографии вместо заглушек, в том числе в недельном кэше.
       const replaced = /^\/img\/(?:200002|5151|7716)\.jpg$/.test(pn);
-      url.searchParams.set('thumb', SHOP_REPLACEMENTS.has(decodeURIComponent(pn.slice(5, -4))) ? '4' : replaced ? '3' : '2');
+      const id = decodeURIComponent(pn.slice(5, -4));
+      url.searchParams.set('thumb', REVIEWED_THUMBS.has(id) ? '5' : SHOP_REPLACEMENTS.has(id) ? '4' : replaced ? '3' : '2');
       asset = url.href;
     }
   } catch (err) { /* не наш случай */ }

@@ -95,12 +95,37 @@
   function namedExample(it, sku) {
     if (sku === "px_Настенное регулирующее крепление для рас" && /красное/i.test(it.name || '')) return 'analog-askon-red';
     var name = it.name || '';
+    if (sku === '4' && /SW300L/i.test(name)) return 'shtil-sw300l';
+    if (sku === '6' && /SW1000L/i.test(name)) return 'shtil-sw1000l';
+    if (sku === '301' && /разбрызгиватель/i.test(name)) return 'belamos-301';
+    if (sku === 'S422100005' && /фильтр/i.test(name)) return 'kiturami-filter';
+    if (sku === '40' && /13\s*в\s*1/i.test(name)) return 'rommer-kit13';
     if (sku === '301' && /QUADRO/i.test(name) && /QV40-1750-5/i.test(name)) return 'analog-stout-quadro-5';
     if (sku === 'н/д' && /кронштейн/i.test(name) && /7[хx×]180/i.test(name)) return 'analog-rommer-7180';
     return '';
   }
   
   var exampleSkus = new Set([
+    "4", "7", "8", "40",
+    "50", "3150", "3224", "3250",
+    "3255", "4002", "5212", "5229",
+    "6274", "6321", "6354", "10000",
+    "12303", "12305", "12307", "12309",
+    "12312", "12314", "23238", "47563",
+    "100115", "114510", "201545", "306248",
+    "dhw_recirc_power", "S422100005", "I-1", "Eco 25.0 IER L",
+    "SHQ-S3QQ-008050", "SVB-0010-000020", "0QN101YA", "0QN102YA",
+    "0QN103YA", "0QN105YA", "0QN106YA", "M61843.28",
+    "220049В", "F12160", "0DTO4ZYA", "0DTO7ZYA",
+    "GA0G70E1CRU", "GA0G72E1CRU", "GA0G71E1CRU", "M010202FAA",
+    "M010202FAAK", "25НТР2-ВТ", "1300212M", "P5104000Mm",
+    "I-2 PLUS", "M42602.02", "Eco 12.5 IER L", "0DTC4YYA",
+    "0DTC7YYA", "0DTF4YYA", "0DTF7YYA", "0DTF8YYA",
+    "M45890.56", "M45841.56", "M45890.54WIRU", "M45841.54WIRU",
+    "F11879", "0DAC4AYA", "0DAF4AYA", "0DAF7AYA",
+    "0DAF8AYA", "RDG-0017-005002", "RPF-0001-32120220", "RCP-0002-2581801",
+    "SRA-0110-180003", "22160.I.B", "ML00004766", "RPF-0003-40180380",
+    "KN-902525", "SKU-0111-130401",
     "4013", "4015", "4023", "200112",
     "333487", "333489", "333491", "333492",
     "457115", "457116", "457117", "815600",
