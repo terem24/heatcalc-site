@@ -4926,7 +4926,7 @@ function planScanImage(c, compact, verify) {
   // На нестабильном канале повтор должен ограничивать байты, а не только ширину.
   // В лимит входит base64, ещё остаётся место под JSON и заголовки.
   var matchWebp = url.indexOf('data:image/webp;') === 0;
-  var budget = compact ? 11600 : 14100;
+  var budget = verify ? (compact ? 8500 : 11200) : 11600;
   if (compact || verify) {
     for (var pass = 0; url.length > budget && pass < 9; pass++) {
       if (pass) {
@@ -4984,12 +4984,16 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
     if (!token) { result.why = 'нужен вход в аккаунт'; return result; }
     if (!quiet) { scanBox(true, label); visible = true; }
     var source = verificationImage(c, checkLabels);
-    var deadline = Date.now() + 70000;
-    var models = ['gemini-3-flash-preview', 'gemini-flash-latest'];
+    // Для сверки уже выделенных подписей используем порядок моделей основного распознавания.
+    // Держим общий срок ожидания, не повторяем отказы по правам или лимиту.
+    var verifying = !!checkLabels && !quiet;
+    var deadline = Date.now() + (verifying ? 80000 : 70000);
+    var models = verifying ? ['gemini-3.5-flash', 'gemini-flash-latest', 'gemini-3-flash-preview']
+      : ['gemini-3-flash-preview', 'gemini-flash-latest'];
     for (var i = 0; i < models.length; i++) {
       if (i) {
         if (quiet || Date.now() + 3000 >= deadline || !aiScanOn() || (current && !current())) break;
-        scanExtra = 'Повторяю с компактной копией';
+        scanExtra = 'Повторяю с компактной копией (' + (i + 1) + ' из ' + models.length + ')';
         await new Promise(function (resolve) { setTimeout(resolve, 600); });
       }
       if (current && !current()) break;
@@ -4999,7 +5003,7 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
         : 'Найди подписи площадей и размеры на этом плане.';
       var parts = [{ inline_data: planScanImage(source || c, i > 0, !!checkLabels) }, { text: question }];
       var controller = new AbortController();
-      var limit = Math.min(!i && !quiet ? 40000 : 70000, deadline - Date.now());
+      var limit = Math.min(verifying ? (i < 2 ? 25000 : 30000) : (!i && !quiet ? 40000 : 70000), deadline - Date.now());
       if (limit <= 0) break;
       var timer = setTimeout(function () { controller.abort(); }, limit);
       try {
@@ -5020,6 +5024,7 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
         if (response.ok && data && !data.error) {
           result = parseAreaReply(data, c.width, c.height);
           result.noCoordinates = promptId === 'floor_plan';
+          if (source && !result.why && !result.length && !result.table) result.why = 'нет подписей в ответе';
           if (!result.why) break;
         } else {
           result.why = response.status === 401 ? 'нужен вход в аккаунт' :
@@ -5038,6 +5043,7 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
     console.warn('[plan_editor] подписи площадей:', e && e.message);
   } finally {
     if (visible && (!current || current())) scanBox(false);
+    result.attempts = (i || 0) + 1;
     result.sec = Math.round((Date.now() - t0) / 1000);
   }
   return result;
@@ -5896,6 +5902,7 @@ async function scanPlanCanvas(c, fi, retry) {
         check = local.localGeometry.rooms.filter(function (r) { return !r.unmarked; }).map(function (r) { return r.label; });
         check.localGeometry = local.localGeometry;
       }
+      delete diag.cells;
       var ai = await readAreaLabelsFromCanvas(c, null, false, current, check);
       if (!current()) return;
       if (ai.rot && !local.complete && !retry && !floor.pxPerM && !floor.zones.length && !edge) {
@@ -5916,6 +5923,9 @@ async function scanPlanCanvas(c, fi, retry) {
         diag.read = 'ИИ: ' + ai.why;
         var reason = /вход в аккаунт/.test(ai.why) ? 'Для ИИ нужен вход в аккаунт.' :
           /429|quota|billing/i.test(ai.why) ? 'Лимит ИИ исчерпан.' : 'Не удалось получить ответ ИИ.';
+        var http = /^сервис вернул ошибку (\d{3})/.exec(ai.why);
+        if (http && http[1] !== '429') reason = 'Сервис ИИ вернул ошибку ' + http[1] + '.';
+        if (ai.why === 'нет подписей в ответе') reason = 'ИИ не нашёл подписей.';
         if (ai.why === 'истекло время ожидания') reason = 'ИИ не ответил вовремя.';
         if (ai.why === 'соединение прервалось') reason = 'Связь с ИИ прервалась.';
         diag.aiResult = reason + ' Использовано распознавание на устройстве.';
@@ -5958,6 +5968,8 @@ async function scanPlanCanvas(c, fi, retry) {
           room.label = inside[0]; labs.push(inside[0]);
         });
       }
+      if (diag.aiResult && !ai.why && !ai.off && ai.attempts > 1)
+        diag.aiResult += ' Ответ получен с попытки ' + ai.attempts + '.';
       SCAN_DIMS[fi] = check && (check.localGeometry || check.table && check.table.tableBox) ? [] : snapScanDims(c, ai.dims || []);
       SCAN_READ[fi] = !local.complete && !ai.off && !ai.why && !ai.noCoordinates;
     } else diag.read = 'OCR: подписей комнат ' + labs.length;
