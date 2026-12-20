@@ -17,7 +17,7 @@
   var base = (document.currentScript && document.currentScript.src || '').replace(/[^\/]*$/, '');
   var LIB = base + 'ocr/';
   var libraryP = null, explicationP = null, circledP = null, photoP = null, coloredScheduleP = null, workers = {};
-  var photos = new WeakMap();
+  var photos = new WeakMap(), printedLines = new WeakMap();
   var scheduleText = new WeakMap();
 
   function loadScript(src) {
@@ -95,6 +95,7 @@
       return worker.recognize(rotated(c, 0, zoom), {}, { blocks: true });
     }).then(function (r) {
       var lines = readLines(r), out = [];
+      printedLines.set(c, lines);
       if (lines.some(function (l) { return /^пло[щш][ао]д[ьъ]/i.test(l.text.trim()); }) &&
           lines.some(function (l) { return /^периметр/i.test(l.text.trim()); })) scheduleText.set(c, { lines: lines, zoom: zoom });
       lines.forEach(function (line) {
@@ -179,10 +180,14 @@
 
   async function photographedRoomLabels(original) {
     var flat = photoRaster(original);
-    if (!flat) return [];
+    
+    
+    var cached = !flat && printedLines.get(original);
+    if (!flat && !cached) return [];
+    if (!flat) flat = original;
     var zoom = Math.min(2, 3200 / Math.max(flat.width, flat.height));
     var worker = await getWorker('rus');
-    var lines = readLines(await worker.recognize(rotated(flat, 0, zoom), {}, { blocks: true }));
+    var lines = cached || readLines(await worker.recognize(rotated(flat, 0, zoom), {}, { blocks: true }));
     var labels = [];
     for (var line of lines) {
       var words = line.words;
@@ -338,7 +343,7 @@
       });
     },
     photoRooms: function (canvas, labels, ppm) {
-      var flat = photoRaster(canvas);
+      var flat = photoRaster(canvas) || canvas;
       if (!flat || labels.length < 3 || !(ppm > 0)) return Promise.resolve(null);
       if (!photoP) {
         photoP = loadScript(base + 'plan_photo_rooms.js?v=1.1');

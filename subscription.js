@@ -218,7 +218,7 @@ const Subscription = {
         const rule = this.regionRuleFor(region);
         if (rule && rule.prices && rule.prices[planId] && this.num(rule.prices[planId].rub) > 0) {
             rub = this.num(rule.prices[planId].rub);
-            if (rule.prices[planId].url) { url = rule.prices[planId].url; urlOwn = true; } else urlOwn = false;
+            if (rule.prices[planId].url) { url = rule.prices[planId].url; urlOwn = true; } else { url = ''; urlOwn = false; }
             src = 'region';
         }
         const baseRub = rub;
@@ -237,15 +237,23 @@ const Subscription = {
         });
         if (promo) {
             rub = best;
-            if (promo.url) { url = promo.url; urlOwn = true; } else urlOwn = false;
+            if (promo.url) { url = promo.url; urlOwn = true; } else { url = ''; urlOwn = false; }
             src = 'promo';
         }
+        
+        url = typeof url === 'string' ? url.trim() : '';
+        if (!/^https:\/\/[^/?#@\s]+(?:[/?#][^\s]*)?$/i.test(url) || /[\\<>"'\x00-\x1f]/.test(url)) url = '';
         const months = Math.max(1, Math.round(this.num(p.months)) || 1);
         const days = Math.max(0, Math.round(this.num(p.days)));
+        
+        
+        const collection = /^https:\/\/(?:t\.tb\.ru\/|(?:www\.)?(?:tbank|tinkoff)\.ru\/cf\/)/i.test(url);
+        if (collection && (planId === 'year' || (!days && months === 12))) url = '';
+        urlOwn = !!url;
         const monthly = s.plans.month && s.plans.month.enabled !== false ? this.num(s.plans.month.rub) : 0;
         return {
             id: planId, title: p.title || p.label || planId, label: p.label || p.title || planId,
-            months: months, days: days, rub: rub, baseRub: baseRub, url: url, urlOwn: urlOwn, src: src,
+            months: months, days: days, rub: rub, baseRub: baseRub, url: url, collection: !!url && collection, urlOwn: urlOwn, src: src,
             promo: promo, rule: rule, region: region,
             perMonth: Math.round(rub / months),
             promoPct: promo && baseRub ? Math.round((1 - rub / baseRub) * 100) : 0,
@@ -801,7 +809,8 @@ const Subscription = {
             app._accessPlan = r.id;
             box.querySelectorAll('.plan-row').forEach(el => el.setAttribute('aria-pressed', String(el.dataset.plan === r.id)));
             const scope = r.days ? 'объект' : r.months === 1 ? 'месяц' : r.months === 12 ? 'год' : this.monthsWord(r.months);
-            submit.textContent = 'Оплатить ' + scope + ' за ' + this.fmtRub(r.rub);
+            submit.textContent = r.url ? 'Оплатить ' + scope + ' за ' + this.fmtRub(r.rub)
+                : 'Запросить ссылку на ' + this.fmtRub(r.rub);
         };
         for (const r of plans) {
             const row = document.createElement('button');
@@ -814,7 +823,7 @@ const Subscription = {
                 : 'Без лимита объектов' + (r.months > 1 ? ' · ' + this.fmtRub(r.perMonth) + '/мес.' : '');
             const promo = r.promo ? '<small>' + this.esc(r.promo.title || 'Акция') + ' · −' + r.promoPct + '%</small>' : '';
             row.innerHTML = '<span>' + this.esc(title) + '<small>' + this.esc(detail) + '</small>' + promo +
-                '</span><strong>' + this.fmtRub(r.rub) + '</strong>';
+                (r.url ? '' : '<small>Ссылка у специалиста</small>') + '</span><strong>' + this.fmtRub(r.rub) + '</strong>';
             row.onclick = () => choose(r);
             box.append(row);
         }
@@ -829,6 +838,11 @@ const Subscription = {
         };
         const note = document.createElement('small');
         note.textContent = one && month && typeof HCPath!=='undefined' ? HCPath.tip(one,month) : 'Без автосписаний. Промокод не нужен.';
+        if (typeof app.planAccessText === 'function' && !app.canUseUfhPlan()) {
+            const access = document.createElement('small');
+            access.textContent = app.planAccessText();
+            box.append(access);
+        }
         box.append(submit, note);
     },
 
@@ -2261,7 +2275,9 @@ const Subscription = {
         const own = this.ownPriceHtml(p);
         if (days > 0) return `${this.fmtRub(rub)} за один объект, ${days} дней на правки${own}${!p.url ? '<div style="color:var(--c-bad,#EF4444);">Добавьте ссылку, чтобы включить оплату</div>' : ''}`;
         const per = months > 1 ? `${this.fmtRub(Math.round(rub / months))} в месяц` : '';
-        const warn = !p.url ? '<div style="color:var(--c-bad,#EF4444);">Добавьте ссылку, чтобы включить оплату</div>' : '';
+        const warn = this.resolve(p.id)?.url === '' && p.url && months === 12
+            ? '<div style="color:var(--c-warn,#D97706);">Для года нужна ссылка на оплату заказа. Пока доступен запрос специалисту.</div>'
+            : !p.url ? '<div style="color:var(--c-bad,#EF4444);">Добавьте ссылку, чтобы включить оплату</div>' : '';
         return `${this.fmtRub(rub)} за ${this.monthsWord(months)}${per ? '<br>' + per : ''}${own}${warn}`;
     },
 
@@ -2289,7 +2305,7 @@ const Subscription = {
             <p style="${this.ui.hint}">
                 Акция сама применяется в окне тарифа в свои даты: у карточки появляется плашка «-N %», старая цена зачёркнута, а в заявке
                 и учёте записывается её название. Если акций несколько — берётся самая выгодная для человека. <b>Своя ссылка на перевод</b> у акции
-                обязательна: сумма в ссылке Т-Банка зашита, без своей ссылки человек переведёт полную цену.
+                обязательна для оплаты онлайн. Без неё предложим запросить ссылку у специалиста.
             </p>
             <div style="display:flex; flex-direction:column; gap:12px; margin-bottom:14px;">${rows}</div>
             <button class="admin-btn" ${dis} onclick="Subscription.addPromo()">+ Добавить акцию</button>`;
@@ -2343,7 +2359,7 @@ const Subscription = {
             const base = this.num(pl.rub), r = this.applyPromo(base, p);
             return `${this.esc(pl.label || pl.id)}: <b style="color:var(--text-main);">${this.fmtRub(r)}</b> <s>${this.fmtRub(base)}</s>`;
         });
-        const warn = !p.url ? ' <span style="color:var(--c-bad,#EF4444);">Нет своей ссылки — в окне оплаты останется ссылка на полную цену.</span>' : '';
+        const warn = !p.url ? ' <span style="color:var(--c-bad,#EF4444);">Добавьте ссылку для цены по акции. До этого доступен только запрос специалисту.</span>' : '';
         return 'По акции: ' + parts.join(' · ') + warn;
     },
 
@@ -2418,7 +2434,7 @@ const Subscription = {
 
     regionWarnHtml: function (r) {
         const bad = this.planList(true).filter(pl => { const pr = (r.prices || {})[pl.id]; return pr && this.num(pr.rub) > 0 && !pr.url; });
-        return bad.length ? 'Без своей ссылки: ' + bad.map(pl => this.esc(pl.label || pl.id)).join(', ') + ' — человек увидит региональную цену, а переведёт по общей ссылке.' : '';
+        return bad.length ? 'Без своей ссылки: ' + bad.map(pl => this.esc(pl.label || pl.id)).join(', ') + ' — до добавления ссылки доступен только запрос специалисту.' : '';
     },
 
     refreshRegionRow: function (id) {
