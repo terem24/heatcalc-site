@@ -3464,7 +3464,9 @@ function autoScale(silent) {
   // раньше становился тупиком: план второго этажа есть, комнат второго
   // этажа в расчёте нет.
   var d = null;
-  try { d = scaleFromDims(PDF_DIMS[cur]) || scaleFromScanDims(SCAN_DIMS[cur]) || SCAN_OCR[cur] || null; }
+  try { d = scaleFromDims(PDF_DIMS[cur]) ||
+    (SCAN_OCR[cur] && SCAN_OCR[cur].via === 'draft' ? SCAN_OCR[cur] : null) ||
+    scaleFromScanDims(SCAN_DIMS[cur]) || SCAN_OCR[cur] || null; }
   catch (e) { console.error('[plan_editor] dims:', e); }
   if (d) {
     var ddw = doorCheck(d.ppm);
@@ -3666,11 +3668,12 @@ function autoMarkAll() {
         var z0 = f.zones.length, r0 = (f.rads || []).length;
         autoRooms();
         if (fi === was) currentNote = lastRoomsNote + lastRoomsExtra;
-        autoRads();          // в режиме раскладки — мимо комнат только с тёплым полом
+        var needsReview = UFH && (f.reviewContours || []).length && !f.zones.some(function(z){return z.type !== 'cold';});
+        if (!needsReview) autoRads();
         // Комнаты с типом в расчёте есть, а зон не появилось — по площадям
         // ничего не сошлось. Молча написать «Зон: 0» мало: монтажник должен
         // знать, что обводить руками и на каком этаже.
-        if (f.zones.length === z0) {
+        if (f.zones.length === z0 && !needsReview) {
           var want = calcRooms.filter(function (r) {
             return (+r.floor || 1) === fi + 1 && zoneKindsOfRoom(r).length;
           }).map(function (r) { return r.name; });
@@ -3713,6 +3716,10 @@ function autoMarkAll() {
       // Считаем все комнаты на плане, а не только добавленные этим проходом: повторный поиск ничего
       // не добавляет, и «Найдено комнат: 0» рядом со списком из трёх комнат сбивало с толку
       var roomsOnPlan = interiors(), newRooms = Math.max(0, roomsOnPlan - beforeRooms);
+      if (!roomsOnPlan && (F().reviewContours || []).length) {
+        hint('Проверьте найденные контуры. В смету попадут только принятые комнаты.');
+        return;
+      }
       hint(F().pxPerM ? (roomsOnPlan
           ? '<span class=ok>Комнат на плане: ' + roomsOnPlan + (newRooms ? ', новых: ' + newRooms : '') + (rads ? ', радиаторов под окнами: ' + rads : '') + '.</span>'
           : '<b style="color:var(--warn-text)">Комнаты не найдены.</b>') + currentNote +
@@ -3898,6 +3905,18 @@ function autoRooms() {
     updateGuide();
     return;
   }
+  var paint = SCAN_DIAG[cur] && SCAN_DIAG[cur].paint;
+  if (UFH && paint && F().scaleSrc !== 'manual' && !(F().walls || []).length) {
+    pushUndo('zones');
+    F().reviewContours = paint.rooms.filter(function (r) {
+      var mid = centroid(r.pts);
+      return !F().zones.some(function (z) { return pip(mid,z.pts) || JSON.stringify(r.pts) === JSON.stringify(z.pts); });
+    }).map(function (r) { return r.pts; });
+    F().skippedContours = lastSkipped = F().reviewContours.length;
+    renderZones(); draw();
+    hint('Найдено цветных областей: ' + lastSkipped + '. Добавьте только нужные помещения. Проверьте крыльцо и лестницу.');
+    return;
+  }
   // Масштаб против габарита: две общие размерные линии и рамка наружных стен по маске
   var frameWarn = '', frameNote = '', frameOk = false, fcv = null, scaleWas = F().pxPerM;
   try { fcv = frameScaleCheck(); } catch (e) { console.error('[plan_editor] frame:', e); }
@@ -3964,7 +3983,8 @@ function autoRooms() {
   // Подписей прочитано меньше, чем контуров крупнее 4 м² (перечёркнутые цифры, сжатая картинка):
   // перечитываем по кускам плана в большем разрешении и запускаем поиск заново
   var bigN = rooms.filter(function (r) { return r.m2 > 4; }).length;
-  if (SCAN_READ[cur] && !SCAN_BUSY[cur] && !REREAD[cur] && labs.length < bigN) {
+  if (SCAN_READ[cur] && !SCAN_BUSY[cur] && !REREAD[cur] && labs.length && labs.length < bigN &&
+      !(SCAN_OCR[cur] && SCAN_OCR[cur].via === 'draft')) {
     var fiR = cur, was0 = labs.length, loadId = LOAD_TOK[cur], original = F();
     REREAD[fiR] = 1;
     hint('Подписей площадей прочитано ' + was0 + ', а контуров крупнее 4 м² — ' + bigN + '. Перечитываю план по частям, в большем разрешении…');
@@ -4054,6 +4074,9 @@ function autoRooms() {
     var pts = c.numberLabel || c.fitted ? c.pts : fitZonePts(c.pts, F().pxPerM || 100, c.printed);
     return Object.assign({}, c, {pts: pts, fitted: true});
   });
+  // Размерные цепочки подтверждают масштаб, но не номера и названия помещений.
+  var dimensionsOnly = UFH && SCAN_OCR[cur] && SCAN_OCR[cur].via === 'draft' &&
+    !labs.length && !labs.table && !numbered && !byWalls;
   var cellSkipped = 0;
   // Кружок уже подтверждает комнату. Неполный ответ ИИ не превращает
   // остальные отмеченные комнаты в мебель.
@@ -4075,7 +4098,7 @@ function autoRooms() {
     // В режиме проекта без раскладки допускается пара соседних зон (разбитая дверью
     // или мебелью комната). Пару склеиваем выпуклой оболочкой, только если её
     // площадь сходится с экспликацией в пределах 15 %; иначе берём одну, ближе всего.
-    var mm = UFH ? matchPlanContours(free, targets) : matchAreasFloor(free.map(function (c) { return { m2: c.m2 }; }),
+    var mm = dimensionsOnly ? [] : UFH ? matchPlanContours(free, targets) : matchAreasFloor(free.map(function (c) { return { m2: c.m2 }; }),
       targets.map(function (t) { return { area: t.area }; }));
     var tU = {}, cU = {};
     mm.forEach(function (x) {
@@ -4130,7 +4153,7 @@ function autoRooms() {
       if (cU && cU[ci]) return;
       var cc = dotted && c.numberLabel ? [c.numberLabel.x, c.numberLabel.y] : centroid(c.pts);
       if (F().zones.some(function (z) { return pip(cc, z.pts); })) return;
-      if (targets.length && !c.pname && !byWalls && !c.printed) {
+      if ((targets.length || dimensionsOnly) && !c.pname && !byWalls && !c.printed) {
         // До подтверждения этот контур не попадает в расчёт и на листы проекта.
         if (c.pts.length >= 3 && area(c.pts) > 0) F().reviewContours.push(c.pts);
         skippedExtra++; return;
@@ -4143,7 +4166,7 @@ function autoRooms() {
   }
   lastSkipped = skippedExtra + cellSkipped;
   F().skippedContours = lastSkipped;
-  if (!made && !targets.length) {
+  if (!made && !targets.length && !skippedExtra) {
     free.forEach(function (c) {
       var zone = { type: 'tp', name: c.pname || '', nameSrc: c.pname ? 'plan' : undefined,
         pts: c.numberLabel || c.fitted ? c.pts : fitZonePts(c.pts, F().pxPerM || 100, c.printed) };
@@ -4498,6 +4521,11 @@ function verifyPlanLabels(local, ai, readOnly) {
   });
   return confirmed;
 }
+function planLimitMessage(ai) {
+  if (ai.cooldown) return 'Модели ИИ временно заняты. Повторите через две минуты.';
+  if (ai.allLimited) return 'Достигнут дневной лимит всех доступных моделей ИИ.';
+  return 'У одной из моделей закончилась дневная квота. Получить результат ИИ пока не удалось.';
+}
 function planAiAvailable() {
   try {
     var fo = JSON.parse(localStorage.getItem('hc_feat_off') || 'null');
@@ -4526,7 +4554,7 @@ function loadOcrModule() {
   if (window.PlanOcr) return Promise.resolve();
   if (!ocrScriptP) ocrScriptP = new Promise(function (ok, err) {
     var s = document.createElement('script');
-    s.src = 'plan_ocr.js?v=1.17'; s.onload = ok;
+    s.src = 'plan_ocr.js?v=1.18'; s.onload = ok;
     s.onerror = function () { ocrScriptP = null; err(new Error('plan_ocr.js не загрузился')); };
     document.head.appendChild(s);
   });
@@ -4547,7 +4575,7 @@ function startOcr(c, fi) {
     if (LOAD_TOK[fi] !== tok) return null;      // за это время на этаж легла другая картинка
     var sec = Math.round((Date.now() - t0) / 1000);
     if (r) {
-      SCAN_OCR[fi] = { ppm: r.ppm, n: r.n, total: r.total };
+      SCAN_OCR[fi] = { ppm: r.ppm, n: r.n, total: r.total, via: r.via };
       note(r.ppm.toFixed(1) + ' px/м (' + r.via + ', пар ' + r.n + ' из ' + r.total + ') за ' + sec + ' с');
     } else note('размеры не прочитались, ' + sec + ' с');
     return r;
@@ -5002,7 +5030,8 @@ function planScanImage(c, compact, verify) {
   // На нестабильном канале повтор должен ограничивать байты, а не только ширину.
   // В лимит входит base64, ещё остаётся место под JSON и заголовки.
   var matchWebp = url.indexOf('data:image/webp;') === 0;
-  var budget = verify ? (compact ? 10800 : 13800) : 11600;
+  // На чертежах с размерными цепочками агрессивное сжатие стирало мелкие цифры.
+  var budget = verify ? (compact ? 32000 : 48000) : 96000;
   if (compact || verify) {
     for (var pass = 0; url.length > budget && pass < 9; pass++) {
       if (pass) {
@@ -5106,7 +5135,6 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
       }
     }
     var source = verificationImage(c, checkLabels);
-    // Для коротких ответов по фрагментам начинаем с модели, проверенной на планах.
     // При 429 повторяем только по указанию сервера, в пределах общего срока.
     var verifying = !!checkLabels && !quiet;
     var deadline = Date.now() + (verifying ? 135000 : 70000);
@@ -5122,12 +5150,29 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
       try { return localStorage.getItem('heatcalc_plan_limit_' + model) === modelDay(); }
       catch (_) { return false; }
     };
-    var waited = false, attempts = 0, compact = false, backoff = 0;
+    // Не тратим повторные запросы на заведомо занятые модели в этой вкладке.
+    // Дневную квоту и временную недоступность учитываем раздельно.
+    var pauses = {};
+    var hold = function (model, ms) {
+      try { sessionStorage.setItem('hc_plan_backoff_' + model, String(Date.now() + ms)); } catch (_) {}
+    };
+    models.forEach(function (model) {
+      try {
+        var left = Number(sessionStorage.getItem('hc_plan_backoff_' + model)) - Date.now();
+        if (left > 0 && left <= 120000) pauses[model] = true;
+      } catch (_) {}
+    });
+    var eligible = models.filter(function (model) { return !unavailable(model); });
+    models = eligible.filter(function (model) { return !pauses[model]; });
+    if (!models.length) {
+      result.why = eligible.length ? 'сервис временно занят' : '429: лимит модели';
+      if (!eligible.length) result.limited = result.daily = result.modelLimit = result.allLimited = true;
+      else result.cooldown = true;
+      return result;
+    }
+    var waited = false, attempts = 0, compact = false, backoff = 0, capped = new Set();
     for (var i = 0; i < models.length && attempts < models.length; i++) {
-      if (unavailable(models[i])) {
-        if (!attempts) { result.why = '429: лимит модели'; result.limited = result.daily = result.modelLimit = true; }
-        continue;
-      }
+      if (capped.has(models[i]) || unavailable(models[i])) continue;
       if (attempts && (i || backoff)) {
         if (quiet || Date.now() + backoff + 5000 >= deadline || !aiScanOn() || (current && !current())) break;
         var next = ' (' + (attempts + 1) + ' из ' + models.length + ')';
@@ -5189,6 +5234,9 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
             })) {
               result.why = '429: лимит модели';
               result.limited = result.daily = result.modelLimit = true;
+              capped.add(sentModel);
+              violations.forEach(function (v) { capped.add(v.quotaDimensions.model); });
+              result.allLimited = eligible.every(function (model) { return capped.has(model); });
               try {
                 localStorage.setItem('heatcalc_plan_limit_' + models[i], modelDay());
                 violations.forEach(function (v) {
@@ -5226,6 +5274,8 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
         result.why = controller.signal.aborted ? 'истекло время ожидания' : 'соединение прервалось';
       } finally {
         clearTimeout(timer);
+        if (!stopped && (outcome === '503' || outcome === 'тайм-аут' || outcome === '504' || outcome === '502'))
+          hold(sentModel, outcome === 'тайм-аут' ? 100000 : 45000);
         history.push(sentModel + ' · ' + outcome + ' за ' + Math.round((Date.now() - sent) / 1000) + ' с');
       }
       // При перегрузке меньшая картинка не помогает. Сохраняем детализацию цифр.
@@ -5233,7 +5283,6 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
       if (!verifying && attempts >= 2 && outcome === 'сеть') break;
       if (outcome === '503') {
         backoff = verifying ? (attempts === 1 ? 4000 : 10000) : 1800;
-        if (models.slice(i + 1).every(unavailable)) i--;
       } else compact = true;
     }
   } catch (e) {
@@ -5618,16 +5667,19 @@ function rereadLabels(fi) {
       g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
       g.drawImage(src, ox, oy, cw, ch, 0, 0, cv.width, cv.height);
       jobs.push(async function () {
-        var labs = await readAreaLabelsFromCanvas(cv, null, true);
+        var labs = await readAreaLabelsFromCanvas(cv, null, true, current);
+        if (labs.off || labs.why || labs.limited) interrupted = true;
         return labs.map(function (l) { return { m2: l.m2, x: (ox + l.x / s) * kx, y: (oy + l.y / s) * ky, name: l.name, scan: true }; });
       });
     });
   });
   var have = PDF_AREAS[fi] || [], near = Math.max(f.w, f.h) * 0.03;
-  // Не запускаем сразу четыре загрузки на одном соединении.
-  var token = LOAD_TOK[fi];
+  // После отказа, замены плана или достижения квоты не отправляем остальные фрагменты.
+  var token = LOAD_TOK[fi], interrupted = false;
+  function current() { return LOAD_TOK[fi] === token && DATA.floors[fi] === f && aiScanOn(); }
   return Promise.all(jobs.slice(0, 2).map(function (job) { return job(); })).then(function (first) {
-    if (LOAD_TOK[fi] !== token || DATA.floors[fi] !== f || !aiScanOn()) return [];
+    if (!current()) return [];
+    if (interrupted) return first;
     return Promise.all(jobs.slice(2).map(function (job) { return job(); })).then(function (second) { return first.concat(second); });
   }).then(function (res) {
     var fresh = [];
@@ -6096,6 +6148,13 @@ async function scanPlanCanvas(c, fi, retry) {
       results = [[], SCAN_OCR[fi]];
     }
     var local = results[0], labs = local, turned = 0;
+    var painted = null;
+    if (UFH && !local.complete && !local.table && !local.localGeometry && !diag.ocrTimeout &&
+        window.PlanOcr && PlanOcr.filledRooms && !floor.zones.length && !floor.pxPerM) {
+      try { painted = await PlanOcr.filledRooms(c,results[1]); }
+      catch (e) { console.warn('[plan_editor] цветные контуры:', e && e.message); }
+      if (!current()) return;
+    }
     var edge = local.localGeometry && local.localGeometry.edgeCount;
     if (edge) {
       diag.ocr = 'OCR: согласованных размеров у стен ' + edge;
@@ -6131,14 +6190,14 @@ async function scanPlanCanvas(c, fi, retry) {
           /429|quota|billing/i.test(ai.why) ? 'Лимит ИИ исчерпан.' : 'Не удалось получить ответ ИИ.';
         var http = /^сервис вернул ошибку (\d{3})/.exec(ai.why);
         if (http && http[1] !== '429') reason = 'Сервис ИИ вернул ошибку ' + http[1] + '.';
-        if (ai.modelLimit) reason = 'Исчерпан дневной лимит доступных моделей ИИ.';
+        if (ai.modelLimit || ai.cooldown) reason = planLimitMessage(ai);
         else if (ai.limited) reason = ai.daily ? 'Исчерпан суточный лимит ИИ.' : 'Сервис ИИ ограничил запросы. Повторите позже.';
         if (ai.why === 'нет подписей в ответе') reason = 'ИИ не нашёл подписей.';
         if (ai.why === 'истекло время ожидания') reason = 'ИИ не ответил вовремя.';
         if (ai.why === 'соединение прервалось') reason = 'Связь с ИИ прервалась.';
         diag.aiResult = reason + ' Использовано распознавание на устройстве.';
-        diag.retryAI = !!(local.complete && !edge && !ai.limited &&
-          /время ожидания|соединение прервалось|нет подписей|ошибку (408|50[0234])/.test(ai.why));
+        diag.retryAI = !!(local.complete && !edge && (ai.cooldown || (ai.modelLimit && !ai.allLimited) ||
+          (!ai.limited && /время ожидания|соединение прервалось|нет подписей|ошибку (408|50[0234])/.test(ai.why))));
       } else if (ai.off) {
         diag.read = 'ИИ отключён';
         if (ai.cancelled) diag.aiResult = 'Запрос остановлен. Продолжаем без ИИ на устройстве.';
@@ -6191,9 +6250,24 @@ async function scanPlanCanvas(c, fi, retry) {
     if (!diag.aiResult && !aiScanOn()) diag.aiResult = 'Без ИИ. Распознавание выполнено на устройстве.';
     if (diag.ocrTimeout && !labs.table && !labs.length) {
       diag.incomplete = true;
-      diag.aiResult = (ai && ai.why && /вход в аккаунт/.test(ai.why) ?
-        'Откройте калькулятор и проверьте вход для ИИ. ' : '') +
-        'Не хватило времени на чтение плана. Нажмите «Подобрать ещё раз».';
+      diag.aiResult = (diag.aiResult ? diag.aiResult + ' ' : '') +
+        'Локальное чтение не завершилось. Нажмите «Подобрать ещё раз».';
+    }
+    // Заливка — только предложение. Без подтверждения не переносим цветные
+    // области, в том числе лестницы и крыльцо, в смету и не расставляем приборы.
+    if (painted && !labs.table && !labs.localGeometry && !(floor.walls || []).length && !floor.zones.length && !floor.pxPerM) {
+      diag.paint = painted;
+      diag.scale = 'Масштаб по размерам цветных областей';
+      SCAN_READ[fi] = false;
+      floor.pxPerM = painted.ppm; floor.scaleSrc = 'dims';
+      var paintBefore = cur; cur = fi;
+      try { resetScaleCaches(); } finally { cur = paintBefore; }
+      // Крупные числа без разделителя не являются подтверждёнными площадями.
+      labs = labs.filter(function (l) {
+        return painted.rooms.some(function (r) {
+          return pip([l.x,l.y],r.pts) && Math.abs(r.px/(painted.ppm*painted.ppm)/l.m2-1)<0.10;
+        });
+      });
     }
     PDF_AREAS[fi] = labs;
     var geometry = labs.localGeometry;
@@ -6242,9 +6316,9 @@ async function retryPlanVerification() {
       diag.retryAI = true;
     } else if (ai.why || ai.off) {
       diag.read = ai.why || 'ИИ отключён';
-      diag.aiResult = (ai.daily ? 'Исчерпан дневной лимит ИИ.' : ai.limited ?
+      diag.aiResult = (ai.modelLimit || ai.cooldown ? planLimitMessage(ai) : ai.daily ? 'Исчерпан дневной лимит ИИ.' : ai.limited ?
         'Сервис ИИ ограничил запросы.' : 'Сверка с ИИ не завершена.') + ' Сохранены локальные результаты.';
-      diag.retryAI = !ai.limited && !ai.off && !/вход в аккаунт|ошибку 40[13]/.test(ai.why);
+      diag.retryAI = (!ai.limited || (!!ai.modelLimit && !ai.allLimited)) && !ai.off && !/вход в аккаунт|ошибку 40[13]/.test(ai.why);
     } else {
       diag.read = 'ИИ ответил за ' + ai.sec + ' с';
       var matches = verifyPlanLabels(local, ai, true);
@@ -9609,7 +9683,8 @@ function wzGo(id, keepHint) {
   if (F().pxPerM && m !== mode) setMode(m === 'select' ? mode : m);   // setMode(тот же) — выключить в «select»
   if (id === 'rooms' && F().pxPerM && !F().zones.some(function (z) { return z.type !== 'cold'; })) {
     // стены нарисованы или обведены - комнаты берём из них, иначе ищем по картинке, как раньше
-    if (window.wallsEnabled && (F().walls || []).length) wallsMakeRooms(); else autoRooms();
+    if (window.wallsEnabled && (F().walls || []).length) wallsMakeRooms();
+    else if (!(F().reviewContours || []).length && !wzAuto[cur]) autoRooms();
   }
   if (id === 'water' || id === 'sewer') { var wz0 = wwInit(); wz0.visited = true; wz0.seen = true; if (id === 'sewer') { wz0.sewerSeen = true; slopeAsked = ''; } wwRefresh(); }
   if (id === 'done') hint('');      // итог — в строке шага, прошлые пояснения справа уже ни к чему
@@ -9754,7 +9829,7 @@ function wzAfterLoad() {
     cur = fi;
     if (!F().pxPerM) return;
     autoRooms();
-    if (wzWantRad() && !(F().walls || []).length) autoRads();   // стены нарисованы вручную - радиаторы на своём шаге, не раньше
+    if (wzWantRad() && !(F().reviewContours || []).length && !(F().walls || []).length) autoRads();   // стены нарисованы вручную - радиаторы на своём шаге, не раньше
     if (!F().coll) ufhAutoColl(F());
   });
   cur = was;
@@ -9828,19 +9903,32 @@ function wzTipsToggle() {
   try { localStorage.setItem('heatcalc_plan_tips', wzTipsOpen ? '1' : '0'); } catch (e) { }
   stepsHtml = ''; renderSteps();
 }
+function paintSuggestion(pts) {
+  var paint = SCAN_DIAG[cur] && SCAN_DIAG[cur].paint;
+  if (!paint || !pts || F().scaleSrc === 'manual' || Math.abs(F().pxPerM / paint.ppm - 1) > 0.01) return null;
+  var key = JSON.stringify(pts);
+  return paint.rooms.find(function (r) {return JSON.stringify(r.pts) === key;});
+}
 function reviewRoomContour(action) {
   var f = F(), pending = f.reviewContours;
   if (!pending || !pending.length || SCAN_BUSY[cur]) return;
   if (action === 'next') { pending.push(pending.shift()); }
   else {
     var pts = pending[0], center = centroid(pts);
-    if (action === 'add' && f.zones.some(function (z) { return pip(center,z.pts); })) {
+    var suggestion = paintSuggestion(pts);
+    if (action !== 'add' && action !== 'skip' && !(action === 'label' && suggestion && suggestion.suggest)) return;
+    if (action !== 'skip' && f.zones.some(function (z) { return JSON.stringify(pts) === JSON.stringify(z.pts) || pip(center,z.pts); })) {
       hint('Этот контур уже занят. Проверьте границы комнаты.'); return;
     }
     pushUndo('zones');
     pending.shift(); f.skippedContours = Math.max(0, (f.skippedContours || 0) - 1);
-    if (action === 'add') f.zones.push({type:'room', pts:pts, name:''});
+    if (action !== 'skip') {
+      var z = {type:'room', pts:pts, name:suggestion && suggestion.name || ''};
+      if (action === 'label') z.manualM2 = suggestion.suggest;
+      f.zones.push(z);
+    }
     renderZones();
+    hint(pending.length ? 'Осталось проверить контуров: ' + pending.length + '.' : 'Проверка контуров завершена. Сверьте список комнат.');
   }
   stepsHtml = ''; draw(); updateGuide();
 }
@@ -9862,14 +9950,18 @@ function roomReviewHtml() {
   if (f.scaleSrc === 'areas' || f.scaleSrc === 'doors') {
     text += 'Масштаб оценочный. <button type="button" onclick="setMode(\'scale\')">Задать по длине стены</button> ';
   }
-  if (list.length && (missing.length || Math.abs(sum-expected) > Math.max(0.5,expected * 0.03))) {
-    text += 'На плане ' + fmt(sum) + ' м², в смете ' + fmt(expected) + ' м². ';
+  if ((!pending.length || sum>0) && list.length && (missing.length || Math.abs(sum-expected) > Math.max(0.5,expected * 0.03))) {
+    text += (pending.length ? 'Принято ' : 'На плане ') + fmt(sum) + ' м², в смете ' + fmt(expected) + ' м². ';
     if (missing.length) text += '<details><summary>Без привязки к плану · ' + missing.length + '</summary>' +
       missing.map(function (r) {return wwEsc(r.name) + ' ' + fmt(+r.area) + ' м²';}).join(', ') + '</details>';
   }
   if (pending.length) {
-    text += '<div>Вне расчёта · ' + pending.length + '. Оранжевый контур ' + fmt(area(pending[0])) + ' м²</div>' +
-      '<button type="button" onclick="reviewRoomContour(\'add\')">Добавить комнату</button>' +
+    var proposal = paintSuggestion(pending[0]);
+    if (proposal) text += 'Проверьте, где лестница или крыльцо. ';
+    text += '<div>На проверке · ' + pending.length + '. По контуру ' + fmt(area(pending[0])) + ' м²</div>' +
+      (proposal && proposal.suggest ? '<div>Проверьте подпись' + (proposal.name ? ' «' + wwEsc(proposal.name) + '»' : '') +
+        ' и запятую</div><button type="button" onclick="reviewRoomContour(\'label\')">Принять ' + fmt(proposal.suggest) + ' м²</button>' : '') +
+      '<button type="button" onclick="reviewRoomContour(\'add\')">' + (proposal ? 'Добавить по контуру' : 'Добавить комнату') + '</button>' +
       '<button type="button" onclick="reviewRoomContour(\'skip\')">Исключить</button>' +
       (pending.length > 1 ? '<button type="button" onclick="reviewRoomContour(\'next\')">Следующий</button>' : '');
   }
@@ -9937,6 +10029,10 @@ function wzBody(id) {
       (F().scaleEstimate ? B('autoScale(false)', 'Оценить по смете', '', 'Только если на плане весь этаж из сметы') : ''),
     tx: F().scaleEstimate ? 'Отметьте два конца стены и укажите длину. Для фрагмента плана не используйте оценку по всей смете.' : scaleFailureText(),
     tips: [['2 клика', 'по краям любого размера с чертежа'], ['Впишите число', 'как на плане: 760, 2600 или 0,9м']], diag: scanDiagHtml() };
+  if (id === 'rooms' && (F().reviewContours || []).length && !wzNextWarn) return {
+    tx: 'Проверьте оранжевый контур. Добавьте комнату или исключите её из расчёта.',
+    acts: T('wzRect()', 'Обвести рамкой', mode === 'rect'),
+    tips: [['Следующий', 'оставить на проверку'], ['Дальше', 'продолжить с принятыми комнатами']] };
   if (id === 'rooms') return { acts: (window.wallsEnabled && F().walls && F().walls.length ? B('wallsMakeRooms()', 'Комнаты из стен', 'go') : '') + B('autoRooms()', 'Найти комнаты') + T('wzRect()', 'Обвести рамкой', mode === 'rect'),
     tx: ((PDF_AREAS[cur] || {}).localGeometry || {}).edgeCount
       ? 'Масштаб оценён по размерам у стен. Проверьте контуры и добавьте пропущенные комнаты.' + roomsUnnamedNote()
@@ -9947,7 +10043,7 @@ function wzBody(id) {
     tips: [['Клик по комнате', 'вкл / выкл'], ['«По точкам»', 'сложная форма'], ['Узлы контура', 'тянуть; ПКМ — точка'], ['«Без обогрева»', 'лестница, ванна'],
       ['Мышью', 'двигать коллектор'], ['ПКМ или R', 'повернуть на 90°']], diag: reqHtml('base', false) };
   if (id === 'rad') return { acts: B('autoRads()', 'Под окна') + T("setMode('radcoll')", 'Коллектор радиаторов', mode === 'radcoll', 'Переставить коллектор радиаторов: пока кнопка включена, клик по плану двигает его') + B('radRoutesReset()', 'Автотрассы', '', 'Проложить трассы радиаторов заново') + radBeamBtn(),
-    tx: 'Радиаторы поставлены под окнами — проверьте расстановку.', tips: RAD_TIPS, diag: radWarnHtml() + reqHtml('base', false) };
+    tx: (F().rads || []).length ? 'Радиаторы поставлены под окнами — проверьте расстановку.' : 'Нажмите «Под окна» или расставьте радиаторы вручную.', tips: RAD_TIPS, diag: radWarnHtml() + reqHtml('base', false) };
   if (id === 'water') return wwBody();
   if (id === 'sewer') return wsBody();
   if (planPreview) return { noNext: true, tx: wzSummary().html };
@@ -9961,10 +10057,15 @@ function wzRender(box) {
   ufhFollowColl();
   var f = F(), L = wzSteps(), c = wzCur(L), ids = L.map(function (s) { return s.id; }), ci = ids.indexOf(c);
   // Масштаб задали вручную, а комнат ещё нет — ищем их сами, один раз на этаж
-  if (c === 'rooms' && !SCAN_BUSY[cur] && f.pxPerM && !wzAuto[cur] && !f.zones.some(function (z) { return z.type !== 'cold'; })) {
+  if (c === 'rooms' && !SCAN_BUSY[cur] && f.pxPerM && !(f.reviewContours || []).length && !wzAuto[cur] && !f.zones.some(function (z) { return z.type !== 'cold'; })) {
     wzAuto[cur] = 1;
     setTimeout(function () {
+      if (f !== F() || SCAN_BUSY[cur] || !f.pxPerM) return;
       autoRooms();
+      if ((f.reviewContours || []).length && !f.zones.length) {
+        hint('Проверьте найденные контуры и добавьте нужные комнаты.');
+        wzGo('rooms', true); return;
+      }
       if (wzWantRad() && !(F().rads || []).length && !(F().walls || []).length) autoRads();
       var n = F().zones.filter(function (z) { return z.type !== 'cold' && !isTpCopy(F(), z); }).length;
       var r = (F().rads || []).length;
