@@ -5009,7 +5009,7 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
     // Для коротких ответов по фрагментам начинаем с модели, проверенной на планах.
     // При 429 повторяем только по указанию сервера, в пределах общего срока.
     var verifying = !!checkLabels && !quiet;
-    var deadline = Date.now() + (verifying ? 110000 : 70000);
+    var deadline = Date.now() + (verifying ? 135000 : 70000);
     var history = [];
     var models = verifying ? ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-3.5-flash']
       : ['gemini-3-flash-preview', 'gemini-flash-latest'];
@@ -5022,17 +5022,20 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
       try { return localStorage.getItem('heatcalc_plan_limit_' + model) === modelDay(); }
       catch (_) { return false; }
     };
-    var waited = false, attempts = 0, compact = false;
+    var waited = false, attempts = 0, compact = false, backoff = 0;
     for (var i = 0; i < models.length && attempts < models.length; i++) {
       if (unavailable(models[i])) {
         if (!attempts) { result.why = '429: лимит модели'; result.limited = result.daily = result.modelLimit = true; }
         continue;
       }
-      if (i && attempts) {
-        if (quiet || Date.now() + 3000 >= deadline || !aiScanOn() || (current && !current())) break;
-        scanExtra = (compact ? 'Повторяю с компактной копией' : 'Проверяю другой моделью ИИ') +
-          ' (' + (attempts + 1) + ' из ' + models.length + ')';
-        await new Promise(function (resolve) { setTimeout(resolve, 600); });
+      if (attempts && (i || backoff)) {
+        if (quiet || Date.now() + backoff + 5000 >= deadline || !aiScanOn() || (current && !current())) break;
+        var next = ' (' + (attempts + 1) + ' из ' + models.length + ')';
+        if (backoff) scanExtra = 'Сервис ИИ занят. Повторю через ' + (backoff / 1000) + ' с';
+        await new Promise(function (resolve) { setTimeout(resolve, backoff || 600); });
+        if (!aiScanOn()) break;
+        scanExtra = (compact ? 'Повторяю с компактной копией' : 'Повторяю запрос к ИИ') + next;
+        backoff = 0;
       }
       if (current && !current()) break;
       var question = source ? (checkLabels.table
@@ -5042,7 +5045,7 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
       var parts = [{ inline_data: planScanImage(source || c, compact, !!checkLabels) }, { text: question }];
       var controller = new AbortController();
       // Пропуск недоступной модели не отнимает время у первой реальной попытки.
-      var limit = Math.min(verifying ? (compact ? 45000 : 65000) : (!attempts && !quiet ? 40000 : 70000), deadline - Date.now());
+      var limit = Math.min(verifying ? 65000 : (!attempts && !quiet ? 40000 : 70000), deadline - Date.now());
       if (limit <= 0) break;
       attempts++;
       result = [];
@@ -5121,7 +5124,12 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
         clearTimeout(timer);
         history.push(outcome + ' за ' + Math.round((Date.now() - sent) / 1000) + ' с');
       }
-      compact = true;
+      // При перегрузке меньшая картинка не помогает. Сохраняем детализацию цифр.
+      // Если часть моделей на паузе, последняя доступная может ответить после задержки.
+      if (verifying && outcome === '503') {
+        backoff = attempts === 1 ? 4000 : 10000;
+        if (models.slice(i + 1).every(unavailable)) i--;
+      } else compact = true;
     }
   } catch (e) {
     result.why = 'не удалось подготовить запрос';
