@@ -1224,6 +1224,7 @@ function wcFuzzyCard(k) {
 }
 
 var cv = document.getElementById('cv'), cx = cv.getContext('2d');
+var fsCorner = document.getElementById('b_fs2')?.parentNode;
 
 function F() { return DATA.floors[cur]; }
 
@@ -6167,6 +6168,9 @@ function drawSnake(z, stepMm, k, lw) {
 }
 
 function draw() {
+  // При выборе двух точек кнопка поверх чертежа перехватывала клик по стене.
+  // Основная кнопка полного экрана остаётся в панели инструментов.
+  if (fsCorner && fsCorner.hidden !== (mode === 'scale')) fsCorner.hidden = mode === 'scale';
   var f = F();
   if (f.img && !imgCache[cur] && !imgFailed[cur]) {
     var im = new Image();
