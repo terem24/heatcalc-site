@@ -363,7 +363,7 @@
     },
     explication: function (image, progress) {
       if (!explicationP) {
-        explicationP = loadScript(base + 'plan_explication_ocr.js?v=1.5');
+        explicationP = loadScript(base + 'plan_explication_ocr.js?v=1.6');
         explicationP.catch(function () { explicationP = null; });
       }
       var c = document.createElement('canvas'), k = Math.min(1, 2600 / Math.max(image.width, image.height));

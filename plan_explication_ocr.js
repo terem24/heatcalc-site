@@ -642,6 +642,7 @@
       if (physical) row.physicalM2 = physical;
     }
     return { rows: result, total: summed / 100, numberCol: numberCol,
+      cells: { numbers: numberCol, areas: areaCol, lines: numbered.map(function (cell) { return cell.row; }) },
       digits: numbered.map(function (cell, i) { return matches(cell, lead.floor, i) ? cell.row : null; }) };
   }
 
@@ -1130,7 +1131,7 @@
         if (numbered) {
           var anchors = await dottedMarks(raster, grid, numbered, recognize);
           return { rows: numbered.rows, total: numbered.total, numberedGrid: true, anchors: anchors,
-            tableBox: [grid.columns[0], grid.rows[0][0], grid.columns[3], grid.rows[grid.rows.length - 1][1]],
+            tableCells: numbered.cells, tableBox: [grid.columns[0], grid.rows[0][0], grid.columns[3], grid.rows[grid.rows.length - 1][1]],
             width: canvas.width, height: canvas.height };
         }
       }

@@ -782,7 +782,8 @@
       flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 10px; min-height: 0 !important;
       background: var(--k-panel, var(--surface)); border: 1px solid var(--k-line, var(--border-soft)); border-radius: 12px; box-shadow: 0 6px 22px rgba(0,0,0,.28); }
     html.fs:not(.fs-dock-off) #steps .wz-do .wz-ai { flex: 1 1 100%; }
-    html.fs:not(.fs-dock-off) #steps .wz-do .ai-body > :not(.ai-h) { display: none; }
+    html.fs:not(.fs-dock-off) #steps .wz-do .ai-body > :not(.ai-h):not(.scan-result) { display: none; }
+    html.fs #steps .scan-result { margin-top: 3px; line-height: 1.3; }
     html.fs:not(.fs-dock-off) #steps .wz-do .ai-h { font-size: 12.5px; line-height: 1.35; }
     html.fs:not(.fs-dock-off) #steps .wz-do .ai-step { margin-right: 6px; font-size: 11px; }
     html.fs:not(.fs-dock-off) #steps .wz-do .tx { flex: 1 1 100%; }
@@ -4468,7 +4469,7 @@ function loadOcrModule() {
   if (window.PlanOcr) return Promise.resolve();
   if (!ocrScriptP) ocrScriptP = new Promise(function (ok, err) {
     var s = document.createElement('script');
-    s.src = 'plan_ocr.js?v=1.14'; s.onload = ok;
+    s.src = 'plan_ocr.js?v=1.15'; s.onload = ok;
     s.onerror = function () { ocrScriptP = null; err(new Error('plan_ocr.js не загрузился')); };
     document.head.appendChild(s);
   });
@@ -4580,7 +4581,7 @@ function readRoomLabelsWithOcr(c, fi, tok, scaleRead, progress) {
               x: a.x * c.width / r.width, y: a.y * c.height / r.height, scan: true, fromTable: true };
           });
           anchors.complete = true;
-          anchors.table = { rows: r.rows, total: r.total, sum: r.total, marks: anchors.length, numberedGrid: true, tableBox: r.tableBox, width: r.width, height: r.height };
+          anchors.table = { rows: r.rows, total: r.total, sum: r.total, marks: anchors.length, numberedGrid: true, tableBox: r.tableBox, tableCells: r.tableCells, width: r.width, height: r.height };
           return anchors;
         }
         return numberedScanRooms(r, c) || inline;
@@ -4926,7 +4927,7 @@ function planScanImage(c, compact, verify) {
   // На нестабильном канале повтор должен ограничивать байты, а не только ширину.
   // В лимит входит base64, ещё остаётся место под JSON и заголовки.
   var matchWebp = url.indexOf('data:image/webp;') === 0;
-  var budget = verify ? (compact ? 8500 : 11200) : 11600;
+  var budget = verify ? (compact ? 10800 : 13800) : 11600;
   if (compact || verify) {
     for (var pass = 0; url.length > budget && pass < 9; pass++) {
       if (pass) {
@@ -4954,6 +4955,27 @@ function verificationImage(c, labs) {
   var t = labs.table, b = t && t.tableBox;
   if (b && t.width && t.height) {
     var sx = c.width / t.width, sy = c.height / t.height;
+    // Промежуточные итоги и коэффициенты в названиях не относятся к сверяемым числам.
+    // Две колонки исходных пикселей оставляют больше разрешения номерам и площадям.
+    var cells = t.tableCells;
+    if (cells && cells.lines.length && cells.lines.length === t.rows.length) {
+      var cols = [cells.numbers, cells.areas];
+      var dx = cols[0][1] - cols[0][0], dw = cols[1][1] - cols[1][0];
+      var line = Math.max.apply(null, cells.lines.map(function (r) { return r[1] - r[0]; })) + 4;
+      out.width = (dx + dw + 16) * 3; out.height = (line * cells.lines.length + 4) * 3;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, out.width, out.height);
+      g.scale(3, 3);
+      g.filter = 'grayscale(1) contrast(1.35)';
+      cells.lines.forEach(function (row, i) {
+        var height = row[1] - row[0];
+        cols.forEach(function (col, j) {
+          var width = col[1] - col[0];
+          g.drawImage(c, col[0] * sx, row[0] * sy, width * sx, height * sy,
+            j ? dx + 12 : 4, 2 + i * line + (line - height) / 2, width, height);
+        });
+      });
+      return out;
+    }
     var x = Math.max(0, b[0] * sx - 5), y = Math.max(0, b[1] * sy - 26);
     var w = Math.min(c.width, b[2] * sx + 5) - x, h = Math.min(c.height, b[3] * sy + 5) - y;
     if (!(w > 0 && h > 0)) return null;
@@ -4984,27 +5006,29 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
     if (!token) { result.why = 'нужен вход в аккаунт'; return result; }
     if (!quiet) { scanBox(true, label); visible = true; }
     var source = verificationImage(c, checkLabels);
-    // Для сверки уже выделенных подписей используем порядок моделей основного распознавания.
-    // Держим общий срок ожидания, не повторяем отказы по правам или лимиту.
+    // Для коротких ответов по фрагментам начинаем с модели, проверенной на планах.
+    // При 429 повторяем только по указанию сервера, в пределах общего срока.
     var verifying = !!checkLabels && !quiet;
     var deadline = Date.now() + (verifying ? 80000 : 70000);
-    var models = verifying ? ['gemini-3.5-flash', 'gemini-flash-latest', 'gemini-3-flash-preview']
+    var models = verifying ? ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-3.5-flash']
       : ['gemini-3-flash-preview', 'gemini-flash-latest'];
-    for (var i = 0; i < models.length; i++) {
+    var waited = false, attempts = 0;
+    for (var i = 0; i < models.length && attempts < models.length; i++) {
       if (i) {
         if (quiet || Date.now() + 3000 >= deadline || !aiScanOn() || (current && !current())) break;
-        scanExtra = 'Повторяю с компактной копией (' + (i + 1) + ' из ' + models.length + ')';
+        scanExtra = 'Повторяю с компактной копией (' + (attempts + 1) + ' из ' + models.length + ')';
         await new Promise(function (resolve) { setTimeout(resolve, 600); });
       }
       if (current && !current()) break;
       var question = source ? (checkLabels.table
-        ? 'Прочитай таблицу экспликации. Сохрани полные номера с точками, названия и площади строк, включая открытые площадки. Верни table и total.'
+        ? 'Экспликация помещений. Слева номер с точкой, справа площадь в м². Прочитай каждую строку по порядку, включая открытые площадки. Сохрани все цифры после запятой. Верни только table с no (строка) и m2 (число), без названий и итогов.'
         : 'Прочитай все подписи площадей на фрагментах плана. Верни labels с box_2d относительно всего изображения. Размеры не нужны.')
         : 'Найди подписи площадей и размеры на этом плане.';
       var parts = [{ inline_data: planScanImage(source || c, i > 0, !!checkLabels) }, { text: question }];
       var controller = new AbortController();
       var limit = Math.min(verifying ? (i < 2 ? 25000 : 30000) : (!i && !quiet ? 40000 : 70000), deadline - Date.now());
       if (limit <= 0) break;
+      attempts++;
       var timer = setTimeout(function () { controller.abort(); }, limit);
       try {
         var response, data, promptId;
@@ -5027,6 +5051,26 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
           if (source && !result.why && !result.length && !result.table) result.why = 'нет подписей в ответе';
           if (!result.why) break;
         } else {
+          if (response.status === 429) {
+            var limitText = JSON.stringify(data || {});
+            var daily = /за сутки|суточн|per.?day|daily/i.test(limitText);
+            var delay = response.headers && response.headers.get('Retry-After');
+            var hint = limitText.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"|retry in (\d+(?:\.\d+)?)s/i);
+            var ms = Math.ceil(1000 * Number(delay || (hint && (hint[1] || hint[2]))));
+            if (!daily && !quiet && !waited && attempts < models.length &&
+                ms > 0 && ms <= 30000 && Date.now() + ms + 10000 < deadline) {
+              waited = true;
+              clearTimeout(timer);
+              scanExtra = 'Сервис ИИ попросил подождать ' + Math.ceil(ms / 1000) + ' с';
+              await new Promise(function (resolve) { setTimeout(resolve, ms); });
+              if (!aiScanOn() || (current && !current())) break;
+              scanExtra = 'Повторяю запрос к ИИ (' + (attempts + 1) + ' из ' + models.length + ')';
+              i--;
+              continue;
+            }
+            result.daily = daily;
+            result.limited = true;
+          }
           result.why = response.status === 401 ? 'нужен вход в аккаунт' :
             'сервис вернул ошибку ' + response.status + ': ' + String(data && data.error && (data.error.message || data.error) || '').slice(0, 100);
           // Не повторяем отказ в доступе, исчерпание квоты и ошибку параметров.
@@ -5043,7 +5087,7 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
     console.warn('[plan_editor] подписи площадей:', e && e.message);
   } finally {
     if (visible && (!current || current())) scanBox(false);
-    result.attempts = (i || 0) + 1;
+    result.attempts = attempts || 0;
     result.sec = Math.round((Date.now() - t0) / 1000);
   }
   return result;
@@ -5925,6 +5969,7 @@ async function scanPlanCanvas(c, fi, retry) {
           /429|quota|billing/i.test(ai.why) ? 'Лимит ИИ исчерпан.' : 'Не удалось получить ответ ИИ.';
         var http = /^сервис вернул ошибку (\d{3})/.exec(ai.why);
         if (http && http[1] !== '429') reason = 'Сервис ИИ вернул ошибку ' + http[1] + '.';
+        if (ai.limited) reason = ai.daily ? 'Исчерпан суточный лимит ИИ.' : 'Сервис ИИ ограничил запросы. Повторите позже.';
         if (ai.why === 'нет подписей в ответе') reason = 'ИИ не нашёл подписей.';
         if (ai.why === 'истекло время ожидания') reason = 'ИИ не ответил вовремя.';
         if (ai.why === 'соединение прервалось') reason = 'Связь с ИИ прервалась.';
@@ -9561,7 +9606,7 @@ function wzDoHtml(ci, n, b, step) {
   if (diag && diag.cells && SCAN_BUSY[cur] && step === 'scale')
     b.tx = '<b>Читаю таблицу…</b> Проверено фрагментов: ' + diag.cells + '.';
   if (diag && diag.aiResult && !SCAN_BUSY[cur] && (step === 'rooms' || step === 'scale') && !F().blank)
-    b.diag = '<div class="wz-up">' + diag.aiResult + '</div>' + (b.diag || '');
+    b.diag = '<div class="wz-up scan-result" role="status">' + diag.aiResult + '</div>' + (b.diag || '');
   var hasTips = !!(b.tips && b.tips.length);
   var tips = !wzTipsOpen ? '' : (b.tips || []).map(function (t) { return '<span class="ai-tip"><i>' + t[0] + '</i>' + t[1] + '</span>'; }).join('');
   return '<div class="wz-do"' + (b.minH ? ' style="min-height:' + b.minH + 'px;align-content:flex-start"' : '') + '><div class="wz-ai"><span class="ai-ic">✦</span><div class="ai-body">' +
