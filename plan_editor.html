@@ -5012,11 +5012,25 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
     var deadline = Date.now() + (verifying ? 80000 : 70000);
     var models = verifying ? ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-3.5-flash']
       : ['gemini-3-flash-preview', 'gemini-flash-latest'];
-    var waited = false, attempts = 0;
+    // Суточный лимит сервиса относится ко всем моделям. Только явная квота
+    // конкретной модели позволяет выбрать другую из разрешённых сервером.
+    var modelDay = function () {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date());
+    };
+    var unavailable = function (model) {
+      try { return localStorage.getItem('heatcalc_plan_limit_' + model) === modelDay(); }
+      catch (_) { return false; }
+    };
+    var waited = false, attempts = 0, compact = false;
     for (var i = 0; i < models.length && attempts < models.length; i++) {
-      if (i) {
+      if (unavailable(models[i])) {
+        if (!attempts) { result.why = '429: лимит модели'; result.limited = result.daily = result.modelLimit = true; }
+        continue;
+      }
+      if (i && attempts) {
         if (quiet || Date.now() + 3000 >= deadline || !aiScanOn() || (current && !current())) break;
-        scanExtra = 'Повторяю с компактной копией (' + (attempts + 1) + ' из ' + models.length + ')';
+        scanExtra = (compact ? 'Повторяю с компактной копией' : 'Проверяю другой моделью ИИ') +
+          ' (' + (attempts + 1) + ' из ' + models.length + ')';
         await new Promise(function (resolve) { setTimeout(resolve, 600); });
       }
       if (current && !current()) break;
@@ -5024,11 +5038,12 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
         ? 'Экспликация помещений. Слева номер с точкой, справа площадь в м². Прочитай каждую строку по порядку, включая открытые площадки. Сохрани все цифры после запятой. Верни только table с no (строка) и m2 (число), без названий и итогов.'
         : 'Прочитай все подписи площадей на фрагментах плана. Верни labels с box_2d относительно всего изображения. Размеры не нужны.')
         : 'Найди подписи площадей и размеры на этом плане.';
-      var parts = [{ inline_data: planScanImage(source || c, i > 0, !!checkLabels) }, { text: question }];
+      var parts = [{ inline_data: planScanImage(source || c, compact, !!checkLabels) }, { text: question }];
       var controller = new AbortController();
       var limit = Math.min(verifying ? (i < 2 ? 25000 : 30000) : (!i && !quiet ? 40000 : 70000), deadline - Date.now());
       if (limit <= 0) break;
       attempts++;
+      result = [];
       var timer = setTimeout(function () { controller.abort(); }, limit);
       try {
         var response, data, promptId;
@@ -5054,6 +5069,25 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
           if (response.status === 429) {
             var limitText = JSON.stringify(data || {});
             var daily = /за сутки|суточн|per.?day|daily/i.test(limitText);
+            var details = data && data.error && data.error.details;
+            var violations = (Array.isArray(details) ? details : []).reduce(function (all, d) {
+              return all.concat(d && Array.isArray(d.violations) ? d.violations : []);
+            }, []);
+            if (daily && violations.length && violations.every(function (v) {
+              return v && v.quotaDimensions && /^gemini-[\w.-]+$/.test(v.quotaDimensions.model) &&
+                /per.?day/i.test(v.quotaId) && /requests|tokens/i.test(v.quotaId);
+            })) {
+              result.why = '429: лимит модели';
+              result.limited = result.daily = result.modelLimit = true;
+              try {
+                localStorage.setItem('heatcalc_plan_limit_' + models[i], modelDay());
+                violations.forEach(function (v) {
+                  localStorage.setItem('heatcalc_plan_limit_' + v.quotaDimensions.model, modelDay());
+                });
+              } catch (_) {}
+              if (quiet) break;
+              continue;
+            }
             var delay = response.headers && response.headers.get('Retry-After');
             var hint = limitText.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"|retry in (\d+(?:\.\d+)?)s/i);
             var ms = Math.ceil(1000 * Number(delay || (hint && (hint[1] || hint[2]))));
@@ -5081,6 +5115,7 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
       } finally {
         clearTimeout(timer);
       }
+      compact = true;
     }
   } catch (e) {
     result.why = 'не удалось подготовить запрос';
@@ -5969,7 +6004,8 @@ async function scanPlanCanvas(c, fi, retry) {
           /429|quota|billing/i.test(ai.why) ? 'Лимит ИИ исчерпан.' : 'Не удалось получить ответ ИИ.';
         var http = /^сервис вернул ошибку (\d{3})/.exec(ai.why);
         if (http && http[1] !== '429') reason = 'Сервис ИИ вернул ошибку ' + http[1] + '.';
-        if (ai.limited) reason = ai.daily ? 'Исчерпан суточный лимит ИИ.' : 'Сервис ИИ ограничил запросы. Повторите позже.';
+        if (ai.modelLimit) reason = 'Исчерпан дневной лимит доступных моделей ИИ.';
+        else if (ai.limited) reason = ai.daily ? 'Исчерпан суточный лимит ИИ.' : 'Сервис ИИ ограничил запросы. Повторите позже.';
         if (ai.why === 'нет подписей в ответе') reason = 'ИИ не нашёл подписей.';
         if (ai.why === 'истекло время ожидания') reason = 'ИИ не ответил вовремя.';
         if (ai.why === 'соединение прервалось') reason = 'Связь с ИИ прервалась.';
