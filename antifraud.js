@@ -213,7 +213,7 @@ window.AntiFraud = (() => {
             try { device = window.SessionTrack?.deviceId() || null; } catch (_) {}
             try { power = finite(app.getHouseHeatLoss()); } catch (_) {}
             const info = {
-                area:finite(s.area), floors:finite(s.floors), mat:finite(s.mat), power,
+                area:finite(s.area), floors:finite(s.floors), windows:finite(s.win), mat:finite(s.mat), power,
                 city:String(s.selectedCity?.name || '').trim().slice(0,90), climate:finite(s.region),
                 type:s.objectType === 'flat' ? 'flat' : 'house',
                 eq:finite(app.lastEqSum), works:finite(app.lastWorksSum),
@@ -261,6 +261,17 @@ window.AntiFraud = (() => {
         } catch (_) {   }
     }
 
+    function captureLink(app, equipment, eq, works) {
+        try {
+            const obs = captureExport(app,'link');
+            if (!obs) return null;
+            Object.assign(obs.p_snapshot.info,{showEq:!!eq,showWorks:!!works});
+            const included = equipment.filter(it=>it && !it.isOpt);
+            captureRows(obs,included,included.map((_,i)=>[i]));
+            return obs;
+        } catch (_) { return null; }
+    }
+
     async function recordExport(db, payload) {
         
         for (const delay of [0,1500,6000,30000]) {
@@ -292,7 +303,71 @@ window.AntiFraud = (() => {
         return reasons;
     }
 
-    function exportHistory(rows) {
+    
+    const modeKey = 'quote_observation';
+    const basic = r => r.access_kind === 'base' && ['base','free'].includes(r.tariff);
+    const validType = v => ['house','flat'].includes(v);
+    function comparePassport(a,b) {
+        const area = finite(a.area), next = finite(b.area);
+        const areaKnown = area > 0 && next > 0;
+        const windows = finite(a.windows), now = finite(b.windows);
+        const floors = finite(a.floors), levels = finite(b.floors);
+        const delta = areaKnown ? Math.abs(next - area) / area : 0;
+        const reasons = [];
+        if (validType(a.type) && validType(b.type) && a.type !== b.type)
+            reasons.push('Изменился тип объекта');
+        if (delta > 0.30) reasons.push('Площадь изменилась более чем на 30%');
+        else if (delta > 0.20) {
+            if (floors > 0 && levels > 0 && floors !== levels)
+                reasons.push('Изменились этажность и площадь более чем на 20%');
+            if (windows > 0 && now > 0 && Math.abs(now - windows) / windows > 0.40)
+                reasons.push('Площадь изменилась более чем на 20%, число окон — более чем на 40%');
+        }
+        const partial = !areaKnown || !validType(a.type) || !validType(b.type) ||
+            (delta > 0.20 && !(windows > 0 && now > 0 && floors > 0 && levels > 0));
+        return {reasons, partial};
+    }
+
+    function observeGroup(g) {
+        const first = g.rows.find(basic);
+        g.passport = first;
+        g.restricted = g.compared = g.incomplete = 0;
+        for (const r of g.rows) {
+            if (!basic(r)) continue;
+            if (r === first) { r.forecast = 'Паспорт · первая базовая выгрузка в журнале'; continue; }
+            const {reasons,partial} = comparePassport(first.info,r.info);
+            g.compared++;
+            if (reasons.length) {
+                r.wouldLimit = true;
+                g.restricted++;
+                r.forecast = 'Попала бы под ограничение · ' + reasons.join('. ');
+            } else if (partial) {
+                g.incomplete++;
+                r.forecast = 'Недостаточно данных для полной проверки';
+            } else r.forecast = 'Правки в пределах правил';
+        }
+    }
+
+    
+    
+    function archiveCoverage(events, rows) {
+        const byCalc = new Map();
+        const keyOf = r => JSON.stringify([r.user_id,r.calc_id,r.channel === 'link']);
+        for (const r of rows) {
+            const key = keyOf(r);
+            const time = Date.parse(r.created_at);
+            if (Number.isFinite(time)) byCalc.set(key,Math.min(byCalc.get(key) ?? Infinity,time));
+        }
+        let older = 0, missing = 0;
+        for (const e of events) {
+            const first = byCalc.get(keyOf(e));
+            if (first == null) missing++;
+            else if (Date.parse(e.created_at) < first - 120000) older++;
+        }
+        return {total:events.length,links:events.filter(e=>e.channel === 'link').length,older,missing};
+    }
+
+    function exportHistory(rows,observe = true) {
         const groups = new Map();
         for (const row of rows) {
             const key = row.user_id + ':' + row.calc_id;
@@ -312,6 +387,7 @@ window.AntiFraud = (() => {
                 if (flags.length) g.flags++;
                 return {...r,previous,flags,fromFirst};
             });
+            if (observe) observeGroup(g);
         }
         return [...groups.values()].sort((a,b) => Number(!!b.flags) - Number(!!a.flags) ||
             b.rows.at(-1).id - a.rows.at(-1).id);
@@ -339,7 +415,7 @@ window.AntiFraud = (() => {
             ['Объект',v => v.type === 'flat' ? 'Квартира' : v.type === 'house' ? 'Дом' : '—'],['Город / регион',place],
             ['Площадь, м²',v => formatN(v.area)],['Этажей',v => formatN(v.floors)],
             ['Мощность, кВт',v => formatN(v.power)],['Коэф. стен',v => formatN(v.mat)],
-            ['Позиций в файле',v => formatN(v.uniqueCount == null ? null : v.count)],
+            ['Окон',v => formatN(v.windows)],['Позиций в файле',v => formatN(v.uniqueCount == null ? null : v.count)],
             ['Артикулов',v => formatN(v.uniqueCount ?? v.count)],['Оборудование, ₽',v => formatN(v.eq)],
             ['Монтаж, ₽',v => formatN(v.works)]
         ];
@@ -355,11 +431,12 @@ window.AntiFraud = (() => {
         const plan = new Map([['base','Базовый'],['free','Бесплатный'],['pro','Профи'],['manager','Менеджер'],
             ['admin','Администратор'],['viewer','Наблюдатель']]).get(r.tariff) || r.tariff || '—';
         const sections = [b.showEq && 'оборудование', b.showWorks && 'монтаж'].filter(Boolean).join(' и ') || 'без ценовых разделов';
-        return `<article class="af-event"><strong>${dateTime} МСК · ${r.channel==='excel'?'Excel':'PDF / печать'}</strong>
+        return `<article class="af-event"><strong>${dateTime} МСК · ${r.channel==='link'?'Клиентская ссылка':r.channel==='excel'?'Excel':'PDF / печать'}</strong>
             · КП ${esc(b.version || '—')} · ${sections}
             ${b.uniqueCount == null ? '<div class="af-note">Старая запись. Артикулы по расчёту до выгрузки.</div>' : ''}
             <div class="af-note">Тариф «${esc(plan)}» · ${accessLabels.get(r.access_kind) || 'Нет данных'}
             <br>Устройство · ${esc(r.device_id || 'нет ID')}</div>${flags}
+            ${r.forecast ? '<div class="' + (r.wouldLimit ? 'af-flag' : 'af-note') + '"><strong>Прогноз</strong> · ' + esc(r.forecast) + '</div>' : ''}
             <div class="af-values">${info}</div>${details}</article>`;
     }
 
@@ -480,6 +557,55 @@ window.AntiFraud = (() => {
             ${row.email && row.email !== u?.email ? '<small>Почта заявки · ' + esc(row.email) + '</small>' : ''}</section>`;
     }
 
+    function modePanel(data,groups,canEdit,only) {
+        const mode = data.mode;
+        const option = (k,title) => '<button type="button" data-mode="' + k + '" aria-pressed="' +
+            (mode === k) + '" ' + (!canEdit || data.saving || !mode ? 'disabled' : '') + '>' + title + '</button>';
+        const head = '<section class="af-box"><div class="af-row"><strong>Базовый · контроль объекта</strong>' +
+            '<div class="af-tabs" role="group" aria-label="Режим контроля объекта">' +
+            option('off','Выключено') + option('observe','Наблюдение') +
+            '<button type="button" disabled title="Недоступно в этом выпуске">Ограничение выгрузок</button></div></div>' +
+            (data.modeError ? '<p role="alert">' + esc(data.modeError) + '</p>' : '') +
+            (data.saving ? '<p role="status">Сохраняем настройку…</p>' : '');
+        if (mode !== 'observe') return head + '<div class="af-note">Прогноз отключён. Журнал выгрузок сохраняется. Блокировок нет.</div></section>';
+        const summary = (label,list) => {
+            const n = prop => list.reduce((sum,g) => sum + g[prop],0);
+            const flagged = list.filter(g=>g.restricted);
+            const profiles = new Set(flagged.map(g=>g.user)).size;
+            return '<div><strong>' + label + '</strong> · смет с паспортом ' + list.length +
+                ' · повторных выгрузок ' + n('compared') + ' · под ограничение попало бы <b>' + n('restricted') +
+                '</b> (смет ' + flagged.length + ', аккаунтов ' + profiles + ')' +
+                (n('incomplete') ? ' · неполные данные ' + n('incomplete') : '') + '</div>';
+        };
+        const target = groups.filter(g=>g.passport);
+        const live = target.filter(g=>data.people.has(g.user) && !data.people.get(g.user).is_test);
+        const tests = target.filter(g=>data.people.get(g.user)?.is_test);
+        const unknown = target.filter(g=>!data.people.has(g.user));
+        const arc = data.archive;
+        return head + '<div class="af-note">Прогноз за всё время по выбранным аккаунтам и сметам. Контроль объекта никого не блокирует.</div>' +
+            summary('Обычные аккаунты',live) + (tests.length ? summary('Тестовые',tests) : '') +
+            (unknown.length ? summary('Без профиля',unknown) : '') +
+            '<div class="af-tabs"><button type="button" data-action="forecast" aria-pressed="' + only +
+            '">Только срабатывания · ' + target.reduce((n,g)=>n+g.restricted,0) + '</button></div>' +
+            '<details class="af-note"><summary>Правила прогноза и полнота данных</summary>' +
+            'Эталон — первая доступная выгрузка с базовым доступом по аккаунту и номеру сметы. ' +
+            'Смена месяца, формата и версии его не меняет. Отмечаем смену типа объекта, изменение площади более чем на 30% ' +
+            'или более чем на 20% вместе со сменой этажности или изменением числа окон более чем на 40%. ' +
+            'Окна в ранних записях неизвестны. Тариф и основание доступа берём на момент события. Профи и доступ на объект не учитываем. ' +
+            'Каждый PDF, Excel и создание ссылки учитываются отдельно. Обычная метка «Возможно, другой дом» шире этих правил.' +
+            '<p>По всей базе · ' + (arc ? 'событий печати и Excel в журнале КП ' + (arc.total - arc.links) + ', ссылок ' + arc.links +
+            '. Без снимков по номеру, аккаунту и способу выдачи ' + arc.missing + ', раньше первого снимка более чем на две минуты ' +
+            arc.older + '. Для прогноза нужны снимки на момент выгрузки.' : 'Сверка с архивом недоступна.') + '</p></details></section>';
+    }
+
+    function passportText(g) {
+        const p = g.passport, a = p.info;
+        const type = a.type === 'house' ? 'дом' : a.type === 'flat' ? 'квартира' : 'тип неизвестен';
+        return '<p class="af-note">Паспорт от ' + esc(new Date(p.created_at).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})) +
+            ' МСК · ' + type + ' · ' + esc(place(a) || 'регион неизвестен') + ' · ' + formatN(a.area) + ' м² · этажей ' +
+            formatN(a.floors) + ' · окон ' + formatN(a.windows) + ' · ' + formatN(a.power) + ' кВт</p>';
+    }
+
     function mount(root, app, db) {
         const allowed = () => ['super_admin', 'admin'].includes(app.getAdminRole()) &&
             app.tabVisibleFor('antifraud', app.getAdminRole(), app.isAnalyticsOwner());
@@ -509,13 +635,48 @@ window.AntiFraud = (() => {
                     `<button type="button" data-user="${esc(u.id)}">Связи</button>`}</div>`;
         }
         const aliveFor = current => current === data && root.isConnected && allowed();
+        const mayChange = () => allowed() && app.getAdminRole() === 'super_admin';
+        async function setMode(current,mode) {
+            if (!mayChange() || !current?.mode || current.saving || mode === current.mode ||
+                !['off','observe'].includes(mode)) return;
+            current.saving = true;
+            current.modeError = '';
+            render();
+            try {
+                const {data:row,error} = await db.from('app_settings').upsert({
+                    key:modeKey, value:{mode}, updated_at:new Date().toISOString()
+                },{onConflict:'key'}).select('value').single();
+                if (error || row?.value?.mode !== mode) throw error || new Error();
+                current.mode = mode;
+                current.exports = exportHistory(current.rawExports,mode === 'observe');
+                state.onlyForecast = false;
+            } catch (_) {
+                current.modeError = 'Не удалось подтвердить смену режима. Нажмите «Обновить».';
+            } finally {
+                current.saving = false;
+                if (aliveFor(current)) render();
+            }
+        }
         async function fetchExports(current) {
             current.loadingExports = true;
             try {
-                const rows = await readAll(() => db.from('export_observations')
-                    .select('id,user_id,calc_id,created_at,channel,device_id,tariff,access_kind,info:snapshot->info',{count:'exact'})
-                    .order('id'), () => aliveFor(current));
-                current.exports = exportHistory(rows);
+                const [history,setting,archive] = await Promise.allSettled([
+                    readAll(() => db.from('export_observations')
+                        .select('id,user_id,calc_id,created_at,channel,device_id,tariff,access_kind,info:snapshot->info',{count:'exact'})
+                        .order('id'), () => aliveFor(current)),
+                    db.from('app_settings').select('value').eq('key',modeKey).maybeSingle(),
+                    readAll(() => db.from('invoice_events').select('id,user_id,calc_id,event,created_at,channel:meta->>channel',{count:'exact'})
+                        .in('event',['printed','sent']).order('id'), () => aliveFor(current))
+                ]);
+                if (history.status === 'rejected') throw history.reason;
+                const cfg = setting.value;
+                if (!cfg || cfg.error) current.modeError = 'Не удалось прочитать режим. Нажмите «Обновить».';
+                else current.mode = cfg.data?.value?.mode === 'off' ? 'off' : 'observe';
+                current.rawExports = history.value;
+                current.exports = exportHistory(history.value,current.mode === 'observe');
+                if (archive.status === 'fulfilled') current.archive = archiveCoverage(
+                    archive.value.filter(e=>e.event === 'printed' || e.channel === 'link'),history.value);
+                if (current.mode !== 'observe') state.onlyForecast = false;
             } catch (_) { current.exportError = true; }
             if (aliveFor(current)) render();
         }
@@ -547,8 +708,9 @@ window.AntiFraud = (() => {
                 (!query || ids.has(g.user) || g.calc.toLowerCase().includes(query) ||
                 g.rows.some(r => r.device_id?.toLowerCase().includes(query))));
             const marked = groups.filter(g => g.flags);
-            const list = state.onlyFlags ? marked : groups;
-            output.innerHTML = header + `
+            const only = !!state.onlyForecast && data.mode === 'observe';
+            const list = only ? groups.filter(g=>g.restricted) : state.onlyFlags ? marked : groups;
+            output.innerHTML = header + modePanel(data,groups,mayChange(),only) + `
                 <div class="af-row"><strong>Смет · ${groups.length} &nbsp; Выгрузок · ${groups.reduce((n,g)=>n+g.rows.length,0)}</strong>
                 <button type="button" data-action="flags" aria-pressed="${!!state.onlyFlags}">Возможно, другой дом · ${marked.length}</button></div>
                 <details class="af-note"><summary>Как сравниваем выгрузки</summary>
@@ -556,21 +718,24 @@ window.AntiFraud = (() => {
                 Отмечаем смену города, региона или типа объекта, изменение этажности от двух этажей, площади более чем на 30%
                 или от 20% вместе со сменой этажности, коэффициента стен или мощности от 25%.
                 Цены и состав сами по себе не дают сигнал. Это повод проверить изменения, автоматических ограничений нет.
-                Показаны суммы расчёта и выбранные разделы. Событие печати не подтверждает скачивание.
+                Показаны суммы расчёта и выбранные разделы. Печать не подтверждает скачивание, создание ссылки — её отправку.
                 Тариф определён на сервере при записи, параметры переданы приложением. Временный доступ может быть пробным или выданным вручную.</details>
                 ` + (list.slice(0,limit).map(g => {
                     const user = data.people.get(g.user);
                     const last = g.rows.at(-1), index = data.exports.indexOf(g);
-                    const open = g.open ?? (list.length === 1);
+                    const open = g.open ?? (only || list.length === 1);
                     return `<section class="af-box"><div class="af-row"><strong>Смета № ${esc(g.calc)}</strong>
                         <span class="af-badge">${g.rows.length} выгрузок</span>
-                        ${g.flags ? '<span class="af-flag">Возможно, другой дом</span>' : ''}
+                        ${user?.is_test ? '<span class="af-badge">Тест</span>' : ''}
+                    ${g.restricted ? '<span class="af-flag">Под ограничение · ' + g.restricted + '</span>' : ''}
+                    ${g.flags ? '<span class="af-flag">Возможно, другой дом</span>' : ''}
                         <span>${date(last.created_at)} · ${formatN(last.info.area)} м²</span></div>
                         ${user ? person(user) : 'Профиль недоступен'}
+                    ${g.passport ? passportText(g) : ''}
                         <button type="button" data-expand="${index}" aria-expanded="${open}">${open?'Свернуть':'Показать историю'}</button>
                         ${open ? (g.products ? '' : ' <button type="button" data-products="' + index + '"' + (g.busy?' disabled':'') + '>' +
                             (g.failed ? 'Повторить загрузку артикулов' : g.busy ? 'Загружаем…' : 'Сравнить оборудование') + '</button>') +
-                            g.rows.map((r,i) => exportEntry(r,g.rows[0].info,equipmentDetails(g,i))).reverse().join('') : ''}</section>`;
+                            g.rows.map((r,i) => only && !r.wouldLimit ? '' : exportEntry(r,g.rows[0].info,equipmentDetails(g,i))).reverse().join('') : ''}</section>`;
                 }).join('') || '<p>По выбранным условиям записей нет.</p>') +
                 (list.length > limit ? '<button type="button" data-action="more">Показать ещё</button>' : '');
         }
@@ -714,7 +879,13 @@ window.AntiFraud = (() => {
             if (!button || !allowed()) return;
             const { action, user, card, kind } = button.dataset;
             if (action === 'reload') return reload();
-            if (action === 'flags') state.onlyFlags = !state.onlyFlags;
+            if (button.dataset.mode) return setMode(data,button.dataset.mode);
+            if (action === 'flags') { state.onlyFlags = !state.onlyFlags; state.onlyForecast = false; }
+            if (action === 'forecast' && data?.mode === 'observe') {
+                state.onlyForecast = !state.onlyForecast;
+                state.onlyFlags = false;
+                for (const g of data.exports) delete g.open;
+            }
             if (button.dataset.products != null) return fetchProducts(data,data.exports[button.dataset.products],button);
             if (button.dataset.expand != null) {
                 const group = data.exports[button.dataset.expand];
@@ -726,7 +897,7 @@ window.AntiFraud = (() => {
             if (user || action === 'reset') {
                 state.query = input.value = '';
                 state.userId = user || null;
-                state.onlyFlags = false;
+                state.onlyForecast = state.onlyFlags = false;
                 if (user || state.kind !== 'exports') state.kind = 'all';
                 root.scrollIntoView({block:'start'});
             }
@@ -736,5 +907,5 @@ window.AntiFraud = (() => {
         };
         reload();
     }
-    return { mount, analyze, load, paymentPermission, observeTrials, captureExport, captureRows, capturePrintRows, recordExport, exportHistory, productChanges };
+    return { mount, analyze, load, paymentPermission, observeTrials, captureExport, captureRows, capturePrintRows, captureLink, recordExport, exportHistory, archiveCoverage, productChanges };
 })();
