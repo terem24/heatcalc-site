@@ -93,7 +93,7 @@
     var urls = [];
     new Set(ids).forEach(function (id) {
       var name = encodeURIComponent(id);
-      if (/[*/"]/.test(id)) {
+      if (/[*/":]/.test(id)) {
         var file = 'sku_' + name.replace(/_/g, '_5F').replace(/\*/g, '_2A').replace(/%/g, '_');
         urls.push('img/' + file + '.jpg');
       }
