@@ -4504,8 +4504,11 @@ function startOcr(c, fi) {
 
 /** Подпись относится к комнате, если площадь напечатана внутри её контура. */
 function readRoomLabelsWithOcr(c, fi, tok, scaleRead, progress) {
+  function nextStage() { return !progress || progress('stage') !== false; }
   return loadOcrModule().then(function () {
+    if (!nextStage()) return [];
     return PlanOcr.roomLabels(c).then(function (labels) {
+      if (!nextStage()) return [];
       return PlanOcr.roomLabels(c, true).then(function (photo) {
         return labels.concat(photo.filter(function (label) {
           return !labels.some(function (original) {
@@ -4536,6 +4539,7 @@ function readRoomLabelsWithOcr(c, fi, tok, scaleRead, progress) {
     if (!inline.photo || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
     return scaleRead.then(function (scale) {
       if (!scale || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
+      if (!nextStage()) return inline;
       return PlanOcr.photoRooms(c, inline, scale.ppm).then(function (geometry) {
         if (geometry) {
           inline.localGeometry = geometry;
@@ -4549,6 +4553,7 @@ function readRoomLabelsWithOcr(c, fi, tok, scaleRead, progress) {
     });
   }).then(function (inline) {
     if (inline.complete || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
+    if (!nextStage()) return inline;
     return PlanOcr.coloredSchedule(c, scaleRead).then(function (r) {
       if (!r || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
       return numberedScanRooms(r, c) || inline;
@@ -4562,6 +4567,7 @@ function readRoomLabelsWithOcr(c, fi, tok, scaleRead, progress) {
     return [];
   }).then(function (inline) {
     if (inline.complete || LOAD_TOK[fi] !== tok || imgCache[fi] !== c || !window.PlanOcr) return inline;
+    if (!nextStage()) return inline;
     return window.PlanOcr.circledRooms(c).catch(function () { return null; }).then(function (geometry) {
       if (LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
       if (geometry) {
@@ -4571,6 +4577,7 @@ function readRoomLabelsWithOcr(c, fi, tok, scaleRead, progress) {
         circled.localGeometry = geometry;
         return circled;
       }
+      if (!nextStage()) return inline;
       return window.PlanOcr.explication(ORIG_IMG[fi] || c, progress).then(function (r) {
         if (!r || LOAD_TOK[fi] !== tok || imgCache[fi] !== c) return inline;
         if (r.numberedGrid) {
@@ -5938,6 +5945,11 @@ function renderPdfPageBox(page, box) {
 
 // Оба локальных прохода должны завершиться до решения, нужен ли ИИ.
 // Повторное чтение оставляет разметку и заданный вручную масштаб на месте.
+function planOcrDeadline(started, due, now, stage) {
+  // Учитываем время последнего завершённого этапа. Общий предел сохраняется.
+  return Math.min(started + 240000, Math.max(due, now + (stage ? 90000 : 45000)));
+}
+
 async function scanPlanCanvas(c, fi, retry) {
   var tok = LOAD_TOK[fi] = (LOAD_TOK[fi] || 0) + 1;
   var floor = DATA.floors[fi], diag = SCAN_DIAG[fi] = {};
@@ -5952,11 +5964,11 @@ async function scanPlanCanvas(c, fi, retry) {
     updateGuide();
     var scaleRead = startOcr(c, fi);
     var timeout, started = Date.now(), active = true;
-    var due = started + (Math.max(c.width, c.height) >= 1200 ? 120000 : 60000);
-    var progress = function () {
+    var due = started + (Math.max(c.width, c.height) >= 1200 ? 120000 : 90000);
+    var progress = function (kind) {
       if (!active || !current()) return false;
-      // Не прерываем чтение посреди таблицы, пока worker возвращает ответы.
-      due = Math.min(started + 240000, Math.max(due, Date.now() + 30000));
+      due = planOcrDeadline(started, due, Date.now(), kind === 'stage');
+      if (kind === 'stage') return true;
       diag.cells = (diag.cells || 0) + 1;
       if (fi === cur && diag.cells % 12 === 1) updateGuide();
       return true;
@@ -5969,6 +5981,7 @@ async function scanPlanCanvas(c, fi, retry) {
       }
       checkTime();
     });
+    scaleRead.then(function () { if (active) progress('stage'); }, function () {});
     var results = await Promise.race([
       Promise.all([readRoomLabelsWithOcr(c, fi, tok, scaleRead, progress), scaleRead]), expired
     ]);
@@ -6077,7 +6090,9 @@ async function scanPlanCanvas(c, fi, retry) {
     if (!diag.aiResult && !aiScanOn()) diag.aiResult = 'Без ИИ. Распознавание выполнено на устройстве.';
     if (diag.ocrTimeout && !labs.table && !labs.length) {
       diag.incomplete = true;
-      diag.aiResult = 'Чтение не завершилось. Повторите распознавание или проверьте масштаб и контуры вручную.';
+      diag.aiResult = (ai && ai.why && /вход в аккаунт/.test(ai.why) ?
+        'Откройте калькулятор и проверьте вход для ИИ. ' : '') +
+        'Не хватило времени на чтение плана. Нажмите «Подобрать ещё раз».';
     }
     PDF_AREAS[fi] = labs;
     var geometry = labs.localGeometry;
