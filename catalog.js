@@ -1370,8 +1370,13 @@ const catalog = {
     dhw_pump: [
         { id: "RCP-0005-152080", name: "Насос ГВС COMFORT с таймером (80 мм)", price: 13219, brand: "ROMMER", desc: "Насос рециркуляции с таймером.", rommer: { id: "RCP-0005-150480", name: "Насос ГВС COMFORT, корпус латунь (80 мм)", price: 6609, brand: "ROMMER", availability: "in_stock", price_date: "2026-12-10" }, availability: "in_stock", price_date: "2026-12-10" },
         { id: "RCP-0005-151780", name: "Насос ГВС COMFORT (80 мм)", price: 12018, brand: "ROMMER", desc: "Насос рециркуляции базовый.", availability: "in_stock", price_date: "2026-12-10" },
-        { id: "RCP-0005-150480", name: "Насос ГВС COMFORT, корпус латунь (80 мм)", price: 6609, brand: "ROMMER", desc: "Бюджетный насос, корпус латунь.", availability: "in_stock", price_date: "2026-12-10" }
+        { id: "RCP-0005-150480", name: "Насос ГВС COMFORT, корпус латунь (80 мм)", price: 6609, brand: "ROMMER", desc: "Бюджетный насос, корпус латунь.", availability: "in_stock", price_date: "2026-12-10" },
+        
+        { id: "66193", name: "Насос рециркуляции ГВС UNIPUMP PH 20-60 130", price: 7214.90, brand: "UNIPUMP",
+            recircFallback: true, recircUnion34: true, availability: "in_stock" }
     ],
+    dhw_recirc_timer: { id: "23238", name: "Таймер суточный Feron TM50 для рециркуляции", brand: "Feron", price: 715, noCheapen: true },
+    dhw_recirc_power: { id: "dhw_recirc_power", name: "Кабель с вилкой для насоса рециркуляции", price: 300, noCheapen: true },
     dhw_fittings: [
         { id: "SFT-0041-000001", name: "Американка 1\" ВР/НР (Змеевик бойлера)", price: 1097, availability: "in_stock", price_date: "2026-12-10" },
         { id: "SVB-0002-200025", name: "Кран шаровой 1\" ВР/ВР (Змеевик бойлера)", price: 1789, rommer: { id: "RBV-0003-2110225", name: "Кран шаровой ВР/ВР бабочка 1\"", price: 1128, brand: "ROMMER", availability: "in_stock", price_date: "2026-12-10" }, availability: "in_stock", price_date: "2026-12-10" },
