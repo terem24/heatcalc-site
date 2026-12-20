@@ -132,7 +132,6 @@
   .zone input[type=text] { flex: 1 1 60px; min-width: 0; padding: 2px 5px; font-size: 12px; }
   html.ufh .zone { gap: 5px; }
   html.ufh .zone input[type=text] { flex: 1 1 90px; min-width: 78px; }
-  html.ufh .zone .ar-in { width: 44px; }
   /* телефон: панель инструментов и лента шагов — одна прокручиваемая строка, план оказывается выше */
   @media (max-width: 700px) {
     html.ufh:not(.fs) .bar { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
@@ -158,7 +157,7 @@
   .namepick .gt.need { color: #d97706; font-weight: 600; }
   .zone .ar { color: var(--text-main); font-size: 11.5px; white-space: nowrap; flex: 0 0 auto;
               font-variant-numeric: tabular-nums; }
-  .zone .ar-in { width: 54px; padding: 1px 3px; font-size: 11.5px; text-align: right; }
+  .zone .ar-in { width: 62px; padding: 1px 3px; font-size: 11.5px; text-align: right; }
   .zone select.lay { flex: 0 0 auto; padding: 1px 2px; font-size: 11px; max-width: 74px; }
   .zone .del { color: var(--text-sec); cursor: pointer; font-weight: 700; padding: 0 2px;
                flex: 0 0 auto; }
@@ -3243,10 +3242,13 @@ function roomEstimateM2(z) {
   return UFH && z.type !== 'cold' && a > 0 ? Math.max(1, Math.round(a * 10) / 10) : a;
 }
 function floorSumNote() {
-  var zs = F().zones || [], keyed = {}, extra = 0, exterior = 0;
+  var zs = F().zones || [], keyed = {}, extra = 0, exterior = 0, seen = new Set();
   zs.forEach(function (z) {
-    var a = roomEstimateM2(z);
+    var a = +zoneM2(z) || 0;
     if (z.photoExterior) { exterior += a; return; }
+    var key = JSON.stringify(z.pts);
+    if (z.type === 'cold' || seen.has(key)) return;
+    seen.add(key);
     if (!z.calc) { extra += a; return; }
     var k = (z.roomId != null ? 'id' + z.roomId : 'n' + (z.name || ''));
     keyed[k] = Math.max(keyed[k] || 0, a);
@@ -3254,7 +3256,7 @@ function floorSumNote() {
   var matched = Object.keys(keyed).reduce(function (s, k) { return s + keyed[k]; }, 0);
   var expl = calcRooms.filter(function (r) { return (+r.floor || 1) === cur + 1 && r.area > 0; })
     .reduce(function (s, r) { return s + r.area; }, 0);
-  var f1 = function (x) { return x.toFixed(exterior ? 2 : 1).replace('.', ','); };
+  var f1 = function (x) { return x.toFixed(2).replace('.', ','); };
   var outdoors = exterior ? ' Открытые площадки: ' + exterior.toFixed(2).replace('.', ',') + ' м².' : '';
   var table = PDF_AREAS[cur] && PDF_AREAS[cur].table;
   if (table && table.numberedGrid) {
@@ -4289,15 +4291,19 @@ var SB_PUB_KEY = 'sb_publishable_gcMJ-PvJmKavObbnePFGZQ_O-pu5O2p';   // тот �
  *  сверять — с таблицей-экспликацией листа (если прочитана) или с внутренней площадью габарита.
  *  Зелёным при расхождении до 3 %, жёлтым иначе. '' — зон ещё нет. */
 function roomsTotalHtml() {
-  var f = F(), seen = {}, sum = 0, n = 0;
+  var f = F(), seen = {}, sum = 0, estimate = 0, n = 0;
   (f.zones || []).forEach(function (z) {
     if (z.type === 'cold') return;
     var key = JSON.stringify(z.pts);
     if (seen[key]) return;                     // тёплый пол поверх комнаты — та же площадь
-    seen[key] = 1; n++; sum += PDF_AREAS[cur]?.table ? (+zoneM2(z) || 0) : roomEstimateM2(z);
+    seen[key] = 1; n++;
+    sum += +zoneM2(z) || 0;
+    if (UFH) estimate += roomEstimateM2(z);
   });
   if (!n) return '';
-  var fm = function (x) { return x.toFixed(1).replace('.', ','); };
+  var fm = function (x) { return x.toFixed(2).replace('.', ','); };
+  var transfer = UFH && fm(sum) !== fm(estimate)
+    ? ' · Для сметы ' + fm(estimate) + ' м² (каждая комната до 0,1 м², минимум 1 м²)' : '';
   var labs = PDF_AREAS[cur] || [], t = labs.table, ref = 0, txt;
   if (t) ref = t.total > 0 ? t.total : t.sum;
   if (t && t.numberedGrid && ref > 0) {
@@ -4309,12 +4315,12 @@ function roomsTotalHtml() {
   if (ref > 0) {
     var dev = (sum - ref) / ref * 100, ok = Math.abs(dev) <= 3;
     txt = (outside ? 'Внутри дома: ' : 'Итого: ') + fm(sum) + ' м² (в таблице ' + String(ref.toFixed(2)).replace('.', ',') + ' м², Δ ' + (dev > 0 ? '+' : '') + dev.toFixed(1).replace('.', ',') + ' %)';
-    return '<span style="color:' + (ok ? 'var(--ok)' : 'var(--warn-text)') + ';font-weight:600">' + txt + '</span>';
+    return '<span style="color:' + (ok ? 'var(--ok)' : 'var(--warn-text)') + ';font-weight:600">' + txt + transfer + '</span>';
   }
   var inner = 0;
   try { inner = frameInnerM2(); } catch (e) { inner = 0; }
   txt = 'Итого: ' + fm(sum) + ' м²' + (inner > 0 ? ' (внутри габарита ' + fm(inner) + ' м²)' : '');
-  return '<span style="color:' + (inner > 0 && sum > inner * 1.03 ? 'var(--warn-text)' : 'var(--ok)') + ';font-weight:600">' + txt + '</span>';
+  return '<span style="color:' + (inner > 0 && sum > inner * 1.03 ? 'var(--warn-text)' : 'var(--ok)') + ';font-weight:600">' + txt + transfer + '</span>';
 }
 
 /**
@@ -5105,8 +5111,8 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
     var verifying = !!checkLabels && !quiet;
     var deadline = Date.now() + (verifying ? 135000 : 70000);
     var history = [];
-    // Основная модель и резерв совпадают с recognize.js и серверным списком.
-    var models = ['gemini-3.5-flash', 'gemini-flash-latest', 'gemini-3-flash-preview'];
+    // При проверке планов Flash Latest отвечал за 6–22 с, а 3.5 часто занимала всё первое окно.
+    var models = ['gemini-flash-latest', 'gemini-3.5-flash', 'gemini-3-flash-preview'];
     // Суточный лимит сервиса относится ко всем моделям. Только явная квота
     // конкретной модели позволяет выбрать другую из разрешённых сервером.
     var modelDay = function () {
@@ -6140,7 +6146,7 @@ async function scanPlanCanvas(c, fi, retry) {
       else {
         diag.read = 'ИИ ответил за ' + ai.sec + ' с, размерных линий ' + (ai.dims || []).length + ', подписей ' + ai.length;
         diag.aiResult = ai.noCoordinates ? 'ИИ прочитал помещений ' + (ai.table ? ai.table.rows.length : 0) :
-          'ИИ распознал подписей площадей ' + ai.length + ', размеров ' + (ai.dims || []).length;
+          'ИИ распознал подписей площадей ' + ai.length + ', размеров ' + (ai.dims || []).length + '.';
       }
       if (local.complete && !edge && !ai.off && !ai.why) {
         var confirmed = verifyPlanLabels(local, ai);
@@ -6665,7 +6671,7 @@ function draw() {
       }
     }
     var c = centroid(z.pts);
-    var nm = (zoneDisputed(z) ? '⚠ ' : '') + (z.name || TYPES[z.type][0]) + ' · ' + zoneM2(z).toFixed(1) + ' м²' +
+    var nm = (zoneDisputed(z) ? '⚠ ' : '') + (z.name || TYPES[z.type][0]) + ' · ' + zoneM2(z).toFixed(2).replace('.', ',') + ' м²' +
       ' · ' + z.pts.length + ' угл.' +
       (lp && lp.length > 1 ? ' · ' + lp.length + ' петли' : '');
     cx.font = 'bold 13px system-ui'; cx.textAlign = 'center';
@@ -8527,10 +8533,9 @@ function renderZonesUfh(box) {
     if (cold) ar.textContent = zoneM2(z).toFixed(z.photoExterior ? 2 : 1).replace('.', ',') + ' м²';
     else {
       // площадь — поле: вписать числом, если контур не нужен или не сходится с подписью
-      var am2 = document.createElement('input'); am2.type = 'number'; am2.step = '0.1'; am2.min = '0';
+      var am2 = document.createElement('input'); am2.type = 'number'; am2.step = '0.01'; am2.min = '0';
       am2.className = 'ar-in'; am2.title = 'Площадь, м² — можно вписать числом';
-      if (z.photoLanding) am2.step = '0.01';
-      am2.value = zoneM2(z).toFixed(z.photoLanding ? 2 : 1);
+      am2.value = zoneM2(z).toFixed(2);
       am2.onchange = function () {
         pushUndo('zones');
         var v = parseFloat(String(am2.value).replace(',', '.'));
@@ -8719,9 +8724,9 @@ function renderZones() {
         : 'Впишите имя санузла так же, как в расчёте — приборы подставятся сами';
     } else {
       // площадь — поле: вписать вручную, если контур и подпись не сходятся
-      var am = document.createElement('input'); am.type = 'number'; am.step = '0.1'; am.min = '0';
+      var am = document.createElement('input'); am.type = 'number'; am.step = '0.01'; am.min = '0';
       am.className = 'ar-in'; am.title = 'Площадь, м² — можно вписать вручную';
-      am.value = zoneM2(z).toFixed(1);
+      am.value = zoneM2(z).toFixed(2);
       am.onchange = function () {
         pushUndo('zones');
         var v = parseFloat(String(am.value).replace(',', '.'));
@@ -9847,13 +9852,13 @@ function roomReviewHtml() {
   f.zones.forEach(function (z) {
     if (z.type === 'cold') return;
     var key = JSON.stringify(z.pts);
-    if (!seen.has(key)) { seen.add(key); sum += roomEstimateM2(z); }
+    if (!seen.has(key)) { seen.add(key); sum += +zoneM2(z) || 0; }
     if (z.name) names.add(roomReviewName(z.name));
   });
   var list = calcRooms.filter(function (r) { return (+r.floor || 1) === cur + 1 && r.area > 0; });
   var expected = list.reduce(function (s,r) {return s + Number(r.area);},0);
   var missing = list.filter(function (r) {return !names.has(roomReviewName(r.name));});
-  var text = '', fmt = function (x) {return x.toFixed(1).replace('.',',');};
+  var text = '', fmt = function (x) {return x.toFixed(2).replace('.',',');};
   if (f.scaleSrc === 'areas' || f.scaleSrc === 'doors') {
     text += 'Масштаб оценочный. <button type="button" onclick="setMode(\'scale\')">Задать по длине стены</button> ';
   }
