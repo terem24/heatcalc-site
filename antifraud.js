@@ -201,6 +201,153 @@ window.AntiFraud = (() => {
                 Подтверждённых оплат · ${r.paid} · ${r.rub.toLocaleString('ru-RU')} ₽</div>`).join('')}</section>`;
     }
 
+    
+    
+    const finite = value => !['number','string'].includes(typeof value) || value === '' || !Number.isFinite(+value) ? null : +value;
+    function captureExport(app, channel) {
+        try {
+            const s = app.state, opts = app.printOptions || {};
+            if (!s?.tgUser?.id || !s.calc_id) return null;
+            const id = window.crypto.randomUUID();
+            let device = null, power = null;
+            try { device = window.SessionTrack?.deviceId() || null; } catch (_) {}
+            try { power = finite(app.getHouseHeatLoss()); } catch (_) {}
+            const items = new Map();
+            for (const it of app.currentEquipmentList || []) {
+                const code = String(it?.originalId || it?.id || '').slice(0,100);
+                if (!code) continue;
+                const line = items.get(code) || [code,0,0];
+                const qty = finite(it.q) ?? 1;
+                line[1] += qty;
+                line[2] += finite(it.sum) ?? qty * (finite(it.price) || 0);
+                items.set(code,line);
+            }
+            const info = {
+                area:finite(s.area), floors:finite(s.floors), mat:finite(s.mat), power,
+                city:String(s.selectedCity?.name || '').trim().slice(0,90), climate:finite(s.region),
+                type:s.objectType === 'flat' ? 'flat' : 'house',
+                eq:finite(app.lastEqSum), works:finite(app.lastWorksSum),
+                showEq:!!opts.eq, showWorks:!!opts.works, version:finite(s.kpVersion),
+                count:items.size
+            };
+            return {p_user:s.tgUser.id, p_event:id, p_calc:String(s.calc_id), p_channel:channel,
+                p_device:device, p_snapshot:{info, items:[...items.values()],objectOpen:app.objectProState() === 'open'}};
+        } catch (_) { return null; }
+    }
+
+    async function recordExport(db, payload) {
+        
+        for (const delay of [0,1500,6000,30000]) {
+            if (delay) await new Promise(resolve => setTimeout(resolve,delay));
+            try {
+                const {error} = await db.rpc('record_export_observation',payload);
+                if (!error) return true;
+                if (['42501','P0001','22P02'].includes(error.code)) break;
+            } catch (_) {   }
+        }
+        console.warn('[Антифрод] Не удалось записать выгрузку');
+        return false;
+    }
+
+    const place = a => (typeof a.city === 'string' && a.city) || ({150:'Сибирь',130:'Сибирь',120:'Урал',100:'Центр',78:'Юг',60:'Юг'})[a.climate] || '';
+    const normPlace = a => place(a).toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim();
+    function houseSignals(a,b) {
+        const different = k => a[k] != null && b[k] != null && a[k] !== b[k];
+        const delta = k => a[k] > 0 && b[k] > 0 ? Math.abs(b[k] - a[k]) / a[k] : 0;
+        const area = delta('area'), floors = a.floors > 0 && b.floors > 0 && different('floors');
+        const reasons = [];
+        if (different('type')) reasons.push('Сменился тип объекта');
+        if (normPlace(a) && normPlace(b) && !!a.city === !!b.city && normPlace(a) !== normPlace(b))
+            reasons.push(a.city ? 'Сменился город' : 'Сменился регион');
+        if (floors && Math.abs(a.floors - b.floors) > 1) reasons.push('Этажность изменилась на два и более этажа');
+        if (area > 0.30) reasons.push('Площадь изменилась более чем на 30%');
+        else if (area >= 0.20 && (floors || different('mat') || delta('power') >= 0.25))
+            reasons.push('Площадь изменилась от 20% вместе с этажностью, стенами или мощностью');
+        return reasons;
+    }
+
+    function exportHistory(rows) {
+        const groups = new Map();
+        for (const row of rows) {
+            const key = row.user_id + ':' + row.calc_id;
+            if (!groups.has(key)) groups.set(key,{user:row.user_id, calc:row.calc_id, rows:[], flags:0});
+            groups.get(key).rows.push({...row,info:row.info && typeof row.info === 'object' ? row.info : {}});
+        }
+        for (const g of groups.values()) {
+            g.rows.sort((a,b) => a.id - b.id);
+            g.rows = g.rows.map((r,i,list) => {
+                const previous = list[i-1]?.info;
+                let flags = i ? houseSignals(previous,r.info) : [];
+                let fromFirst = false;
+                if (i > 1 && !flags.length) {
+                    flags = houseSignals(list[0].info,r.info);
+                    fromFirst = flags.length > 0;
+                }
+                if (flags.length) g.flags++;
+                return {...r,previous,flags,fromFirst};
+            });
+        }
+        return [...groups.values()].sort((a,b) => Number(!!b.flags) - Number(!!a.flags) ||
+            b.rows.at(-1).id - a.rows.at(-1).id);
+    }
+
+    function productChanges(before, after) {
+        const index = list => new Map(list.filter(line => Array.isArray(line) && typeof line[0] === 'string').map(line => [line[0],line]));
+        const a = index(before), b = index(after), result = [];
+        for (const code of new Set([...a.keys(),...b.keys()])) {
+            const x = a.get(code), y = b.get(code);
+            if (!x || !y || x[1] !== y[1] || x[2] !== y[2]) result.push({code,x,y});
+        }
+        return result;
+    }
+
+    const formatN = n => finite(n) === null ? '—' : Number(n).toLocaleString('ru-RU');
+    const accessLabels = new Map(Object.entries({
+        paid:'Оплаченный Профи', advance:'Аванс «Я оплатил»', permanent:'Бессрочный Профи',
+        temporary:'Временный Профи', object:'Профи на объект', object_advance:'Аванс на объект',
+        staff:'Служебная роль', base:'Базовый доступ', unknown:'Основание неизвестно'
+    }));
+    function exportEntry(r,first,details) {
+        const b = r.info, a = r.previous;
+        const fields = [
+            ['Объект',v => v.type === 'flat' ? 'Квартира' : v.type === 'house' ? 'Дом' : '—'],['Город / регион',place],
+            ['Площадь, м²',v => formatN(v.area)],['Этажей',v => formatN(v.floors)],
+            ['Мощность, кВт',v => formatN(v.power)],['Коэф. стен',v => formatN(v.mat)],
+            ['Артикулов',v => formatN(v.count)],['Оборудование, ₽',v => formatN(v.eq)],
+            ['Монтаж, ₽',v => formatN(v.works)]
+        ];
+        const info = fields.map(([label,fn]) => {
+            const prev = a && fn(a), next = fn(b);
+            return '<div><small>' + label + '</small>' + (a && prev !== next ?
+                esc(prev || '—') + ' → <b>' + esc(next || '—') + '</b>' : esc(next || '—')) + '</div>';
+        }).join('');
+        const flags = r.flags.length ? '<div class="af-flag">Возможно, другой дом · ' +
+            (r.fromFirst ? 'с первой выгрузки' : 'с предыдущей выгрузки') + '. ' + r.flags.join('. ') +
+            (r.fromFirst ? '<br>В начале · ' + fields.slice(0,6).map(([,fn])=>esc(fn(first)||'—')).join(' · ') : '') + '</div>' : '';
+        const dateTime = new Date(r.created_at).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'});
+        const plan = new Map([['base','Базовый'],['free','Бесплатный'],['pro','Профи'],['manager','Менеджер'],
+            ['admin','Администратор'],['viewer','Наблюдатель']]).get(r.tariff) || r.tariff || '—';
+        const sections = [b.showEq && 'оборудование', b.showWorks && 'монтаж'].filter(Boolean).join(' и ') || 'без ценовых разделов';
+        return `<article class="af-event"><strong>${dateTime} МСК · ${r.channel==='excel'?'Excel':'PDF / печать'}</strong>
+            · КП ${esc(b.version || '—')} · ${sections}
+            <div class="af-note">Тариф «${esc(plan)}» · ${accessLabels.get(r.access_kind) || 'Нет данных'}
+            <br>Устройство · ${esc(r.device_id || 'нет ID')}</div>${flags}
+            <div class="af-values">${info}</div>${details}</article>`;
+    }
+
+    function equipmentDetails(g,i) {
+        if (!g.products) return '';
+        const current = g.products.get(g.rows[i].id), prev = i ? g.products.get(g.rows[i-1].id) : [];
+        if (!current || !prev) return '<p>Состав недоступен.</p>';
+        const changes = productChanges(prev,current);
+        if (!changes.length) return '<p class="af-note">' + (i ? 'Состав и суммы по артикулам без изменений.' : 'Нет артикулов.') + '</p>';
+        const line = x => x ? 'кол-во ' + formatN(x[1]) + ' / ' + formatN(x[2]) + ' ₽' : '—';
+        const title = i ? 'Добавлено ' + changes.filter(c=>!c.x).length + ' · убрано ' + changes.filter(c=>!c.y).length +
+            ' · изменено ' + changes.filter(c=>c.x && c.y).length : 'Исходный состав · ' + changes.length;
+        return '<details><summary>' + title + '</summary>' + changes.map(c =>
+            '<div><b>' + esc(c.code) + '</b> · ' + (i ? line(c.x)+' → ' : '') + line(c.y) + '</div>').join('') + '</details>';
+    }
+
     const css = `<style>
     #admin_antifraud{color:var(--text-main);font-size:14px;line-height:1.45;padding:8px 0 24px}
     #admin_antifraud .af-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -222,6 +369,10 @@ window.AntiFraud = (() => {
     #admin_antifraud .af-link{background:none;border:none;text-align:left;padding:0;min-height:28px;font-size:14px!important;font-weight:600}
     #admin_antifraud .af-link:hover{text-decoration:underline}
     #admin_antifraud .af-badge{background:rgba(78,141,228,.14);padding:4px 9px;border-radius:6px;font-size:12px;font-weight:600}
+    #admin_antifraud .af-event{border-top:1px solid var(--border);padding:14px 0;margin-top:12px}
+    #admin_antifraud .af-values{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin:12px 0}
+    #admin_antifraud .af-values small{display:block;color:var(--text-sec)}
+    #admin_antifraud .af-flag{background:rgba(224,150,25,.16);border-left:3px solid #d99023;padding:5px 9px;border-radius:4px}
     #admin_antifraud summary{cursor:pointer}
     @media(max-width:680px){
         #admin_antifraud .af-title{font-size:17px}
@@ -329,9 +480,76 @@ window.AntiFraud = (() => {
                 ${state.userId === u.id ? '<span class="af-badge">Выбран</span>' :
                     `<button type="button" data-user="${esc(u.id)}">Связи</button>`}</div>`;
         }
+        const aliveFor = current => current === data && root.isConnected && allowed();
+        async function fetchExports(current) {
+            current.loadingExports = true;
+            try {
+                const rows = await readAll(() => db.from('export_observations')
+                    .select('id,user_id,calc_id,created_at,channel,device_id,tariff,access_kind,info:snapshot->info',{count:'exact'})
+                    .order('id'), () => aliveFor(current));
+                current.exports = exportHistory(rows);
+            } catch (_) { current.exportError = true; }
+            if (aliveFor(current)) render();
+        }
+        async function fetchProducts(current,g,button) {
+            if (!g || g.busy) return;
+            g.busy = true;
+            button.disabled = true;
+            button.textContent = 'Загружаем состав…';
+            try {
+                const rows = await readAll(() => db.from('export_observations')
+                    .select('id,items:snapshot->items',{count:'exact'}).eq('user_id',g.user).eq('calc_id',g.calc)
+                    .order('id'), () => aliveFor(current));
+                g.products = new Map(rows.map(r => [r.id,r.items]));
+            } catch (_) { g.failed = true; }
+            g.busy = false;
+            if (aliveFor(current)) render();
+        }
+        function showExports(q,ids,badges) {
+            const header = '<div class="af-tabs">' + badges + '</div>' +
+                (state.userId ? '<button type="button" data-action="reset">Все аккаунты</button>' : '');
+            if (!data.exports) {
+                output.innerHTML = header + (data.exportError ?
+                    '<p role="alert">Не удалось загрузить журнал выгрузок. Нажмите «Обновить».</p>' : '<p>Загружаем историю выгрузок…</p>');
+                if (!data.loadingExports) fetchExports(data);
+                return;
+            }
+            const query = q.replace(/^№\s*/,'');
+            const groups = data.exports.filter(g => (!state.userId || g.user === state.userId) &&
+                (!query || ids.has(g.user) || g.calc.toLowerCase().includes(query) ||
+                g.rows.some(r => r.device_id?.toLowerCase().includes(query))));
+            const marked = groups.filter(g => g.flags);
+            const list = state.onlyFlags ? marked : groups;
+            output.innerHTML = header + `
+                <div class="af-row"><strong>Смет · ${groups.length} &nbsp; Выгрузок · ${groups.reduce((n,g)=>n+g.rows.length,0)}</strong>
+                <button type="button" data-action="flags" aria-pressed="${!!state.onlyFlags}">Возможно, другой дом · ${marked.length}</button></div>
+                <details class="af-note"><summary>Как сравниваем выгрузки</summary>
+                Вся история с момента запуска. Сравниваем внутри аккаунта и номера сметы с предыдущей и первой выгрузкой.
+                Отмечаем смену города, региона или типа объекта, изменение этажности от двух этажей, площади более чем на 30%
+                или от 20% вместе со сменой этажности, коэффициента стен или мощности от 25%.
+                Цены и состав сами по себе не дают сигнал. Это повод проверить изменения, автоматических ограничений нет.
+                Показаны суммы расчёта и выбранные разделы. Событие печати не подтверждает скачивание.
+                Тариф определён на сервере при записи, параметры переданы приложением. Временный доступ может быть пробным или выданным вручную.</details>
+                ` + (list.slice(0,limit).map(g => {
+                    const user = data.people.get(g.user);
+                    const last = g.rows.at(-1), index = data.exports.indexOf(g);
+                    const open = g.open ?? (list.length === 1);
+                    return `<section class="af-box"><div class="af-row"><strong>Смета № ${esc(g.calc)}</strong>
+                        <span class="af-badge">${g.rows.length} выгрузок</span>
+                        ${g.flags ? '<span class="af-flag">Возможно, другой дом</span>' : ''}
+                        <span>${date(last.created_at)} · ${formatN(last.info.area)} м²</span></div>
+                        ${user ? person(user) : 'Профиль недоступен'}
+                        <button type="button" data-expand="${index}" aria-expanded="${open}">${open?'Свернуть':'Показать историю'}</button>
+                        ${open ? (g.products ? '' : ' <button type="button" data-products="' + index + '"' + (g.busy?' disabled':'') + '>' +
+                            (g.failed ? 'Повторить загрузку артикулов' : g.busy ? 'Загружаем…' : 'Сравнить оборудование') + '</button>') +
+                            g.rows.map((r,i) => exportEntry(r,g.rows[0].info,equipmentDetails(g,i))).reverse().join('') : ''}</section>`;
+                }).join('') || '<p>По выбранным условиям записей нет.</p>') +
+                (list.length > limit ? '<button type="button" data-action="more">Показать ещё</button>' : '');
+        }
         function render() {
             if (!data || !root.isConnected || !allowed()) return;
-            root.querySelector('select').disabled = state.kind === 'trials';
+            root.querySelector('select').disabled = ['trials','exports'].includes(state.kind);
+            input.placeholder = state.kind === 'exports' ? 'Номер сметы, ФИО, почта, телефон или устройство' : 'ФИО, почта, телефон, IP или ID';
             const { people, histories, missing, appMissing, total, noHits, noSessions } = data;
             const selected = people.get(state.userId);
             const q = state.query.trim().toLowerCase();
@@ -350,7 +568,9 @@ window.AntiFraud = (() => {
             const badges = tab('all','Все группы',groups.length) + Object.keys(kinds).map(k =>
                 tab(k, kinds[k], groups.filter(g => g.kind === k).length)).join('') +
                 '<button type="button" data-kind="trials" aria-pressed="' + (state.kind === 'trials') + '">Пробные периоды</button>' +
+                '<button type="button" data-kind="exports" aria-pressed="' + (state.kind === 'exports') + '">История выгрузок</button>' +
                 tab('payments','Неподтверждённые оплаты',data.payments ? payments.length : '—');
+            if (state.kind === 'exports') return showExports(q,ids,badges);
             if (state.kind === 'trials') {
                 const header = '<div class="af-tabs">' + badges + '</div>' +
                     (state.userId ? '<button type="button" data-action="reset">Все аккаунты</button>' : '');
@@ -456,7 +676,7 @@ window.AntiFraud = (() => {
         input.oninput = () => {
             state.query = input.value;
             state.userId = null;
-            if (!['payments','trials'].includes(state.kind)) state.kind = 'all';
+            if (!['payments','trials','exports'].includes(state.kind)) state.kind = 'all';
             limit = 20;
             render();
         };
@@ -466,11 +686,20 @@ window.AntiFraud = (() => {
             if (!button || !allowed()) return;
             const { action, user, card, kind } = button.dataset;
             if (action === 'reload') return reload();
+            if (action === 'flags') state.onlyFlags = !state.onlyFlags;
+            if (button.dataset.products != null) return fetchProducts(data,data.exports[button.dataset.products],button);
+            if (button.dataset.expand != null) {
+                const group = data.exports[button.dataset.expand];
+                group.open = button.getAttribute('aria-expanded') !== 'true';
+                render();
+                return;
+            }
             if (card && data?.people.has(card)) return app.viewAdminUser(card);
             if (user || action === 'reset') {
                 state.query = input.value = '';
                 state.userId = user || null;
-                state.kind = 'all';
+                state.onlyFlags = false;
+                if (user || state.kind !== 'exports') state.kind = 'all';
                 root.scrollIntoView({block:'start'});
             }
             if (kind) state.kind = kind;
@@ -479,5 +708,5 @@ window.AntiFraud = (() => {
         };
         reload();
     }
-    return { mount, analyze, load, paymentPermission, observeTrials };
+    return { mount, analyze, load, paymentPermission, observeTrials, captureExport, recordExport, exportHistory, productChanges };
 })();
