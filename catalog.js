@@ -1457,42 +1457,42 @@ const catalog = {
         { id: "7659668", name: "ECO4S 10 F", price: 68469, power: 10, circuits: 2, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
         { id: "7659669", name: "ECO4S 18 F", price: 71319, power: 18, circuits: 2, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
         { id: "7659670", name: "ECO4S 24 F", price: 73819, power: 24, circuits: 2, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
-        { id: "7659762", name: "ECO4S 24", price: 68760, power: 24, circuits: 2, type: "gas", atmo: true, brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "7659762", name: "ECO4S 24", price: 68759, power: 24, circuits: 2, type: "gas", atmo: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "7860077", name: "ECO Life 1.14F", price: 62130, power: 14, circuits: 1, type: "gas", brand: "BAXI", availability: "on_order", price_date: "2026-11-20" },
-        { id: "7814104", name: "ECO Life 24F", price: 62840, power: 24, circuits: 2, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "7813724", name: "ECO Life 31F", price: 86360, power: 31, circuits: 2, type: "gas", brand: "BAXI", availability: "on_order", price_date: "2026-11-20" },
-        { id: "7814105", name: "ECO Life 1.24F", price: 62630, power: 24, circuits: 1, type: "gas", brand: "BAXI", availability: "on_order", price_date: "2026-11-20" },
-        { id: "7814108", name: "ECO Life 1.31F", price: 85070, power: 31, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "7860077", name: "ECO Life 1.14F", price: 62130, power: 14, circuits: 1, type: "gas", brand: "BAXI", availability: "on_order", price_date: "2026-12-20" },
+        { id: "7814104", name: "ECO Life 24F", price: 62839, power: 24, circuits: 2, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "7813724", name: "ECO Life 31F", price: 86359, power: 31, circuits: 2, type: "gas", brand: "BAXI", availability: "on_order", price_date: "2026-12-20" },
+        { id: "7814105", name: "ECO Life 1.24F", price: 62629, power: 24, circuits: 1, type: "gas", brand: "BAXI", availability: "on_order", price_date: "2026-12-20" },
+        { id: "7814108", name: "ECO Life 1.31F", price: 85069, power: 31, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "CSE45224366", name: "LUNA 3 240 i", price: 93120, power: 24, circuits: 2, type: "gas", atmo: true, brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "CSE45624366", name: "LUNA 3 240 Fi", price: 106450, power: 24, circuits: 2, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "CSE45628366", name: "LUNA 3 280 Fi", price: 114930, power: 28, circuits: 2, type: "gas", brand: "BAXI", availability: "on_order", price_date: "2026-11-20" },
-        { id: "CSE45631366", name: "LUNA 3 310 Fi", price: 117560, power: 31, circuits: 2, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "CSE45531366", name: "LUNA 3 1.310 Fi", price: 103100, power: 31, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "CSE45224366", name: "LUNA 3 240 i", price: 93120, power: 24, circuits: 2, type: "gas", atmo: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "CSE45624366", name: "LUNA 3 240 Fi", price: 106450, power: 24, circuits: 2, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "CSE45628366", name: "LUNA 3 280 Fi", price: 114930, power: 28, circuits: 2, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "CSE45631366", name: "LUNA 3 310 Fi", price: 117560, power: 31, circuits: 2, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "CSE45531366", name: "LUNA 3 1.310 Fi", price: 103099, power: 31, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "CSE46114354", name: "ECO Four 1.14", price: 62490, power: 14, circuits: 1, type: "gas", atmo: true, brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "CSE46514354", name: "ECO Four 1.14 F", price: 74390, power: 14, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "CSE46124354", name: "ECO Four 1.24", price: 70470, power: 24, circuits: 1, type: "gas", atmo: true, brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "CSE46524354", name: "ECO Four 1.24 F", price: 78590, power: 24, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "CSE46224354", name: "ECO Four 24", price: 81150, power: 24, circuits: 2, type: "gas", atmo: true, brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "CSE46624354", name: "ECO Four 24 F", price: 90490, power: 24, circuits: 2, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "CSE46114354", name: "ECO Four 1.14", price: 62489, power: 14, circuits: 1, type: "gas", atmo: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "CSE46514354", name: "ECO Four 1.14 F", price: 74389, power: 14, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "CSE46124354", name: "ECO Four 1.24", price: 70470, power: 24, circuits: 1, type: "gas", atmo: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "CSE46524354", name: "ECO Four 1.24 F", price: 78589, power: 24, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "CSE46224354", name: "ECO Four 24", price: 81150, power: 24, circuits: 2, type: "gas", atmo: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "CSE46624354", name: "ECO Four 24 F", price: 90490, power: 24, circuits: 2, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "CSE45224358", name: "LUNA 3 Comfort 240 i", price: 96190, power: 24, circuits: 2, type: "gas", atmo: true, brand: "BAXI", availability: "on_order", price_date: "2026-11-20" },
-        { id: "CSE45624358", name: "LUNA 3 Comfort 240 Fi", price: 113220, power: 24, circuits: 2, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "CSE45124358", name: "LUNA 3 Comfort 1.240 i", price: 91060, power: 24, circuits: 1, type: "gas", atmo: true, brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "CSE45524358", name: "LUNA 3 Comfort 1.240 Fi", price: 101960, power: 24, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "CSE45631358", name: "LUNA 3 Comfort 310 Fi", price: 122550, power: 31, circuits: 2, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "CSE45531358", name: "LUNA 3 Comfort 1.310 Fi", price: 110370, power: 31, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "CSE45224358", name: "LUNA 3 Comfort 240 i", price: 96189, power: 24, circuits: 2, type: "gas", atmo: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "CSE45624358", name: "LUNA 3 Comfort 240 Fi", price: 113219, power: 24, circuits: 2, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "CSE45124358", name: "LUNA 3 Comfort 1.240 i", price: 91060, power: 24, circuits: 1, type: "gas", atmo: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "CSE45524358", name: "LUNA 3 Comfort 1.240 Fi", price: 101960, power: 24, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "CSE45631358", name: "LUNA 3 Comfort 310 Fi", price: 122549, power: 31, circuits: 2, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "CSE45531358", name: "LUNA 3 Comfort 1.310 Fi", price: 110369, power: 31, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "CSB45424358", name: "NUVOLA 3 Comfort 240 i", price: 165370, power: 24, circuits: 1, type: "gas", atmo: true, brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "CSB45428358", name: "NUVOLA 3 Comfort 280 i", price: 173920, power: 28, circuits: 1, type: "gas", atmo: true, brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "CSB45724358", name: "NUVOLA 3 Comfort 240 Fi", price: 180760, power: 24, circuits: 1, type: "gas", brand: "BAXI", availability: "on_order", price_date: "2026-11-20" },
-        { id: "CSB45728358", name: "NUVOLA 3 Comfort 280 Fi", price: 186250, power: 28, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "CSB45732358", name: "NUVOLA 3 Comfort 320 Fi", price: 204560, power: 32, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "CSB45424358", name: "NUVOLA 3 Comfort 240 i", price: 165369, power: 24, circuits: 1, type: "gas", atmo: true, brand: "BAXI", availability: "on_order", price_date: "2026-12-20" },
+        { id: "CSB45428358", name: "NUVOLA 3 Comfort 280 i", price: 173919, power: 28, circuits: 1, type: "gas", atmo: true, brand: "BAXI", availability: "on_order", price_date: "2026-12-20" },
+        { id: "CSB45724358", name: "NUVOLA 3 Comfort 240 Fi", price: 180759, power: 24, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "CSB45728358", name: "NUVOLA 3 Comfort 280 Fi", price: 186249, power: 28, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "CSB45732358", name: "NUVOLA 3 Comfort 320 Fi", price: 204560, power: 32, circuits: 1, type: "gas", brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "7219553", name: "NUVOLA Duo-tec+ 16", price: 201920, power: 16, circuits: 1, type: "gas", cond: true, brand: "BAXI", availability: "on_order", price_date: "2026-11-20" },
-        { id: "7219554", name: "NUVOLA Duo-tec+ 24", price: 208050, power: 24, circuits: 1, type: "gas", cond: true, brand: "BAXI", availability: "on_order", price_date: "2026-11-20" },
+        { id: "7219553", name: "NUVOLA Duo-tec+ 16", price: 201920, power: 16, circuits: 1, type: "gas", cond: true, brand: "BAXI", availability: "on_order", price_date: "2026-12-20" },
+        { id: "7219554", name: "NUVOLA Duo-tec+ 24", price: 208049, power: 24, circuits: 1, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
         { id: "7219555", name: "NUVOLA Duo-tec+ 33", price: 293645, power: 33, circuits: 1, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
         
         { id: "7219688", name: "LUNA Platinum+ 1.12 GA", price: 172425, power: 12, circuits: 1, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-06-30" },
@@ -1503,17 +1503,17 @@ const catalog = {
         { id: "7219693", name: "LUNA Platinum+ 33 GA", price: 207195, power: 33, circuits: 2, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-06-30" },
         
         { id: "A7720022", name: "LUNA Duo-tec E 1.12", price: 116990, power: 12, circuits: 1, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
-        { id: "A7720023", name: "LUNA Duo-tec E 1.24", price: 116990, power: 24, circuits: 1, type: "gas", cond: true, brand: "BAXI", availability: "on_order", price_date: "2026-11-20" },
-        { id: "A7720024", name: "LUNA Duo-tec E 1.28", price: 126970, power: 28, circuits: 1, type: "gas", cond: true, brand: "BAXI", availability: "on_order", price_date: "2026-11-20" },
-        { id: "A7720025", name: "LUNA Duo-tec E 24", price: 125260, power: 24, circuits: 2, type: "gas", cond: true, brand: "BAXI", availability: "on_order", price_date: "2026-11-20" },
+        { id: "A7720023", name: "LUNA Duo-tec E 1.24", price: 116990, power: 24, circuits: 1, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "A7720024", name: "LUNA Duo-tec E 1.28", price: 126969, power: 28, circuits: 1, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "A7720025", name: "LUNA Duo-tec E 24", price: 125260, power: 24, circuits: 2, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
         { id: "A7720026", name: "LUNA Duo-tec E 28", price: 116990, power: 28, circuits: 2, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
         { id: "A7720027", name: "LUNA Duo-tec E 33", price: 116990, power: 33, circuits: 2, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
-        { id: "A7720028", name: "LUNA Duo-tec E 40", price: 151190, power: 40, circuits: 2, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "A7720028", name: "LUNA Duo-tec E 40", price: 151189, power: 40, circuits: 2, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "7106815", name: "LUNA Duo-tec MP 1.35", price: 229920, power: 35, circuits: 1, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "7106815", name: "LUNA Duo-tec MP 1.35", price: 229919, power: 35, circuits: 1, type: "gas", cond: true, brand: "BAXI", availability: "on_order", price_date: "2026-12-20" },
         
-        { id: "A7722037", name: "Duo-tec Compact 1.24", price: 97400, power: 24, circuits: 1, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "A7722038", name: "Duo-tec Compact 24", price: 105170, power: 24, circuits: 2, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "A7722037", name: "Duo-tec Compact 1.24", price: 97399, power: 24, circuits: 1, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "A7722038", name: "Duo-tec Compact 24", price: 105169, power: 24, circuits: 2, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
         { id: "A7722039", name: "Duo-tec Compact 28", price: 97400, power: 28, circuits: 2, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
         
         { id: "A7810404", name: "LUNA AIR 24", price: 191330, power: 24, circuits: 2, type: "gas", cond: true, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" },
@@ -1541,18 +1541,18 @@ const catalog = {
     
     boilers_vaillant: [
         
-        { id: "0010020901", name: "turboFIT VUW 242/5-2", price: 102267, power: 24, circuits: 2, dhw: 11, dhwDt: 30, type: "gas", brand: "Vaillant", availability: "on_order", price_date: "2026-11-20" },
-        { id: "0010015249", name: "turboTEC pro VUW 242/5-3", price: 147997, power: 24, circuits: 2, dhw: 11.5, dhwDt: 30, type: "gas", brand: "Vaillant", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "0010015263", name: "turboTEC plus VUW 242/5-5", price: 184452, power: 24, circuits: 2, dhw: 11.5, dhwDt: 30, type: "gas", brand: "Vaillant", availability: "on_order", price_date: "2026-11-20" },
-        { id: "0010015264", name: "turboTEC plus VUW 282/5-5", price: 203193, power: 28, circuits: 2, dhw: 13.4, dhwDt: 30, type: "gas", brand: "Vaillant", availability: "on_order", price_date: "2026-11-20" },
+        { id: "0010020901", name: "turboFIT VUW 242/5-2", price: 102267, power: 24, circuits: 2, dhw: 11, dhwDt: 30, type: "gas", brand: "Vaillant", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "0010015249", name: "turboTEC pro VUW 242/5-3", price: 147997, power: 24, circuits: 2, dhw: 11.5, dhwDt: 30, type: "gas", brand: "Vaillant", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "0010015263", name: "turboTEC plus VUW 242/5-5", price: 184452, power: 24, circuits: 2, dhw: 11.5, dhwDt: 30, type: "gas", brand: "Vaillant", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "0010015264", name: "turboTEC plus VUW 282/5-5", price: 203193, power: 28, circuits: 2, dhw: 13.4, dhwDt: 30, type: "gas", brand: "Vaillant", availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "0010015254", name: "turboTEC plus VU 202/5-5", price: 151060, power: 20, circuits: 1, dhwValve: true, dhwPorts: { n: 2 }, dhwSensor: "306257", type: "gas", brand: "Vaillant", availability: "on_order", price_date: "2026-11-20" },
-        { id: "0010015255", name: "turboTEC plus VU 242/5-5", price: 165858, power: 24, circuits: 1, dhwValve: true, dhwPorts: { n: 2 }, dhwSensor: "306257", type: "gas", brand: "Vaillant", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "0010015256", name: "turboTEC plus VU 282/5-5", price: 182057, power: 28, circuits: 1, dhwValve: true, dhwPorts: { n: 2 }, dhwSensor: "306257", type: "gas", brand: "Vaillant", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "0010020413", name: "turboTEC plus VU 322/5-5", price: 191497, power: 32, circuits: 1, dhwValve: true, dhwPorts: { n: 2 }, dhwSensor: "306257", type: "gas", brand: "Vaillant", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "0010015254", name: "turboTEC plus VU 202/5-5", price: 151060, power: 20, circuits: 1, dhwValve: true, dhwPorts: { n: 2 }, dhwSensor: "306257", type: "gas", brand: "Vaillant", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "0010015255", name: "turboTEC plus VU 242/5-5", price: 165859, power: 24, circuits: 1, dhwValve: true, dhwPorts: { n: 2 }, dhwSensor: "306257", type: "gas", brand: "Vaillant", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "0010015256", name: "turboTEC plus VU 282/5-5", price: 182057, power: 28, circuits: 1, dhwValve: true, dhwPorts: { n: 2 }, dhwSensor: "306257", type: "gas", brand: "Vaillant", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "0010020413", name: "turboTEC plus VU 322/5-5", price: 191496, power: 32, circuits: 1, dhwValve: true, dhwPorts: { n: 2 }, dhwSensor: "306257", type: "gas", brand: "Vaillant", availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "0010026102", name: "ecoTEC intro VUW 18/24 AS/1-1 (H-RU)", price: 163529, power: 18, circuits: 2, dhw: 11.5, dhwDt: 30, type: "gas", cond: true, brand: "Vaillant", availability: "on_order", price_date: "2026-11-20" },
-        { id: "0010026103", name: "ecoTEC intro VUW 24/28 AS/1-1 (H-RU)", price: 171605, power: 24, circuits: 2, dhw: 13.4, dhwDt: 30, type: "gas", cond: true, brand: "Vaillant", availability: "on_order", price_date: "2026-11-20" },
+        { id: "0010026102", name: "ecoTEC intro VUW 18/24 AS/1-1 (H-RU)", price: 163530, power: 18, circuits: 2, dhw: 11.5, dhwDt: 30, type: "gas", cond: true, brand: "Vaillant", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "0010026103", name: "ecoTEC intro VUW 24/28 AS/1-1 (H-RU)", price: 171605, power: 24, circuits: 2, dhw: 13.4, dhwDt: 30, type: "gas", cond: true, brand: "Vaillant", availability: "in_stock", price_date: "2026-12-20" },
         
         { id: "0010043977", name: "ecoTEC plus VU 20CS/1-5 (N-INT4)", price: 206801, power: 20, circuits: 1, dhwValve: true, dhwPorts: { n: 2 }, dhwSensor: "306257", type: "gas", cond: true, brand: "Vaillant", availability: "in_stock", price_date: "2026-12-20" },
         { id: "0010043979", name: "ecoTEC plus VU 25CS/1-5 (N-INT4)", price: 218102, power: 25, circuits: 1, dhwValve: true, dhwPorts: { n: 2 }, dhwSensor: "306257", type: "gas", cond: true, brand: "Vaillant", availability: "in_stock", price_date: "2026-12-20" },
@@ -1587,30 +1587,30 @@ const catalog = {
     
     boilers_navien: [
         
-        { id: "PNGB3520016L002", name: "Deluxe C Plus 2026 -16k", price: 48670, power: 16, circuits: 2, dhw: 13.8, type: "gas", brand: "Navien", availability: "on_order", price_date: "2026-11-20" },
-        { id: "PNGB3520020L002", name: "Deluxe C Plus 2026 -20k", price: 53777, power: 20, circuits: 2, dhw: 13.8, type: "gas", brand: "Navien", availability: "on_order", price_date: "2026-11-20" },
-        { id: "PNGB3520024L002", name: "Deluxe C Plus 2026 -24k", price: 49728, power: 24, circuits: 2, dhw: 13.8, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "PNGB3520030L002", name: "Deluxe C Plus 2026 -30k", price: 57712, power: 30, circuits: 2, dhw: 17.2, type: "gas", brand: "Navien", availability: "on_order", price_date: "2026-11-20" },
+        { id: "PNGB3520016L002", name: "Deluxe C Plus 2026 -16k", price: 48670, power: 16, circuits: 2, dhw: 13.8, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "PNGB3520020L002", name: "Deluxe C Plus 2026 -20k", price: 53776, power: 20, circuits: 2, dhw: 13.8, type: "gas", brand: "Navien", availability: "on_order", price_date: "2026-12-20" },
+        { id: "PNGB3520024L002", name: "Deluxe C Plus 2026 -24k", price: 49728, power: 24, circuits: 2, dhw: 13.8, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "PNGB3520030L002", name: "Deluxe C Plus 2026 -30k", price: 57712, power: 30, circuits: 2, dhw: 17.2, type: "gas", brand: "Navien", availability: "on_order", price_date: "2026-12-20" },
         
         
         
         
-        { id: "PNGB3500024L006", name: "Deluxe One 2026 -24k", price: 50209, power: 24, circuits: 1, dhwValve: true, dhwPorts: { n: 2, size: '1/2"' }, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "PNGB3500030L010", name: "Deluxe One 2026 -30k", price: 58001, power: 30, circuits: 1, dhwValve: true, dhwPorts: { n: 2, size: '1/2"' }, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "PNGB3500035L010", name: "Deluxe One 2026 -35k", price: 59636, power: 35, circuits: 1, dhwValve: true, dhwPorts: { n: 2, size: '1/2"' }, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "PNGB3500040L006", name: "Deluxe One 2026 -40k", price: 62521, power: 40, circuits: 1, dhwValve: true, dhwPorts: { n: 2, size: '1/2"' }, type: "gas", brand: "Navien", availability: "on_order", price_date: "2026-11-20" },
+        { id: "PNGB3500024L006", name: "Deluxe One 2026 -24k", price: 50209, power: 24, circuits: 1, dhwValve: true, dhwPorts: { n: 2, size: '1/2"' }, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "PNGB3500030L010", name: "Deluxe One 2026 -30k", price: 58000, power: 30, circuits: 1, dhwValve: true, dhwPorts: { n: 2, size: '1/2"' }, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "PNGB3500035L010", name: "Deluxe One 2026 -35k", price: 59636, power: 35, circuits: 1, dhwValve: true, dhwPorts: { n: 2, size: '1/2"' }, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "PNGB3500040L006", name: "Deluxe One 2026 -40k", price: 62521, power: 40, circuits: 1, dhwValve: true, dhwPorts: { n: 2, size: '1/2"' }, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "PNGB2100013L001", name: "NGB210-13K", price: 38186, power: 13, circuits: 2, dhw: 13.7, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "PNGB2100016L001", name: "NGB210-16K", price: 38667, power: 16, circuits: 2, dhw: 13.7, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "PNGB2100024L001", name: "NGB210-24K", price: 39148, power: 24, circuits: 2, dhw: 13.7, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "PNGB2100032L002", name: "NGB210-32K", price: 45977, power: 32, circuits: 2, dhw: 18, type: "gas", brand: "Navien", availability: "on_order", price_date: "2026-11-20" },
+        { id: "PNGB2100013L001", name: "NGB210-13K", price: 38186, power: 13, circuits: 2, dhw: 13.7, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "PNGB2100016L001", name: "NGB210-16K", price: 38667, power: 16, circuits: 2, dhw: 13.7, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "PNGB2100024L001", name: "NGB210-24K", price: 39147, power: 24, circuits: 2, dhw: 13.7, type: "gas", brand: "Navien", availability: "on_order", price_date: "2026-12-20" },
+        { id: "PNGB2100032L002", name: "NGB210-32K", price: 45977, power: 32, circuits: 2, dhw: 18, type: "gas", brand: "Navien", availability: "on_order", price_date: "2026-12-20" },
         
-        { id: "PNGB2100020L002", name: "NGB210 SYS-20H", price: 41649, power: 20, circuits: 1, dhwValve: true, dhwPorts: { n: 2, size: '1/2"' }, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "PNGB2100024L002", name: "NGB210 SYS-24H", price: 43572, power: 24, circuits: 1, dhwValve: true, dhwPorts: { n: 2, size: '1/2"' }, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "PNGB2100032L001", name: "NGB210 SYS-32H", price: 49440, power: 32, circuits: 1, dhwValve: true, dhwPorts: { n: 2, size: '1/2"' }, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-11-20" },
+        { id: "PNGB2100020L002", name: "NGB210 SYS-20H", price: 41649, power: 20, circuits: 1, dhwValve: true, dhwPorts: { n: 2, size: '1/2"' }, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "PNGB2100024L002", name: "NGB210 SYS-24H", price: 43573, power: 24, circuits: 1, dhwValve: true, dhwPorts: { n: 2, size: '1/2"' }, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "PNGB2100032L001", name: "NGB210 SYS-32H", price: 49440, power: 32, circuits: 1, dhwValve: true, dhwPorts: { n: 2, size: '1/2"' }, type: "gas", brand: "Navien", availability: "in_stock", price_date: "2026-12-20" },
         
-        { id: "PNCB7000028L001", name: "NCB700-24K", price: 83576, power: 24, circuits: 2, dhw: 16.1, type: "gas", cond: true, brand: "Navien", availability: "on_order", price_date: "2026-11-20" },
-        { id: "PNCB7000041L001", name: "NCB700-35K", price: 94584, power: 35, circuits: 2, dhw: 22.9, type: "gas", cond: true, brand: "Navien", availability: "on_order", price_date: "2026-11-20" }
+        { id: "PNCB7000028L001", name: "NCB700-24K", price: 83575, power: 24, circuits: 2, dhw: 16.1, type: "gas", cond: true, brand: "Navien", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "PNCB7000041L001", name: "NCB700-35K", price: 94584, power: 35, circuits: 2, dhw: 22.9, type: "gas", cond: true, brand: "Navien", availability: "in_stock", price_date: "2026-12-20" }
     ],
     
     
@@ -1721,9 +1721,9 @@ const catalog = {
     
     
     dhw_valves_el: [
-        { id: "4610027587", name: "Комплект 3-х ходового клапана Fugas 3/4\" (для Ray и eloBLOCK)", brand: "VGR", price: 6873, tip: "Комплект трёхходового клапана Fugas 3/4 с приводом, кабелем и датчиком бойлера NTC в одной коробке; для Ray и eloBLOCK, замена оригинала 0010027587.", availability: "in_stock", price_date: "2026-11-20" },
-        { id: "116002", name: "Модуль управления ГВС AQUA (клапан, привод, датчик NTC 10 кОм, кабель)", brand: "ЭВАН", price: 9760, kvs: 4.3, coilOut: true, tip: "Модуль AQUA: клапан G3/4 (вход ВР, выходы НР), привод 220 В, датчик NTC 10 кОм и кабель в комплекте, Kvs 4,3 м³/ч (руководство ЭВАН ЛИТЯ.494611.001РЭ).", availability: "on_order", price_date: "2026-11-20" },
-        { id: "PV4932000001", name: "Клапан приоритета бойлера ГВС BPV (трёхходовой, привод 220 В)", brand: "ZOTA", price: 8990, kvs: 4.3, coilOut: true, tip: "Клапан приоритета бойлера: вход G3/4 ВР от котла, выходы G3/4 НР в отопление и в змеевик бойлера, привод 220 В, Kvs 4,3 м³/ч (паспорт ZOTA BPV от 29.09.2020). Датчик бойлера входит в комплект котла.", availability: "on_order", price_date: "2026-11-20" }
+        { id: "4610027587", name: "Комплект 3-х ходового клапана Fugas 3/4\" (для Ray и eloBLOCK)", brand: "VGR", price: 6873, tip: "Комплект трёхходового клапана Fugas 3/4 с приводом, кабелем и датчиком бойлера NTC в одной коробке; для Ray и eloBLOCK, замена оригинала 0010027587.", availability: "in_stock", price_date: "2026-12-20" },
+        { id: "116002", name: "Модуль управления ГВС AQUA (клапан, привод, датчик NTC 10 кОм, кабель)", brand: "ЭВАН", price: 9760, kvs: 4.3, coilOut: true, tip: "Модуль AQUA: клапан G3/4 (вход ВР, выходы НР), привод 220 В, датчик NTC 10 кОм и кабель в комплекте, Kvs 4,3 м³/ч (руководство ЭВАН ЛИТЯ.494611.001РЭ).", availability: "on_order", price_date: "2026-12-20" },
+        { id: "PV4932000001", name: "Клапан приоритета бойлера ГВС BPV (трёхходовой, привод 220 В)", brand: "ZOTA", price: 8990, kvs: 4.3, coilOut: true, tip: "Клапан приоритета бойлера: вход G3/4 ВР от котла, выходы G3/4 НР в отопление и в змеевик бойлера, привод 220 В, Kvs 4,3 м³/ч (паспорт ZOTA BPV от 29.09.2020). Датчик бойлера входит в комплект котла.", availability: "on_order", price_date: "2026-12-20" }
     ],
     
     
@@ -2131,7 +2131,7 @@ const catalog = {
     ],
     valves: [
         
-        { id: "BX4991100069", name: "Комплект 3-х ход. клапана", price: 7630, brand: "BAXI", availability: "in_stock", price_date: "2026-11-20" }
+        { id: "BX4991100069", name: "Комплект 3-х ход. клапана", price: 7629, brand: "BAXI", availability: "in_stock", price_date: "2026-12-20" }
     ],
     
     
@@ -2367,7 +2367,7 @@ const catalog = {
         { id: "SFA-0020-000016", name: "Монтажная гильза 16", price: 122, brand: "STOUT", unit: "шт", rommer: { id: "RFA-0020-000016", name: "Монтажная гильза 16", price: 93, brand: "ROMMER", availability: "in_stock", price_date: "2026-12-10" }, availability: "in_stock", price_date: "2026-12-10" },
         { id: "RFA-0020-000016", name: "Монтажная гильза 16", price: 93, brand: "ROMMER", unit: "шт", availability: "in_stock", price_date: "2026-12-10" },
         { id: "SFA-0001-001612", name: "Переходник 16xR 1/2\" НР", price: 324, brand: "STOUT", unit: "шт", availability: "in_stock", price_date: "2026-12-10" },
-        { id: "703102", name: "Настенный регулятор Vartronic, цвет белый", price: 10942, brand: "Varmann", unit: "шт", availability: "in_stock", price_date: "2026-11-20" }
+        { id: "703102", name: "Настенный регулятор Vartronic, цвет белый", price: 10941, brand: "Varmann", unit: "шт", availability: "on_order", price_date: "2026-12-20" }
     ],
     rad_tube_set: [
         { id: "SFA-0025-001650", name: "Трубка Г-образная 16/500 мм (для радиат.)", price: 3206, brand: "STOUT", rommer: { id: "RFA-0025-001650", name: "Трубка Г-образная для подключения радиатора 16/500", price: 1416, brand: "ROMMER", availability: "in_stock", price_date: "2026-12-10" }, availability: "in_stock", price_date: "2026-12-10" },
@@ -2460,29 +2460,29 @@ const catalog = {
     
     
     zone_engo: {
-        bar: { id: "ECB62-ZB", name: "Центр коммутации ENGO ECB62-ZB: 6 зон Zigbee + 2 проводные, 230 В", price: 31050, brand: "ENGO", unit: "шт", zonesWired: 2, zonesRadio: 6, maxActuators: 50, availability: "on_order", price_date: "2026-11-20" },
-        gateway: { id: "EGATEZB", name: "Шлюз интернет Zigbee ENGO EGATEZB", price: 30533, brand: "ENGO", unit: "шт", availability: "on_order", price_date: "2026-11-20" },
-        repeater: { id: "EREPEATER", name: "Репитер Zigbee ENGO (вилка)", price: 5220, brand: "ENGO", unit: "шт", availability: "on_order", price_date: "2026-11-20" },
+        bar: { id: "ECB62-ZB", name: "Центр коммутации ENGO ECB62-ZB: 6 зон Zigbee + 2 проводные, 230 В", price: 31049, brand: "ENGO", unit: "шт", zonesWired: 2, zonesRadio: 6, maxActuators: 50, availability: "on_order", price_date: "2026-12-20" },
+        gateway: { id: "EGATEZB", name: "Шлюз интернет Zigbee ENGO EGATEZB", price: 30532, brand: "ENGO", unit: "шт", availability: "on_order", price_date: "2026-12-20" },
+        repeater: { id: "EREPEATER", name: "Репитер Zigbee ENGO (вилка)", price: 5219, brand: "ENGO", unit: "шт", availability: "on_order", price_date: "2026-12-20" },
         wired: [
-            { id: "ESIMPLE-230W", name: "Терморегулятор проводной ENGO SIMPLE, 230 В, белый", price: 6750, brand: "ENGO", unit: "шт", color: "white", prog: false, availability: "in_stock", price_date: "2026-11-20" },
-            { id: "ESIMPLE-230B", name: "Терморегулятор проводной ENGO SIMPLE, 230 В, чёрный", price: 6750, brand: "ENGO", unit: "шт", color: "black", prog: false, availability: "in_stock", price_date: "2026-11-20" },
-            { id: "EASY-230W", name: "Терморегулятор проводной программируемый ENGO EASY, 230 В, белый", price: 10350, brand: "ENGO", unit: "шт", color: "white", prog: true, availability: "in_stock", price_date: "2026-11-20" },
-            { id: "EASY-230B", name: "Терморегулятор проводной программируемый ENGO EASY, 230 В, чёрный", price: 10350, brand: "ENGO", unit: "шт", color: "black", prog: true, availability: "on_order", price_date: "2026-11-20" }
+            { id: "ESIMPLE-230W", name: "Терморегулятор проводной ENGO SIMPLE, 230 В, белый", price: 6749, brand: "ENGO", unit: "шт", color: "white", prog: false, availability: "in_stock", price_date: "2026-12-20" },
+            { id: "ESIMPLE-230B", name: "Терморегулятор проводной ENGO SIMPLE, 230 В, чёрный", price: 6749, brand: "ENGO", unit: "шт", color: "black", prog: false, availability: "in_stock", price_date: "2026-12-20" },
+            { id: "EASY-230W", name: "Терморегулятор проводной программируемый ENGO EASY, 230 В, белый", price: 10349, brand: "ENGO", unit: "шт", color: "white", prog: true, availability: "in_stock", price_date: "2026-12-20" },
+            { id: "EASY-230B", name: "Терморегулятор проводной программируемый ENGO EASY, 230 В, чёрный", price: 10349, brand: "ENGO", unit: "шт", color: "black", prog: true, availability: "on_order", price_date: "2026-12-20" }
         ],
         
         radio: [
-            { id: "E25-BATW", name: "Терморегулятор беспроводной ENGO E25 Zigbee, батарейки, белый", price: 17370, brand: "ENGO", unit: "шт", color: "white", power: "bat", heads: true, availability: "in_stock", price_date: "2026-11-20" },
-            { id: "E25-BATB", name: "Терморегулятор беспроводной ENGO E25 Zigbee, батарейки, чёрный", price: 17370, brand: "ENGO", unit: "шт", color: "black", power: "bat", heads: true, availability: "in_stock", price_date: "2026-11-20" },
-            { id: "E25-230W", name: "Терморегулятор беспроводной ENGO E25 Zigbee, 230 В, белый", price: 17370, brand: "ENGO", unit: "шт", color: "white", power: "230", heads: true, availability: "on_order", price_date: "2026-11-20" },
-            { id: "E25-230B", name: "Терморегулятор беспроводной ENGO E25 Zigbee, 230 В, чёрный", price: 17370, brand: "ENGO", unit: "шт", color: "black", power: "230", heads: true, availability: "on_order", price_date: "2026-11-20" },
-            { id: "EONE-BATW", name: "Терморегулятор беспроводной ENGO ONE Zigbee, аккумулятор, датчик влажности, белый", price: 24480, brand: "ENGO", unit: "шт", color: "white", power: "bat", heads: false, availability: "in_stock", price_date: "2026-11-20" },
-            { id: "EONE-BATB", name: "Терморегулятор беспроводной ENGO ONE Zigbee, аккумулятор, датчик влажности, чёрный", price: 24480, brand: "ENGO", unit: "шт", color: "black", power: "bat", heads: false, availability: "in_stock", price_date: "2026-11-20" },
-            { id: "EONE-230W", name: "Терморегулятор ENGO ONE Zigbee, 230 В, датчик влажности, белый", price: 24480, brand: "ENGO", unit: "шт", color: "white", power: "230", heads: false, availability: "in_stock", price_date: "2026-11-20" },
-            { id: "EONE-230B", name: "Терморегулятор ENGO ONE Zigbee, 230 В, датчик влажности, чёрный", price: 24480, brand: "ENGO", unit: "шт", color: "black", power: "230", heads: false, availability: "in_stock", price_date: "2026-11-20" }
+            { id: "E25-BATW", name: "Терморегулятор беспроводной ENGO E25 Zigbee, батарейки, белый", price: 17370, brand: "ENGO", unit: "шт", color: "white", power: "bat", heads: true, availability: "in_stock", price_date: "2026-12-20" },
+            { id: "E25-BATB", name: "Терморегулятор беспроводной ENGO E25 Zigbee, батарейки, чёрный", price: 17370, brand: "ENGO", unit: "шт", color: "black", power: "bat", heads: true, availability: "in_stock", price_date: "2026-12-20" },
+            { id: "E25-230W", name: "Терморегулятор беспроводной ENGO E25 Zigbee, 230 В, белый", price: 17370, brand: "ENGO", unit: "шт", color: "white", power: "230", heads: true, availability: "on_order", price_date: "2026-12-20" },
+            { id: "E25-230B", name: "Терморегулятор беспроводной ENGO E25 Zigbee, 230 В, чёрный", price: 17370, brand: "ENGO", unit: "шт", color: "black", power: "230", heads: true, availability: "on_order", price_date: "2026-12-20" },
+            { id: "EONE-BATW", name: "Терморегулятор беспроводной ENGO ONE Zigbee, аккумулятор, датчик влажности, белый", price: 24480, brand: "ENGO", unit: "шт", color: "white", power: "bat", heads: false, availability: "in_stock", price_date: "2026-12-20" },
+            { id: "EONE-BATB", name: "Терморегулятор беспроводной ENGO ONE Zigbee, аккумулятор, датчик влажности, чёрный", price: 24480, brand: "ENGO", unit: "шт", color: "black", power: "bat", heads: false, availability: "on_order", price_date: "2026-12-20" },
+            { id: "EONE-230W", name: "Терморегулятор ENGO ONE Zigbee, 230 В, датчик влажности, белый", price: 24480, brand: "ENGO", unit: "шт", color: "white", power: "230", heads: false, availability: "in_stock", price_date: "2026-12-20" },
+            { id: "EONE-230B", name: "Терморегулятор ENGO ONE Zigbee, 230 В, датчик влажности, чёрный", price: 24480, brand: "ENGO", unit: "шт", color: "black", power: "230", heads: false, availability: "in_stock", price_date: "2026-12-20" }
         ],
         heads: [
-            { id: "ETRV-M30", name: "Радиоголовка термостатическая ENGO ETRV Zigbee, M30x1,5, батарейки, белая", price: 9720, brand: "ENGO", unit: "шт", thread: "M30", availability: "in_stock", price_date: "2026-11-20" },
-            { id: "ETRV-M28", name: "Радиоголовка термостатическая ENGO ETRV Zigbee, M28x1,5, батарейки, белая", price: 9720, brand: "ENGO", unit: "шт", thread: "M28", availability: "on_order", price_date: "2026-11-20" }
+            { id: "ETRV-M30", name: "Радиоголовка термостатическая ENGO ETRV Zigbee, M30x1,5, батарейки, белая", price: 9719, brand: "ENGO", unit: "шт", thread: "M30", availability: "on_order", price_date: "2026-12-20" },
+            { id: "ETRV-M28", name: "Радиоголовка термостатическая ENGO ETRV Zigbee, M28x1,5, батарейки, белая", price: 9719, brand: "ENGO", unit: "шт", thread: "M28", availability: "on_order", price_date: "2026-12-20" }
         ],
         actuator: { id: "E30NC-230", name: "Сервопривод термоэлектрический ENGO, NC, M30x1,5, 230 В", price: 3555, brand: "ENGO", unit: "шт", type: "nc", voltage: 230, availability: "in_stock", price_date: "2026-11-20" }
     },
