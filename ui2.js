@@ -88,7 +88,17 @@
       return id && id !== 'нет' && !/^(rec|custom|user)_/.test(id);
     });
     if (!ids.length) return noPhoto();
-    var urls = Array.from(new Set(ids)).map(function (id) { return 'img/' + encodeURIComponent(id) + '.jpg'; });
+    // Разделители, кавычки и звёздочки из прайса нельзя использовать в имени JPEG.
+    // Сохраняем исходную ссылку последней для совместимости со старыми файлами.
+    var urls = [];
+    new Set(ids).forEach(function (id) {
+      var name = encodeURIComponent(id);
+      if (/[*/"]/.test(id)) {
+        var file = 'sku_' + name.replace(/_/g, '_5F').replace(/\*/g, '_2A').replace(/%/g, '_');
+        urls.push('img/' + file + '.jpg');
+      }
+      urls.push('img/' + name + '.jpg');
+    });
     return '<img class="u-ph" src="' + esc(urls.shift()) + '" data-fallback="' + esc(urls.join(' ')) +
       '" alt="" loading="lazy" decoding="async" onerror="UI2.noImg(this)">';
   }

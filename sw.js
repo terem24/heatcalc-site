@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'heatcalc-v41.88';
+﻿const CACHE_NAME = 'heatcalc-v41.89';
 // Подложки планов этажей — отдельным кэшем, который переживает смену версии
 // приложения. В общем кэше они терялись бы при каждом выпуске, а это как раз
 // то, что монтажник открывает на объекте, где связи может не быть.
@@ -118,6 +118,28 @@ function revisedThumbnail(pn) {
   if (!pn.endsWith('.jpg')) return false;
   const id = decodeURIComponent(pn.slice(5, -4));
   return /^(RRS|RST)-/.test(id) || CATALOG_THUMBS.has(id);
+}
+// В старых сметах встречаются и /, и %2F. Перенаправляем только известные артикулы.
+const PHOTO_ALIASES = new Set([
+  "106.31.94.0*", "106.31.95.0*", "1409035114*", "1409042112*", "14243422*",
+  "143301534*", "1434035*", "143411534*", "14359181*", "1435922114*",
+  "1435928112*", "1435928114*", "144721534*", "509.01.14.0*", "509.01.15.0*",
+  "509.02.14.0*", "509.02.15.0*", "509.03.04.0*", "509.03.05.0*", "509.04.14.0*",
+  "509.04.15.0*", "509.05.14.0*", "509.05.15.0*", "509.06.04.0*", "509.06.05.0*",
+  "509.08.14.0*", "509.08.15.0*", "509.09.04.0*", "509.09.05.0*", "509.11.08.6*",
+  "509.11.08.7*", "509.11.09.7*", "509.11.09.8*", "509.31.86.8*", "509.31.87.8*",
+  "509.31.97.9*", "509.31.98.9*", "620500*", "620750*", "621000*",
+  "820035/002", "820050/002", "820500*", "821000/020*", "A104/1120",
+  "A105/1120", "A107/1120", "A150-1/2\"", "A150-3/8\"", "A160-1/2\"",
+  "A160-3/8\"", "A160P-3/8\"", "A17-1/2\"", "A17-3/8\"", "A18-1/2\"",
+  "A18-3/8\"", "A441-DN50/40", "A443-DN50/40", "A447-DN50/40", "A53-6/4\"",
+  "A93-1/2\"", "A94-1/2\"", "AM101/1300H", "SA2000K 3/8\" CHROM",
+]);
+function catalogPhotoPath(path) {
+  if (!path.startsWith('/img/') || !path.endsWith('.jpg')) return path;
+  const sku = decodeURIComponent(path.slice(5, -4));
+  if (!PHOTO_ALIASES.has(sku)) return path;
+  return '/img/sku_' + encodeURIComponent(sku).replace(/_/g, '_5F').replace(/\*/g, '_2A').replace(/%/g, '_') + '.jpg';
 }
 const THUMB_MAX_AGE = 7 * 24 * 3600 * 1000;
 const ASSETS = [
@@ -330,12 +352,18 @@ self.addEventListener('fetch', (e) => {
   // Кадры схем и миниатюры: сначала отдельный устойчивый кэш, иначе старые кэши, иначе сеть (и в этот кэш)
   let framePath = false, thumbPath = false, asset = e.request;
   try {
-    const pn = new URL(e.request.url).pathname;
+    const url = new URL(e.request.url);
+    const pn = catalogPhotoPath(url.pathname);
+    if (pn !== url.pathname) {
+      url.pathname = pn;
+      asset = url.href;
+    }
     framePath = FRAME_RE.test(pn);
     thumbPath = !framePath && THUMB_RE.test(pn);
     if (thumbPath && (VARIANT_THUMB_RE.test(pn) || revisedThumbnail(pn))) {
-      const url = new URL(e.request.url);
-      url.searchParams.set('thumb', '2');
+      // Фотографии вместо заглушек, в том числе в недельном кэше.
+      const replaced = /^\/img\/(?:200002|5151|7716)\.jpg$/.test(pn);
+      url.searchParams.set('thumb', replaced ? '3' : '2');
       asset = url.href;
     }
   } catch (err) { /* не наш случай */ }
