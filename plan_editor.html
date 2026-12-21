@@ -980,7 +980,7 @@ if (UFH_THEME) applyUfhTheme(UFH_THEME);
 })();
 
 // Данные: этажи с подложкой и зонами. Точки зон — в пикселях ИЗОБРАЖЕНИЯ.
-var planHost = null, showPlanEnvelope = false;
+var planHost = null, showPlanEnvelope = false, freshPlanRead = false;
 try { if (UFH && window.parent !== window && window.parent.app && window.parent.app.reviewPlanTransfer) planHost=window.parent.app; } catch(e) {}
 function transferRows(f) {
   return planHost ? planHost.planRooms({floors:[f]}) : null;
@@ -4228,6 +4228,7 @@ function autoRooms() {
     }
   });
   var unmarked = numbered && numbered.circled ? numbered.rooms.filter(function (r) { return !r.label.m2; }).length : 0;
+  if (typeof wwDistinctRooms === 'function') wwDistinctRooms(F());
   var named = F().zones.filter(function (z) { return z.type !== 'cold' && z.nameSrc === 'plan' && z.name; }).length;
   lastRoomsNote = printedNote(labs) + scaleNote +
     (named ? ' Названия комнат взяты с плана (' + named + ') — проверьте их в списке справа.' : '');
@@ -4539,7 +4540,7 @@ function autoPlanFragments(local,paint,scale) {
 function planQuotaHint() {
   try {
     var day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles'}).format(new Date());
-    var models=['gemini-flash-latest','gemini-3.5-flash','gemini-3-flash-preview'];
+    var models=['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-3.5-flash'];
     var active=models.filter(function(m){return localStorage.getItem('heatcalc_plan_limit_'+m)!==day;});
     if (!active.length) return 'Дневные квоты ИИ исчерпаны. Продолжайте без ИИ.';
     var now=Date.now(), wait=Number(sessionStorage.getItem('hc_plan_wait'))-now;
@@ -5169,6 +5170,7 @@ function planMemoUser(host) {
 }
 async function planMemoKey(canvas,kind,original) {
   try {
+    if (planPreview && freshPlanRead) return null;
     if (!window.crypto || !crypto.subtle || typeof structuredClone!=='function') return null;
     var host=planMemoHost(), user=planMemoUser(host);
     if (!user && kind!=='local') return null;
@@ -5260,8 +5262,8 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
     var verifying = !!checkLabels && !quiet;
     var deadline = Date.now() + (targeted ? 24000 : verifying ? 135000 : 70000);
     var history = [];
-    // При проверке планов Flash Latest отвечал за 6–22 с, а 3.5 часто занимала всё первое окно.
-    var models = ['gemini-flash-latest', 'gemini-3.5-flash', 'gemini-3-flash-preview'];
+    // Сначала просим сверку у модели, ответившей на трёх контрольных листах за 4–7 с.
+    var models = ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-3.5-flash'];
     // Суточный лимит сервиса относится ко всем моделям. Только явная квота
     // конкретной модели позволяет выбрать другую из разрешённых сервером.
     var modelDay = function () {
@@ -5312,7 +5314,7 @@ async function readAreaLabelsFromCanvas(c, label, quiet, current, checkLabels) {
       var parts = [{ inline_data: planScanImage(source || c, compact, !!checkLabels) }, { text: question }];
       var controller = new AbortController();
       // Пропуск недоступной модели не отнимает время у первой реальной попытки.
-      var limit = Math.min(verifying ? 65000 : (!attempts && !quiet ? 40000 : 70000), deadline - Date.now());
+      var limit = Math.min(verifying ? (attempts < 2 && i+1 < models.length ? 35000 : 65000) : (!attempts && !quiet ? 40000 : 70000), deadline - Date.now());
       if (limit <= 0) break;
       attempts++;
       result = [];
@@ -10389,7 +10391,7 @@ function wzRender(box) {
       '<span class="n">' + (s.ok && s.id !== c ? '✓' : skipped ? '–' : (i + 1)) + '</span>' + s.t + '</span>';
   });
   h += '</div>';
-  if (planPreview) h = '<div class="wz-up">Проверка без сохранения в смету · <button onclick="location.reload()">Проверить другой план</button></div>' + h;
+  if (planPreview) h = '<div class="wz-up">Проверка без сохранения в смету · <button onclick="location.reload()">Проверить другой план</button>' + (c==='plan' ? ' · <label><input type="checkbox" onchange="freshPlanRead=this.checked"' + (freshPlanRead?' checked':'') + '> Распознать заново без кэша</label>' : '') + '</div>' + h;
   var b = wzBody(c);
   if (planHost && c==='rooms' && f.pxPerM && f.zones.some(function(z){return z.type!=='cold' && !z.geo;})) {
     b.acts=(b.acts||'')+wzTog('showPlanEnvelope=!showPlanEnvelope;stepsHtml=null;draw();renderSteps()', 'Наружные стены', showPlanEnvelope);
@@ -10428,6 +10430,16 @@ var wwSynced = false;
 function wwEsc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
 /** Комнаты плана, к которым можно привязать санузел (без «без обогрева» и копий контура тёплого пола) */
+function wwDistinctRooms(f) {
+  // У двух одинаковых подписей должны быть разные карточки, в том числе
+  // при совпадающем с комнатой контуре ТП. Берём имена из расчёта.
+  if (typeof transferRows !== 'function') return;
+  (transferRows(f)||[]).forEach(function(r) {
+    var base=r.zones.find(function(z){return z.type!=='tp';}) || r.zones[0];
+    if (!base || !String(base.name||'').trim() || base.name===r.name) return;
+    r.zones.forEach(function(z){ if(z===base || z.name===base.name || JSON.stringify(z.pts)===JSON.stringify(base.pts)) z.name=r.name; });
+  });
+}
 function wwRooms() {
   var out = [], seen = {};
   DATA.floors.forEach(function (f, fi) {
@@ -10492,6 +10504,7 @@ function wwInit() {
   var f0 = DATA.floors[0], w = f0.water, st = {};
   if (w && w.cards && wwSynced) return w;
   try { st = JSON.parse(localStorage.getItem('stout_save')) || {}; } catch (e) {}
+  DATA.floors.forEach(wwDistinctRooms);
   var old = w && w.cards ? w.cards : [];
   w = w && w.cards ? w : { visited: false, inp: null, coll: null, trunks: [] };
   w.enable = !!st.water;
@@ -10505,10 +10518,11 @@ function wwInit() {
   });
   f0.water = w;
   wwSynced = true;
-  // расчёт без санузлов, а на плане они есть — по одному на комнату
-  if (!w.cards.some(function (c) { return c.kind !== 'kitchen'; })) {
+  // Сопоставляем имеющиеся карточки и добавляем отсутствующие санузлы.
+  wwBind(w);
+  {
     wwRooms().forEach(function (r) {
-      if (!WC_NAME_RE.test(r.name)) return;
+      if (!WC_NAME_RE.test(r.name) || w.cards.some(function(c){return c.fl===r.fl && String(c.zone||'').toLowerCase()===r.name.toLowerCase();})) return;
       w.cards.push({ id: null, name: r.name, kind: 'wc', fixtures: wwDefaultFixtures(!w.cards.some(function (c) { return c.kind !== 'kitchen'; })), fl: r.fl, zone: r.name, nz: false });
     });
   }
