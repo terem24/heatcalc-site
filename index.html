@@ -271,7 +271,7 @@
     <script src="installer.js?v=1" defer></script>
     <script src="verification.js?v=1" defer></script>
     <script src="client_links.js?v=1" defer></script>
-    <script src="app.min.js?v=20.19" defer></script>
+    <script src="app.min.js?v=20.20" defer></script>
     <script src="heat_reference.js?v=2" defer></script>
     <script src="project_tools.js?v=2" defer></script>
     <script src="antifraud.js?v=1.5" defer></script>
@@ -993,6 +993,7 @@
                 <button type="button" id="btn_ufhplan" onclick="app.pickPlanThenOpen()"
                     title="Загрузите план дома: комнаты перейдут в расчёт, тёплый пол отмечается кликом, радиаторы встают под окнами — раскладка и трассы появятся в смете и в КП"
                     style="font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--primary); background: transparent; color: var(--primary); cursor: pointer; flex-shrink: 0; display: none;">Загрузить планировку</button>
+                <button type="button" onclick="app.openUfhPlan(null,{trial:true})" style="color:var(--primary);cursor:pointer;background:transparent;border:none;font-size:12px;padding:4px">Пробная смета</button>
                 <button type="button" id="btn_ufhplan_paste" onclick="app.pastePlanThenOpen()"
                     title="Вставить план из буфера обмена: сделайте снимок нужного листа (Win+Shift+S) или скопируйте картинку, затем нажмите здесь или Ctrl+V"
                     style="font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--text-sec); cursor: pointer; flex-shrink: 0; display: none;">Вставить из буфера</button>
