@@ -851,9 +851,9 @@
    "freq": 9200,
    "audience": "owner",
    "data_block": "цена кВт·ч СУГ",
-   "status": "queued",
+   "status": "published",
    "date": "2026-12-22",
-   "published_at": null,
+   "published_at": "2026-12-22",
    "words": 585
   },
   {
