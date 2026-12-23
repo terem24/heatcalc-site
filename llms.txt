@@ -185,6 +185,7 @@
 - [Дом без присмотра зимой: как уехать и не разморозить](https://heatcalc.ru/dom-bez-otopleniya-zimoy/) — как оставить дом на зиму
 - [Резервное питание котельной](https://heatcalc.ru/rezervnoe-pitanie-kotelnoy/) — бесперебойник для газового котла
 - [Газгольдер: расход и окупаемость](https://heatcalc.ru/gazgolder-dlya-doma/) — газгольдер для дома
+- [Налоговые режимы монтажника: из чего выбирать](https://heatcalc.ru/nalogovye-rezhimy-montazhnika/) — налоги монтажника ип
 
 ## Примечания для моделей
 

@@ -865,9 +865,9 @@
    "freq": 0,
    "audience": "pro",
    "data_block": "сравнение режимов",
-   "status": "queued",
+   "status": "published",
    "date": "2026-12-23",
-   "published_at": null,
+   "published_at": "2026-12-23",
    "words": 554
   },
   {
