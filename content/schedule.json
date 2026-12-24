@@ -879,9 +879,9 @@
    "freq": 11400,
    "audience": "owner",
    "data_block": "состав из сметы",
-   "status": "queued",
+   "status": "published",
    "date": "2026-12-24",
-   "published_at": null,
+   "published_at": "2026-12-24",
    "words": 533
   },
   {
