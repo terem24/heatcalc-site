@@ -1,1 +1,1 @@
-{"t":1797509728000,"state":"down","interval":60,"smtp":true,"files":{"price_index.php":false,"recognize_archive.php":false,"gemini_proxy.php":false,"supabase_proxy.php":false,"geo.php":false}}
+{"t":1798117577000,"state":"up","interval":60,"smtp":true,"files":{"price_index.php":true,"recognize_archive.php":true,"gemini_proxy.php":true,"supabase_proxy.php":true,"geo.php":true}}
