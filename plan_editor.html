@@ -901,7 +901,7 @@
 </div>
 
 <div class="wrap">
-  <div class="cvbox"><div class="fs-corner"><button type="button" id="b_fs2" onclick="toggleFs()" title="Весь экран: клавиша F, выход — Esc">⤢ На весь экран</button></div><canvas id="cv" width="1200" height="850"></canvas><div class="fs-keys" id="fs_keys"></div></div>
+  <div class="cvbox"><div class="fs-corner"><button type="button" id="b_fs2" onclick="toggleFs()" title="Весь экран: клавиша F, выход — Esc">⤢ На весь экран</button></div><div id="retry_floor_image" hidden role="status" style="padding:8px;color:var(--text-main)">Подложка не загрузилась. Разметка сохранена. <button type="button" onclick="retryFloorImage()">Загрузить ещё раз</button></div><canvas id="cv" width="1200" height="850"></canvas><div class="fs-keys" id="fs_keys"></div></div>
   <div class="side">
     <div class="pad"><div class="hint" id="hint">Загрузите фото или скан плана этажа, затем задайте масштаб:
       кнопка «Масштаб» → две точки на плане → длина отрезка в метрах.</div></div>
@@ -3640,17 +3640,42 @@ function tryAutoScaleOnce() {
 /** Подложка этажа в кэше картинок: маску по ней строит getMask, а он берёт
  *  только готовую. Для текущего этажа это делает draw(), для остальных — никто:
  *  их разметка идёт «вслепую», без открытия вкладки. */
-function ensureImage(fi) {
-  return new Promise(function (ok) {
-    var f = DATA.floors[fi];
-    if (!f || !f.img) { ok(false); return; }
-    if (imgCache[fi]) { ok(true); return; }
+function ensureImage(fi, repaint) {
+  var f = DATA.floors[fi];
+  if (!f || !f.img) return Promise.resolve(false);
+  if (imgCache[fi]) return Promise.resolve(true);
+  // Пока сеть отвечает, пользователь может открыть другой этаж или заменить план.
+  var pending = ensureImage.pending || (ensureImage.pending = {});
+  var src = f.img, req = pending[fi];
+  if (req && req.floor === f && req.src === src) {
+    if (repaint) req.repaint = true;
+    return req.promise;
+  }
+  req = pending[fi] = {floor:f, src:src, repaint:repaint};
+  req.promise = new Promise(function (ok) {
     var im = new Image();
-    if (f.img.indexOf('data:') !== 0) im.crossOrigin = 'anonymous';
-    im.onload = function () { imgCache[fi] = im; ok(true); };
-    im.onerror = function () { ok(false); };
-    im.src = f.img;
+    if (src.indexOf('data:') !== 0) im.crossOrigin = 'anonymous';
+    function finish(success) {
+      if (pending[fi] !== req) return ok(false);
+      delete pending[fi];
+      if (DATA.floors[fi] !== f || f.img !== src || imgCache[fi]) return ok(false);
+      if (success) {
+        imgCache[fi] = im;
+        delete imgFailed[fi];
+      } else imgFailed[fi] = true;
+      ok(success);
+      if (req.repaint && cur === fi) draw();
+    }
+    im.onload = function () { finish(true); };
+    im.onerror = function () { finish(false); };
+    im.src = src;
   });
+  return req.promise;
+}
+
+function retryFloorImage() {
+  delete imgFailed[cur];
+  draw();
 }
 
 /**
@@ -6777,27 +6802,19 @@ function draw() {
   // Основная кнопка полного экрана остаётся в панели инструментов.
   if (fsCorner && fsCorner.hidden !== (mode === 'scale')) fsCorner.hidden = mode === 'scale';
   var f = F();
+  var retry = document.getElementById('retry_floor_image');
+  if (retry) retry.hidden = !(f.img && imgFailed[cur]);
   if (f.img && !imgCache[cur] && !imgFailed[cur]) {
-    var im = new Image();
-    // Подложка приходит с proxy.heatcalc.ru, а по ней потом строится карта
-    // стен через getImageData. Без разрешения CORS канвас считается
-    // «испорченным» чужой картинкой, и «зона по клику» падает с ошибкой
-    // безопасности. Сервер отдаёт Access-Control-Allow-Origin: *.
-    if (f.img.indexOf('data:') !== 0) im.crossOrigin = 'anonymous';
-    im.onload = function () { imgCache[cur] = im; draw(); };
-    im.onerror = function () {
-      // Имя файла не трогаем: связь появится — подложка подтянется сама
-      // после перезагрузки страницы.
-      imgFailed[cur] = true;
-      hint('Не удалось загрузить подложку этажа с сервера. Проверьте связь и обновите ' +
-        'страницу — или загрузите план заново.');
-      draw();
-    };
-    im.src = f.img; return;
+    cv.width = 1200;
+    cv.height = f.w && f.h ? Math.round(1200 * f.h / f.w) : 850;
+    cx.fillStyle = '#999'; cx.font = '20px system-ui'; cx.textAlign = 'center';
+    cx.fillText('Загружаю подложку этажа…', cv.width / 2, cv.height / 2);
+    ensureImage(cur, true);
+    return;
   }
   var im2 = imgCache[cur];
   tryAutoScaleOnce();
-  if (im2) {
+  if (im2 || (f.img && f.w && f.h)) {
     cv.width = 1200; cv.height = Math.round(1200 * f.h / f.w);
   } else {
     // Пустое поле — по высоте окна, без вертикальной прокрутки: холст масштабируется
@@ -6825,7 +6842,7 @@ function draw() {
     cx.restore();
   } else {
     cx.fillStyle = '#999'; cx.font = '20px system-ui'; cx.textAlign = 'center';
-    cx.fillText('Загрузите план этажа (фото или скан)', cv.width / 2, cv.height / 2);
+    if (!f.img) cx.fillText('Загрузите план этажа (фото или скан)', cv.width / 2, cv.height / 2);
   }
   var k = cs();
   if (showPlanEnvelope && planHost && f.pxPerM && wzCur(wzSteps())==='rooms') {
