@@ -399,6 +399,19 @@
         }
         return {...item,source};
     }
+    function browserQuote(item,row,host) {
+        if (!row || row.ambiguous || !item || typeof item.url !== 'string' || typeof item.note !== 'string' ||
+            item.note.length>250 || !(item.price>0 && item.price<1e8)) return;
+        const lunda=host==='lunda.ru';
+        if (!lunda && host!=='www.ozon.ru') return;
+        const prefix='https://'+host+(lunda?'/catalog/category/':'/product/');
+        if (!item.url.startsWith(prefix) || /[?#\\\s]/.test(item.url)) return;
+        
+        const unit=lunda ? item.unit : null;
+        const stock=lunda && Number.isSafeInteger(item.stock) && item.stock>=0 ? item.stock : null;
+        return siteQuote({unit,stock,price:item.price,note:item.note,url:item.url,date:today()},row.unit,host,row.q,row.name);
+    }
+
     function onlineShops(directory, existing, brand, region) {
         const seen = new Set(existing.filter(d => matches({...d,hidden:false},brand,region)).map(hostFor));
         const result = [];
@@ -417,7 +430,7 @@
 
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = {basket, catalogIndex, parsePrices, quote, rank, supplierGroups, checkReason, matches, requestText, isAdmin,
-            onlineHost,siteQuote,onlineShops,expandedSources,lookupUrl,hostFor,splitPurchase,purchaseOptions,purchaseAdvice};
+            onlineHost,siteQuote,browserQuote,onlineShops,expandedSources,lookupUrl,hostFor,splitPurchase,purchaseOptions,purchaseAdvice};
         return;
     }
 
@@ -542,6 +555,74 @@
             /^(?=[A-ZА-ЯЁ0-9-]{5,32}$)(?=.*[0-9])[A-ZА-ЯЁ0-9]+(?:-[A-ZА-ЯЁ0-9]+)*$/.test(r.sku)).map(r => r.sku)
             .sort((a,b) => priority(a)-priority(b) || byCode.get(b).calc-byCode.get(a).calc);
         let run = null, progress = '';
+        const browserPrices=new Map();
+        let session=null, browserStatus='', renderLookup;
+        const supportsBrowser = host => host==='lunda.ru' || host==='www.ozon.ru';
+        function browserAction(host,count) {
+            if (!supportsBrowser(host) || !region || !count) return '';
+            return session ? action('browser-stop','Остановить проверку в браузере') :
+                action('browser-scan','Проверить в браузере · '+Math.min(count,150),host);
+        }
+        function browserPrice(host,sku) {
+            const item=browserPrices.get(host)?.[sku];
+            return item && Date.now()-item.at<1800000 ? item : null;
+        }
+        function browserUpdate(message) {
+            browserStatus=message;
+            const el=body.querySelector('#buy-browser-status');
+            if(el) el.textContent=message;
+        }
+        function stopBrowser(reason='Проверка остановлена') {
+            if (!session) return;
+            const job=session;
+            session=null;
+            clearTimeout(job.timeout);
+            root.removeEventListener('hc:prices',job.receive);
+            root.dispatchEvent(new CustomEvent('hc:catalog',{detail:{id:job.id,stop:true}}));
+            browserUpdate(reason+' · '+job.done+' из '+job.codes.length+' · найдено цен '+job.hits);
+            if (ready() && page==='compare') compare();
+            if (ready() && page==='lookup') renderLookup();
+        }
+        function startBrowser(host) {
+            if (session || !supportsBrowser(host) || !region || !codes.length) return;
+            const filter=page==='lookup' ? norm(body.querySelector('#buy-query').value) : '';
+            const selected=codes.filter(s=>!filter || norm(s+' '+byCode.get(s).name).includes(filter)).slice(0,150);
+            if (!selected.length) return;
+            const job=session={id:crypto.randomUUID(),host,codes:selected,done:0,hits:0};
+            const hints={
+                done:'Проверка завершена', city:'Укажите город «'+region+'» в открытой вкладке магазина и повторите проверку',
+                paused:'Проверка приостановлена при переходе в магазин. Вернитесь к сравнению и запустите её снова',
+                timeout:'Магазин не показал данные. Проверьте город и доступность страницы',
+                blocked:'Магазин ограничил доступ. Проверьте страницу вручную', busy:'Уже идёт проверка в другой вкладке',
+                invalid:'Проверьте регион и артикулы', stopped:'Вкладка закрыта или соединение прервано'
+            };
+            const watchdog=()=>{clearTimeout(job.timeout);job.timeout=setTimeout(()=>stopBrowser(hints.timeout),110000);};
+            const report=()=>browserUpdate(networks[host]+' · проверка в браузере · '+job.done+' из '+selected.length+' · найдено цен '+job.hits);
+            job.receive=e=>{
+                const data=e.detail;
+                if(session!==job || data?.id!==job.id) return;
+                if(!ready()) return stopBrowser();
+                if(data.end) return stopBrowser(networks[host]+' · '+(hints[data.end]||hints.stopped));
+                if(data.started) {watchdog();report();return;}
+                if(data.sku!==selected[job.done] || job.done>=selected.length) return;
+                watchdog();
+                const result=browserQuote(data.item,byCode.get(data.sku),host);
+                if(!browserPrices.has(host)) browserPrices.set(host,Object.create(null));
+                const cache=browserPrices.get(host);
+                delete cache[data.sku];
+                if(result) { cache[data.sku]={...result,at:Date.now()}; job.hits++; }
+                job.done++;
+                report();
+                if(page==='lookup') renderLookup();
+                else if(page==='compare' && !body.querySelector('details[open]') && !body.contains(document.activeElement)) compare();
+            };
+            root.addEventListener('hc:prices',job.receive);
+            job.timeout=setTimeout(()=>stopBrowser('Нужно включить расширение «HeatCalc · Цены в браузере» и обновить страницу'),1800);
+            root.dispatchEvent(new CustomEvent('hc:catalog',{detail:{id:job.id,host,codes:selected,region:regionKey(region)}}));
+            if(page==='lookup') renderLookup();
+            else compare();
+        }
+        dialog.addEventListener('close',()=>stopBrowser(),{once:true});
         function updateProgress(text) {
             progress = text;
             const el = body.querySelector('#buy-progress');
@@ -651,6 +732,8 @@
             const q = quote(rows, sku => {
                 const manual = d.items && Object.hasOwn(d.items, sku);
                 if (manual && fresh(d.date)) return {...d.items[sku], date:d.date};
+                const checked=browserPrice(host,sku);
+                if (checked) return checked;
                 if (live.get(host)?.[sku]) return live.get(host)[sku];
                 if (manual) return {...d.items[sku], date:d.date};
                 if (ref) return index.get(sku);
@@ -673,13 +756,13 @@
                 ${r.source ? external(r.source,'Карточка') : ref && r.sku ? search('Терем', r.sku) : ''}</div>`;
         }
         function pendingCard(d) {
-            const state = scanState.get(d.host);
+            const state = d.lines.some(r=>r.source) ? 'done' : scanState.get(d.host);
             const reason = checkReason(d,state === 'waiting' && !run ? 'stopped' : state);
             const found = d.lines.filter(r => r.price != null || r.review || r.stock != null);
             return `<article class="buy-card" data-shop="${esc(d.id)}">
                 <div class="buy-flex"><strong>${esc(d.name)}</strong><small>${esc(reason)}</small></div>
                 ${found.length ? `<details data-list="${sections.push({subset:found,ref:false})-1}"><summary>Данные для сверки · ${found.length} из ${rows.length}</summary></details>` : ''}
-                <div class="buy-actions">${d.host ? action('lookup','По артикулам',d.host) : ''}
+                <div class="buy-actions">${d.host ? action('lookup','По артикулам',d.host) : ''}${browserAction(d.host,codes.length)}
                 ${action('request','Запросить счёт',d.id)}${action('edit','Изменить',d.id)}${link(d)}
                 ${d.network && !edits[d.id] ? action('hide','Скрыть',d.id) : ''}</div></article>`;
         }
@@ -702,7 +785,7 @@
                     <small>${ref ? 'Ориентир по артикулам' : esc(d.city || d.regions.join(', '))}
                     ${Object.keys(d.items || {}).length ? ' · с ручным прайсом' : ''}
                     ${d.host ? ' · с сайта ' + d.lines.filter(r => r.source && !r.review).length + ' из ' + count : ''}
-                    ${scanState.get(d.host) === 'blocked' ? ' · проверена только часть сайта' : ''}
+                    ${scanState.get(d.host) === 'blocked' && !browserPrices.has(d.host) ? ' · проверена только часть сайта' : ''}
                     ${date ? ' · самая ранняя цена от ' + esc(date) : ''}${d.stale ? ' · цены требуют проверки' : ''}</small></div>
                     <div class="buy-total">${amount == null ? 'По запросу' : rub(amount)}
                     <small>${complete ? 'Вся смета' : ref ? 'Часть сметы · цены ' + d.priced + ' из ' + count : 'К покупке · ' + available + ' из ' + count}
@@ -762,7 +845,7 @@
         function planCard(all) {
             const result=purchaseOptions(baseline,all,estimate,charges(),delivery);
             const {options,refTotal,refFee,count,pending} = result;
-            const advice=purchaseAdvice(result,!!run);
+            const advice=purchaseAdvice(result,!!run || !!session);
             const selected=options[chosen] || advice.preferred;
             const unlimited=chosen==='all' || !selected;
             const mode=delivery ? 'Доставка' : 'Самовывоз';
@@ -866,6 +949,8 @@
                     <small role="status" id="buy-progress">${esc(progress)}</small></div>
                 <p>${!codes.length ? 'В смете нет поддерживаемых артикулов.' :
                     'Автопоиск по артикулу, кэш до 30 минут. Сайты сетей могут не указывать количество. Перед самовывозом уточните остаток в филиале. Свежие ручные цены имеют приоритет.'}</p>
+                <div class="buy-actions"><small role="status" id="buy-browser-status">${esc(browserStatus)}</small>
+                    ${session ? action('browser-stop','Остановить проверку в браузере') : ''}</div>
                 ${warning ? '<p class="buy-note">' + esc(warning) + '</p>' : ''}
                 ${card(baseline, true, {})}
                 ${planCard(verified)}
@@ -880,7 +965,7 @@
                     <p>Эти магазины не участвуют в рейтинге и расчёте экономии. Как только найдётся цена и наличие хотя бы для одной позиции в нужном количестве, магазин перейдёт в проверенные.</p>
                     ${pending.map(pendingCard).join('')}` : ''}`;
             body.querySelector('#buy-region').onchange = e => {
-                run = null; progress = ''; live.clear(); scanState.clear(); region = e.target.value.trim(); chosen=null; compare();
+                stopBrowser(); browserPrices.clear(); browserStatus=''; run = null; progress = ''; live.clear(); scanState.clear(); region = e.target.value.trim(); chosen=null; compare();
                 if (region) refresh(true);
             };
             body.querySelector('#buy-sort').onchange = e => {sort = e.target.value; compare();};
@@ -1030,15 +1115,19 @@
                     .map(([key,name]) => choose(key,name,host)).join('')}</select></label>
                 <label>Фильтр <input type="search" id="buy-query" placeholder="Артикул или название"></label></div>
                 <p>Проверьте город, самовывоз, фасовку и остаток. Если карточка не найдена, ссылка ведёт на поиск в магазине или в Яндексе по этому сайту. Результаты поиска вручную не меняют итог.</p>
+                <div class="buy-actions" id="buy-browser"></div><small id="buy-browser-status" role="status">${esc(browserStatus)}</small>
                 <div id="buy-results"></div>`;
             const select = body.querySelector('#buy-shop'), query = body.querySelector('#buy-query');
-            const render = () => {
+            const render = renderLookup = () => {
                 const key = select.value;
                 const filtered = rows.filter(r => norm(r.sku + ' ' + r.name).includes(norm(query.value)));
+                const count=filtered.filter(r=>codes.includes(r.sku)).length;
+                body.querySelector('#buy-browser').innerHTML=browserAction(key,count)+(supportsBrowser(key) ?
+                    '<small>Нужно расширение HeatCalc для Brave или Chrome. Выберите город на сайте магазина. Откроется одна фоновая вкладка. Проверяются артикулы по фильтру, до 150 за запуск. Цены хранятся в этом окне до 30 минут. Ozon — только для сверки.</small>' : '');
                 body.querySelector('#buy-results').innerHTML = (key === 'www.ozon.ru' ? action('ozon','Отметки и корзина Ozon') : '') +
                     filtered.map(r => {
-                        const item = live.get(key)?.[r.sku];
-                        return `<div class="buy-line">${rowLabel(r)}
+                        const item = browserPrice(key,r.sku) || live.get(key)?.[r.sku];
+                        return `<div class="buy-line"><div>${rowLabel(r)}${item?.note ? '<small>'+esc(item.note)+'</small>' : ''}</div>
                             ${item ? external(item.source, 'Карточка · ' + rub(item.price ?? item.review) + (item.review ? ' · сверить' : '')) :
                                 r.sku ? external(lookupUrl(key,r.sku),'Искать') : 'Нет артикула'}</div>`;
                     }).join('') + (!filtered.length ? '<p>Нет совпадений</p>' : '');
@@ -1074,6 +1163,8 @@
             const {do:act, key} = el.dataset;
             const d = key === 'terem' ? local(reference) : sellers().concat(directory).find(s => s.id === key);
             switch (act) {
+                case 'browser-scan': startBrowser(key); return;
+                case 'browser-stop': stopBrowser(); return;
                 case 'refresh': refresh(true); return;
                 case 'stop': run = null; progress = 'Поиск остановлен. Показаны полученные позиции.'; compare(); return;
                 case 'compare': compare(); break;
