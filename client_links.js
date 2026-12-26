@@ -38,6 +38,7 @@ window.ClientLinks = (() => {
         const signal=typeof AbortSignal!=='undefined' && AbortSignal.timeout?.(25000);
         const {data,error}=await (signal && request.abortSignal ? request.abortSignal(signal) : request);
         if(error) {
+            if(name==='kp_choices_ready') throw Error('Сервис выбора комплектации недоступен. Ссылка не создана.');
             if(/kp_(stale|other|conflict)/.test(error.message)) throw Error('Данные ссылки изменились. Проверьте историю в «Объектах» и создайте отдельную ссылку.');
             throw Error('Не удалось выполнить действие. Проверьте соединение и обновите историю ссылок.');
         }
@@ -97,8 +98,73 @@ window.ClientLinks = (() => {
         await rpc('kp_create',{p_id:id,p_payload:payload,p_binding:b});
         return id;
     }
+    
+    async function shareChoices(app,choices,days,stillCurrent) {
+        if (app.freeQuoteMode() || !app.canUseAnalog() || !app.checkAccess('base') || !app.checkAccess('pro-brand')) return;
+        const user = window.Telegram?.WebApp?.initDataUnsafe?.user || app.state.tgUser;
+        if (!user?.first_name || !app.isPhoneFilled(user.phone) || !user.city || !user.email?.includes('@')) {
+            await app.alert('Для ссылки заполните имя, город, телефон и почту в профиле.');
+            return app.showProfileModal();
+        }
+        const s = app.state;
+        if (!s.projectName?.trim()) {
+            const name = await app.prompt('Введите название объекта для клиента', '');
+            if (!name?.trim()) return;
+            app.setProjectName(name.trim());
+            app.syncUI();
+        }
+        if (!(await app.sendLimitOk())) return;
+        const withWorks = choices.some(c => c.works.length);
+        if (withWorks && (!app.canUseWorks() || app.kpWorksLocked())) return app.kpWorksLockedInfo();
+        if (!s.calc_id) app.ensureCalcId(true);
+        const b = binding(app);
+        function check() {
+            if (s !== app.state || !identical(binding(app),b) || !app.canUseAnalog() || app.freeQuoteMode() ||
+                (withWorks && (!app.canUseWorks() || app.kpWorksLocked())) || !stillCurrent())
+                throw Error('Изменилась смета или доступ. Откройте сравнение повторно.');
+        }
+        check();
+        if (!await rpc('kp_choices_ready',{})) throw Error('Сравнение по ссылке пока недоступно.');
+        const now = new Date();
+        if (!Number.isInteger(days) || days < 0 || days > app.INVOICE_VALID_DAYS_MAX) throw Error('Проверьте срок действия цен.');
+        const info = {
+            projectName:s.projectName, sequence_id:s.calc_id, building_kind:b.kind, area:s.area, floors:s.floors,
+            windows:s.win, res:s.res, mat:s.mat, power:app.getHouseHeatLoss(), region:s.selectedCity?.name || '—',
+            showSku:!!s.showSku, fullNames:true, date:now.toLocaleDateString('ru-RU'), sent_at:now.toISOString(),
+            valid_days:days, valid_until:days ? new Date(+now + days*86400000).toISOString() : null
+        };
+        const manager = { name:app.formatShortName(user), phone:user.phone, email:user.email, city:user.city,
+            customCompany:app.effectiveCompanyDetails() };
+        const first=choices[0];
+        const items={equipment:first.equipment,works:first.works,choices};
+        let observation;
+        const id=await publish(app,{object_info:info,manager_info:manager,items,totals:first.totals},b,()=>{
+            check();
+            info.kp_version=app.stampKpVersion('link') || null;
+            observation=window.AntiFraud?.captureLink?.(app,items.equipment,true,withWorks);
+        });
+        if(!id)return;
+        if (observation) window.AntiFraud?.recordExport?.(supabaseClient,observation);
+        if (s!==app.state || s.calc_id!==info.sequence_id || !identical(b,binding(app))) {
+            return app.alert('Ссылка сохранена в истории исходного объекта.');
+        }
+        s.shared_invoice_id=id;
+        app.capturePriceSnapshot();
+        app.saveState();
+        app.queueCloudSave(JSON.parse(JSON.stringify(s)),app.lastEqSum||0,app.lastWorksSum||0);
+        app.logInvoiceEvent('sent',{shared_invoice_id:id,channel:'link',kp_version:info.kp_version});
+        const link=url(id);
+        const msg=app.clientShareMessage({kp:app.kpNumber(),project:info.projectName,url:link,
+            validUntil:info.valid_until,name:manager.name,phone:manager.phone})+
+            '\nСравните комплектации, выберите подходящую и подтвердите её на странице КП.';
+        let copied=false;
+        try { await app.copyToClipboard(msg); copied=true; } catch {}
+        app.showClientShareMessage('Сравнение по ссылке',copied?'Сообщение скопировано. Отправьте его заказчику.':
+            'Скопируйте сообщение для заказчика.',msg,link);
+    }
     function summary(v) {
-        return esc(v.name||'Объект')+' · '+esc(v.area)+' м² · этажей '+esc(v.floors||1)+' · '+
+        const selection=v.choice ? 'Выбрано «'+esc(v.choice)+'» · ' : v.options ? 'Вариантов — '+esc(v.options)+' · базовая цена · ' : '';
+        return selection+esc(v.name||'Объект')+' · '+esc(v.area)+' м² · этажей '+esc(v.floors||1)+' · '+
             money(v.sum??(Number(v.equipment||0)+Number(v.works||0)));
     }
     function historyRow(v,index,link) {
@@ -114,7 +180,7 @@ window.ClientLinks = (() => {
             '<h4>'+title+'</h4>'+rows.filter(x=>x&&!x.isOpt).map(x=>'<article>'+esc(x.name||x.title||x.id||'Позиция')+
              ' × '+esc(x.q??x.qty??x.quantity??1)+' · '+money(x.sum??x.total??Number(x.price||0)*(x.q??x.qty??1))+'</article>').join(''):'';
         const d=panel('КП '+(v.version||'—'),'<p>'+summary(v)+'</p><p>'+esc(labels[v.status]||'')+' '+esc(s.object_info?.client_comment||'')+'</p>'+
-            group('Оборудование',s.items?.equipment)+group('Монтаж',s.items?.works),button('close','Назад'));
+            (s.items?.choices ? '<h4>Комплектации</h4>'+s.items.choices.map((o,i)=>'<details><summary>'+esc(o.name)+' · '+money(o.totals.grandTotal)+(s.object_info.choice_index===i?' · Выбор клиента':'')+'</summary>'+group('Оборудование',o.equipment)+group('Монтаж',o.works)+'</details>').join('') : group('Оборудование',s.items?.equipment)+group('Монтаж',s.items?.works)),button('close','Назад'));
         d.onclick=e=>{if(e.target.closest('button'))d.close()};
     }
     async function manage(estimate,calc) {
@@ -133,7 +199,7 @@ window.ClientLinks = (() => {
                 link.history.map((v,j)=>historyRow(v,j+1,link)).join('')+'</details>':'')+'</section>';
         }).join('');
         const d=panel('Ссылки и версии КП № '+String(calc),cards||'<p>Для этой сметы ещё нет клиентских ссылок.</p>',
-            button('close','Закрыть')+button('publish','Подготовить КП',true));
+            button('close','Закрыть')+(estimate?button('publish','Подготовить КП',true):''));
         d.onclick=async e=>{
             const btn=e.target.closest('button');if(!btn||d.busy)return;
             const cmd=btn.dataset.command;
@@ -178,10 +244,10 @@ window.ClientLinks = (() => {
         const s=app.state;
         try {
             const row=(await list(s.calc_id)).find(l=>l.id===s.shared_invoice_id);
-            return !!row?.available && !!row.current.revision && identical(binding(app),row.binding) &&
+            return !!row?.available && !row.current.options && !!row.current.revision && identical(binding(app),row.binding) &&
                 Number(row.current.version)===Number(s.kpVersion) && Number(row.current.area)===Number(s.area) &&
                 Number(row.current.floors)===Number(s.floors) && Number(row.current.windows)===Number(s.win);
         } catch {return false}
     }
-    return {manage,publish,binding,reason,identical,printable};
+    return {manage,publish,shareChoices,binding,reason,identical,printable};
 })();

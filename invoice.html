@@ -3473,6 +3473,40 @@
             .c1-total { font-size: 12.5px; }
         }
         .c1-total { text-align: right; font-size: 12.5px; margin-top: 8px; color: var(--text-main); }
+        #kp_choices {margin:0 0 24px; padding:20px; border:1px solid #d5e0eb; border-radius:16px; background:#f6f9fc; color:#172f4a; font:14px/1.45 system-ui,sans-serif; overflow-wrap:anywhere; text-align:left}
+        #kp_choices[hidden], body.invoice-expired #kp_choices {display:none!important}
+        #kp_choices h2 {margin:0; font-size:21px; line-height:1.25; color:inherit}
+        body.html2pdf-printing #kp_choices :is(.kc-intro,.kc-cards,.kc-breakdown,.kc-confirm) {display:none!important}
+        .kc-intro {margin:6px 0 14px; color:#435976}
+        .kc-cards {display:flex; gap:10px}
+        .kc-card {flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; background:white; color:#193653; padding:14px; border:2px solid #d9e3ed; border-radius:12px; cursor:pointer; font:inherit; font-size:13px; text-align:left; overflow-wrap:anywhere}
+        .kc-card[aria-pressed=true] {border-color:#1963bb; background:#e9f3ff}
+        .kc-card[aria-pressed=true] .kc-name:before {content:"✓ ";color:#175fb0}
+        .kc-name {font-weight:650;font-size:15px}
+        .kc-card strong {font-variant-numeric:tabular-nums; font-size:19px}
+        .kc-delta {color:#185aa1; margin-bottom:5px}
+        .kc-breakdown {margin-top:12px}
+        .kc-breakdown summary {cursor:pointer;color:#145797;font-weight:600}
+        .kc-line {border-top:1px solid #d5e0eb;margin:10px 0;padding-top:8px}
+        .kc-line div {display:grid;grid-template-columns:30% 1fr;gap:12px;margin:6px 0;color:#40566d}
+        .kc-line div span+span {text-align:right;color:#172f4a}
+        .kc-details {display:grid; gap:4px; margin-top:14px}
+        .kc-details summary {cursor:pointer;color:#185aa1}
+        .kc-confirm {cursor:pointer; padding:12px 18px; border:0; border-radius:10px; font:600 14px system-ui; margin-top:14px; color:#fff; background:#1259ac; max-width:100%; overflow-wrap:anywhere}
+        @media(max-width:740px) {
+            body.kc-reading:not(.invoice-expired) .fab-container {visibility:hidden;pointer-events:none}
+            #kp_choices {padding:13px; font-size:13px}
+            .kc-cards {flex-direction:column;gap:7px}
+            .kc-card {display:grid; grid-template-columns:1fr auto; width:100%; padding:10px; font-size:12px; gap:2px 6px}
+            .kc-card strong {font-size:15px}
+            .kc-card span:last-child {text-align:right}
+            .kc-delta {grid-column:span 2; margin:0}
+            .kc-confirm {width:100%}
+        }
+        @media print {
+            #kp_choices .kc-breakdown, #kp_choices .kc-intro, #kp_choices .kc-cards, #kp_choices .kc-confirm, #kp_choices:has(.kc-cards) h2 {display:none!important}
+            #kp_choices {break-inside:avoid; font-size:10pt; padding:8px; margin:0 0 10px}
+        }
     </style>
 </head>
 
@@ -3571,6 +3605,7 @@
 
     <!-- Main Content proposal container -->
     <div id="invoice_content" class="container" style="display: none;">
+        <section id="kp_choices" aria-label="Выбор комплектации" hidden></section>
         <p id="estimate_review" style="padding:12px;border:2px solid currentColor;font-weight:600;overflow-wrap:anywhere" hidden></p>
 
         <!-- Corporate Header -->
@@ -5645,6 +5680,124 @@
             });
         }
 
+        // Выбор в браузере меняет только предпросмотр. Ответ записывается по номеру варианта и ревизии.
+        let activeChoice = 0, choiceBusy = false, choiceObserver;
+        const hasChoices = () => !!invoiceData?.object_info?.link_revision &&
+            Array.isArray(invoiceData.items?.choices) && [2,3].includes(invoiceData.items.choices.length);
+        const choiceMoney = value => Number(value).toLocaleString('ru-RU') + '\u00a0₽';
+        const choiceText = () => '«' + invoiceData.items.choices[activeChoice].name + '» · ' +
+            choiceMoney(invoiceData.totals.grandTotal);
+        function choiceLocked() {
+            const info=invoiceData.object_info;
+            return choiceBusy || info.status!=='sent' || ['expired','asked'].includes(invoiceTimerState(info));
+        }
+        function showChoices() {
+            const panel=document.getElementById('kp_choices');
+            if (!panel || !hasChoices()) return;
+            const info=invoiceData.object_info, options=invoiceData.items.choices;
+            const chosen=Number.isInteger(info.choice_index) && !!options[info.choice_index];
+            if (chosen) activeChoice=info.choice_index;
+            const current=options[activeChoice];
+            if (!current) return;
+            panel.hidden=false;
+            if (!choiceObserver && window.IntersectionObserver) {
+                choiceObserver=new IntersectionObserver(([entry])=>{
+                    document.body.classList.toggle('kc-reading',entry.isIntersecting);
+                });
+                choiceObserver.observe(panel);
+            }
+            panel.replaceChildren();
+            const add=(parent,tag,text,cls='')=>{
+                const node=document.createElement(tag);
+                node.className=cls;
+                node.textContent=text;
+                parent.appendChild(node);
+                return node;
+            };
+            add(panel,'h2',chosen?'Вы выбрали '+choiceText():'Сравните комплектации');
+            if (!chosen) {
+                add(panel,'p',choiceLocked()?'Варианты для справки. Для изменения КП обратитесь к монтажнику.':IS_PREVIEW?'Предпросмотр для монтажника. Ответ не отправляется.':
+                    'Нажмите на вариант, чтобы увидеть его состав ниже. Выбор сохраняется после подтверждения или запроса счёта.','kc-intro');
+                const cards=add(panel,'div','','kc-cards');
+                for (const [i,v] of options.entries()) {
+                    const card=add(cards,'button','','kc-card');
+                    card.type='button';
+                    card.disabled=choiceLocked();
+                    card.setAttribute('aria-pressed',String(i===activeChoice));
+                    add(card,'span',v.name,'kc-name');
+                    add(card,'strong',choiceMoney(v.totals.grandTotal));
+                    const delta=v.totals.grandTotal-options[0].totals.grandTotal;
+                    add(card,'span',i===0?'Базовый вариант':delta ? (delta<0?'Дешевле на ':'Дороже на ')+choiceMoney(Math.abs(delta)):'Та же стоимость','kc-delta');
+                    add(card,'span','Оборудование · '+choiceMoney(v.totals.equipment));
+                    add(card,'span',v.works.length?'Монтаж · '+choiceMoney(v.totals.works):'Без монтажа');
+                    card.onclick=()=>{
+                        if(choiceLocked() || i===activeChoice)return;
+                        activeChoice=i;
+                        invoiceData.items={...invoiceData.items,equipment:v.equipment,works:v.works};
+                        invoiceData.totals={...v.totals};
+                        renderInvoice(invoiceData);
+                        panel.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+                    };
+                }
+                const compare=add(panel,'details','','kc-breakdown');
+                add(compare,'summary','Сравнить состав и стоимость по разделам');
+                const sums=options.map(v=>{
+                    const amounts=new Map();
+                    for(const row of v.equipment) if(!row.isOpt) {
+                        const key=row.sectionTitle || 'Прочее';
+                        amounts.set(key,(amounts.get(key)||0)+row.sum);
+                    }
+                    return amounts;
+                });
+                function line(title,values) {
+                    const group=add(compare,'div','','kc-line');
+                    add(group,'b',title);
+                    values.forEach((value,i)=>{
+                        const cell=add(group,'div','');
+                        add(cell,'span',options[i].name);
+                        add(cell,'span',value);
+                    });
+                }
+                for(const [k,title] of [['boiler','Котёл'],['piping','Обвязка'],['radiators','Радиаторы'],['floor','Тёплый пол']]) {
+                    const values=options.map(o=>o[k] || '—');
+                    if(new Set(values).size>1)line(title,values);
+                }
+                for(const title of new Set(sums.flatMap(s=>[...s.keys()]))) {
+                    line(title,sums.map(s=>s.has(title)?choiceMoney(s.get(title)):'—'));
+                }
+                add(compare,'p','Прочерк означает, что отдельной строки нет. Трубы могут входить в раздел или в общую закупку бухт.');
+            }
+            const details=add(panel,'div','','kc-details');
+            if (!chosen) add(details,'b','В смете ниже — '+choiceText());
+            for (const [key,label] of [['boiler','Котёл'],['piping','Обвязка'],['radiators','Радиаторы'],['floor','Тёплый пол']]) {
+                if (current[key] && current[key]!=='—') add(details,'div',label+' · '+current[key]);
+            }
+            if (current.warranty) {
+                const terms=add(details,'details','');
+                add(terms,'summary','Гарантия STOUT по видам изделий');
+                add(terms,'p',current.warranty);
+            }
+            if (current.draft) add(details,'strong','Предварительный расчёт. Комплектация требует уточнения.');
+            if (!chosen && !IS_PREVIEW && !choiceLocked()) {
+                const confirm=add(panel,'button','Подтвердить «'+current.name+'»','kc-confirm');
+                confirm.type='button';
+                confirm.onclick=confirmInvoice;
+            }
+        }
+        async function saveChoice(status, info) {
+            if (IS_PREVIEW || choiceLocked()) throw Error('Эта версия недоступна для выбора. Обновите страницу.');
+            choiceBusy=true;
+            const index=activeChoice;
+            try {
+                const {data,error}=await supabaseClient.rpc('kp_choose',{p_id:invoiceId,
+                    p_revision:info.link_revision,p_index:index,p_status:status});
+                if (error || data!==true) throw Error('Не удалось сохранить выбор. Обновите страницу и проверьте версию и срок действия КП.');
+                info.choice_index=index;
+                info.choice_name=invoiceData.items.choices[index].name;
+                info.client_comment='Выбрана комплектация '+choiceText();
+            } finally { choiceBusy=false; }
+        }
+
         function renderInvoice(data) {
             recomputeTotalsFromLines(data);
             const review = document.getElementById('estimate_review');
@@ -5820,7 +5973,7 @@
                 tbody.innerHTML = '';
 
                 // Group equipment by sectionTitle
-                const grouped = {};
+                const grouped = Object.create(null);
                 eqList.forEach(i => {
                     const sec = i.sectionTitle || 'Общие материалы';
                     if (!grouped[sec]) grouped[sec] = [];
@@ -5836,7 +5989,7 @@
                     // Group section header row
                     const secHeaderTr = document.createElement('tr');
                     secHeaderTr.className = 'group-row';
-                    secHeaderTr.innerHTML = `<td colspan="${colspanVal}">${sectionTitle}</td>`;
+                    secHeaderTr.innerHTML = `<td colspan="${colspanVal}">${esc1c(sectionTitle)}</td>`;
                     tbody.appendChild(secHeaderTr);
 
                     let secSum = 0;
@@ -5971,15 +6124,15 @@
                         tr.innerHTML = `
                             <td class="col-idx">${globalIdx++}</td>
                             <td class="col-img">
-                                <img src="${imgPath}" class="table-img" data-alt-src="${altImgPath.replace(/"/g, '&quot;')}" onerror="tableImgFallback(this)">
+                                <img src="${esc1c(imgPath)}" class="table-img" data-alt-src="${altImgPath.replace(/"/g, '&quot;')}" onerror="tableImgFallback(this)">
                             </td>
-                            <td class="col-name">${shortView && window.HcShortName ? HcShortName.of({ id: realSku(i.displaySku), name: i.name }) : i.name}</td>
-                            <td class="col-sku">${shortView ? '' : (i.displaySku || '-')}</td>
-                            <td class="col-brand">${i.brand || 'STOUT'}</td>
-                            <td class="col-unit">${i.unit || 'шт'}</td>
+                            <td class="col-name">${esc1c(shortView && window.HcShortName ? HcShortName.of({ id: realSku(i.displaySku), name: i.name }) : i.name)}</td>
+                            <td class="col-sku">${esc1c(shortView ? '' : (i.displaySku || '-'))}</td>
+                            <td class="col-brand">${esc1c(i.brand || 'STOUT')}</td>
+                            <td class="col-unit">${esc1c(i.unit || 'шт')}</td>
                             <td class="col-qty">
                                 <div class="qty-wrap" style="display:inline-flex; align-items:center; justify-content:center; gap:4px; width:100%; position:relative;">
-                                    <span class="qty-val">${i.q}</span><span class="mob-unit-label"> ${i.unit || 'шт'}</span>
+                                    <span class="qty-val">${esc1c(i.q)}</span><span class="mob-unit-label"> ${esc1c(i.unit || 'шт')}</span>
                                     ${tipHtml}
                                 </div>
                             </td>
@@ -6045,7 +6198,7 @@
                 tbody.innerHTML = '';
 
                 // Group works by group
-                const grouped = {};
+                const grouped = Object.create(null);
                 worksList.forEach(w => {
                     const g = w.group || 'Общие работы';
                     if (!grouped[g]) grouped[g] = [];
@@ -6060,7 +6213,7 @@
                     // Group header row
                     const secHeaderTr = document.createElement('tr');
                     secHeaderTr.className = 'group-row';
-                    secHeaderTr.innerHTML = `<td colspan="6">${groupTitle}</td>`;
+                    secHeaderTr.innerHTML = `<td colspan="6">${esc1c(groupTitle)}</td>`;
                     tbody.appendChild(secHeaderTr);
 
                     let secSum = 0;
@@ -6081,7 +6234,7 @@
 
                         // Fallback explanation
                         if (!friendlyExplanation) {
-                            friendlyExplanation = `Что будет выполнено: Профессиональное проведение монтажной операции "${w.name}" с соблюдением всех нормативных требований.\nЧто эта работа включает, этапы и порядок действий: Установка и прочная фиксация узла/прибора, гидравлическое или электрическое подключение, контроль соединений на герметичность, тестовый пуск.`;
+                            friendlyExplanation = `Что будет выполнено: Профессиональное проведение монтажной операции "${esc1c(w.name)}" с соблюдением всех нормативных требований.\nЧто эта работа включает, этапы и порядок действий: Установка и прочная фиксация узла/прибора, гидравлическое или электрическое подключение, контроль соединений на герметичность, тестовый пуск.`;
                         }
 
                         let finalTooltipContent = "";
@@ -6101,11 +6254,11 @@
 
                         tr.innerHTML = `
                             <td class="col-idx">${globalIdx++}</td>
-                            <td class="col-name">${w.name}</td>
-                            <td class="col-unit">${w.unit || 'услуга'}</td>
+                            <td class="col-name">${esc1c(w.name)}</td>
+                            <td class="col-unit">${esc1c(w.unit || 'услуга')}</td>
                             <td class="col-qty">
                                 <div class="qty-wrap" style="display:inline-flex; align-items:center; justify-content:center; gap:4px; position:relative;">
-                                     <span class="qty-val">${w.q}</span><span class="mob-unit-label"> ${w.unit || 'услуга'}</span>
+                                     <span class="qty-val">${esc1c(w.q)}</span><span class="mob-unit-label"> ${esc1c(w.unit || 'услуга')}</span>
                                      ${tipHtml}
                                 </div>
                             </td>
@@ -6160,6 +6313,7 @@
         }
 
         function renderStatusBadge(obj) {
+            showChoices();
             const badgeEl = document.getElementById('status_badge');
             const confirmBtn = document.querySelector('.fab-confirm');
             const reviseBtn = document.querySelector('.fab-revise');
@@ -6622,6 +6776,8 @@
         // не успела её создать), функция вернёт false — тогда создаём запись сами
         // из данных, которые уже загружены в эту ссылку: вставка анониму разрешена.
         async function saveInvoiceStatusToCloud(status, comment, updatedObjectInfo) {
+            if (hasChoices() && (status === 'confirmed' || status === 'invoice_requested'))
+                return saveChoice(status,updatedObjectInfo);
             const insertRow = async () => {
                 const { error } = await supabaseClient
                     .from('shared_invoices')
@@ -6805,8 +6961,11 @@
         }
 
         async function confirmInvoice() {
-            if (await confirm("Вы подтверждаете данное коммерческое предложение?")) {
-                await updateInvoiceStatus('confirmed');
+            if (hasChoices() && (IS_PREVIEW || choiceLocked())) return;
+            const question = hasChoices() ? 'Подтвердить комплектацию ' + choiceText() + '? После согласования изменить выбор можно через монтажника.' : 'Вы подтверждаете данное коммерческое предложение?';
+            const selected=activeChoice;
+            if (await confirm(question) && selected===activeChoice) {
+                await updateInvoiceStatus('confirmed',hasChoices() ? 'Выбрана комплектация '+choiceText() : null);
             }
         }
 
@@ -6894,6 +7053,8 @@
         }
 
         async function requestInvoice() {
+            const selected=activeChoice;
+            if (hasChoices() && (IS_PREVIEW || choiceLocked() || !await confirm('Запросить счёт на комплектацию '+choiceText()+'? Выбор будет закреплён.') || selected!==activeChoice)) return;
             const btnFloat = document.getElementById('btn_get_invoice');
             const btnClient = document.querySelector('.btn-get-invoice-client');
 
@@ -6976,6 +7137,7 @@
                 }
 
                 const projectName = obj.projectName || 'Новый объект';
+                if (hasChoices()) comment='Выбрана комплектация '+choiceText()+'\n'+comment;
                 const statusText = 'Запрошен счет';
                 const invoiceUrl = window.location.href;
 

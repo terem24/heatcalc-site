@@ -151,3 +151,14 @@ dialog.qb-dialog {width:min(650px,96vw)}
 }
 .qb-list .qr-point {display:flex; align-items:baseline; gap:12px; justify-content:space-between; font-size:13px}
 .qb-list .qr-point strong {flex:none; font-variant-numeric:tabular-nums}
+dialog.kp-link-panel[open] footer {display:flex;position:static;flex-wrap:wrap}
+dialog.qr-dialog .qr-days {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;margin:0 0 14px;color:var(--ink)}
+.qr-days input {font:600 16px system-ui;max-width:76px;padding:7px;margin:0;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink)}
+.qr-days small {font-size:12px;color:var(--muted)}
+dialog.qr-dialog .qr-actions:has(.qr-share) {flex-wrap:wrap;gap:7px}
+@media (max-width:520px) {
+    dialog.qr-dialog .qr-actions:has(.qr-share) button {flex:1;padding:10px 6px;font-size:12px}
+    dialog.qr-dialog .qr-actions .qr-share {min-width:100%}
+}
+dialog.qr-dialog .qr-actions .qr-share {background:#165ab6;color:#fff;border-color:transparent}
+dialog.qr-dialog .qr-actions:has(.qr-share) .qr-primary {background:var(--soft);border-color:var(--line);color:var(--ink)}

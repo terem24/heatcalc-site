@@ -136,6 +136,35 @@
     }
 
     
+    
+    function linkRows(rows) {
+        return rows.filter(i => !i.isOpt || i.custSupply).map(i => {
+            const row = { name:i.name, unit:i.unit, q:Number(i.q), price:Number(i.price), sum:Number(i.sum) };
+            for (const k of ['id','displaySku','imgId','brand','group','sectionTitle','isOpt','custSupply'])
+                if (typeof i[k] === 'string' || typeof i[k] === 'boolean' || typeof i[k] === 'number') row[k] = i[k];
+            return row;
+        });
+    }
+
+    function linkChoices(variants, work) {
+        if (variants.length < 2 || variants.length > 3) throw Error('Выберите два или три варианта.');
+        const names = new Set();
+        return variants.map(({name,data:d}) => {
+            name = name.trim();
+            const key = name.toLocaleLowerCase('ru').replace(/\s+/g,' ');
+            if (/[<>]/.test(name)) throw Error('Уберите угловые скобки из названий.');
+            if (!key || names.has(key) || name.length > 36) throw Error('Дайте вариантам разные названия до 36 символов.');
+            names.add(key);
+            const equipment = d.equipmentRows, works = work ? d.workRows : [];
+            if (d.incomplete || sum(active(equipment)) !== d.eq ||
+                (work && (d.incompleteWorks || !works || sum(works) !== d.work)))
+                throw Error('Проверьте цены и количество в каждой комплектации.');
+            const totals = {equipment:d.eq, works:work ? d.work : 0, grandTotal:d.eq + (work ? d.work : 0)};
+            return { name, equipment, works, totals, boiler:d.boiler, piping:d.piping,
+                radiators:d.radiators, floor:d.floor, warranty:d.warranty, draft:d.review };
+        });
+    }
+
     function snapshot(app) {
         const sections = new Map(), items = active(app.currentEquipmentList);
         for (const i of items) {
@@ -166,6 +195,7 @@
         const area = floor.reduce((acc,r) => acc + Number(r.area || 0), 0);
         const warranty = typeof Docs === 'undefined' ? [] : app.warrantyTermGroups();
         return {
+            equipmentRows:linkRows(app.buildSharedEquipment()), workRows:works && linkRows(works),
             sections: [...sections], eq: app.lastEqSum, work: works ? app.lastWorksSum : null,
             boiler, radiators,
             floor: floor.length ? (area ? fmt(area) + ' м² · ' : '') + 'контуров — ' + floor.length : '—',
@@ -426,7 +456,7 @@
         app.cheapForkPost(pre);
     }
 
-    const api = { audit, snapshot, proposals, comparison, sections, fitBudget, applyBudget };
+    const api = { linkChoices, audit, snapshot, proposals, comparison, sections, fitBudget, applyBudget };
     if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
     const app = root.app, bar = document.getElementById('quote_review');
     if (!app || !bar) return;
@@ -438,7 +468,7 @@
     function objectKey() {
         const s = app.state, fork = s.kpFork;
         const id = fork?.reason === 'cheaper' && String(s.calc_id) === fork.calc ? fork.from : s.calc_id;
-        return JSON.stringify([s.tgUser?.id, String(id || ''), s.projectName, s.objectType, s.area, s.floors, s.selectedCity?.name]);
+        return JSON.stringify([s.tgUser?.id, String(id || ''), s.projectName, s.objectType, s.area, s.floors, s.selectedCity?.name, ClientLinks.binding(app)]);
     }
     const permitted = () => !!app.state.tgUser && !app.freeQuoteMode?.() && app.lastEqSum > 0;
     function sync() {
@@ -661,7 +691,12 @@
         print.className = 'qr-primary';
         print.type = 'button';
         print.textContent = 'Печать / PDF';
-        footer.append(print);
+        const share = document.createElement('button');
+        share.type = 'button';
+        share.className = 'qr-share';
+        share.textContent = 'Ссылка для клиента';
+        footer.append(print,share);
+        let validity = app.invoiceValidDaysDefault();
         function draw() {
             const distinct = pin && !pair.some(v => JSON.stringify(v.data) === JSON.stringify(pin.data));
             const list = distinct ? [...pair, pin] : pair;
@@ -669,6 +704,7 @@
             print.disabled = !valid;
             body.innerHTML = '<div class="qr-options">' +
                 (app.canUseWorks() ? '<label><input type="checkbox" class="qr-works"' + (work ? ' checked' : '') + '> С монтажом</label>' : '') +
+                (app.state.calc_id ? '<button type="button" class="qr-links">История ссылок</button>' : '') +
                 '<button type="button" class="qr-pin">' + (pin ? 'Убрать сохранённый вариант' : 'Зафиксировать текущий вариант') +
                 '</button></div><p class="qr-caption">' +
                 (pin ? (distinct ? 'Третий столбец содержит зафиксированные цены. ' : 'Сохранённый вариант совпадает с одним из двух. Измените комплектацию, чтобы увидеть третий столбец. ') :
@@ -677,6 +713,8 @@
                 (!valid ? '<p class="qr-alert">Перед печатью уточните цены и количество. Проверьте наличие работ или отключите монтаж.</p>' : '') +
                 '<div class="qr-names">' + list.map((v,i) => '<label>Вариант ' + (i+1) + (v.current ? ' · текущий' : '') +
                     '<input maxlength="36" value="' + esc(v.name) + '"></label>').join('') +
+                '<label class="qr-days">Цены по ссылке действуют, дней <input type="number" required min="0" max="' + app.INVOICE_VALID_DAYS_MAX + '" value="' + esc(validity) + '"><small>0 — без ограничения</small></label>' +
+                '<p class="qr-alert qr-share-error" hidden></p>' +
                 '<div class="qr-hint">Прокрутите таблицу вправо, чтобы увидеть все варианты →</div><div class="qr-scroll" tabindex="0" aria-label="Предпросмотр для клиента"></div>';
             const preview = body.querySelector('.qr-scroll');
             const update = () => { preview.innerHTML = documentBody(list, work); };
@@ -692,6 +730,41 @@
                 sync();
                 draw();
             };
+            const history = body.querySelector('.qr-links');
+            if (history) history.onclick = () => {
+                if (!permitted() || objectKey() !== key) return;
+                d.close();
+                ClientLinks.manage(null,app.state.calc_id);
+            };
+            const share = d.querySelector('.qr-share');
+            const days = body.querySelector('.qr-days input');
+            share.disabled = !valid;
+            share.onclick = async () => {
+                if (!valid || !permitted() || !app.canUseAnalog() || key !== objectKey()) return;
+                let choices;
+                try {
+                    if (!days.reportValidity()) return;
+                    choices = linkChoices(list,work);
+                } catch (e) {
+                    const warning=body.querySelector('.qr-share-error');
+                    warning.hidden=false;
+                    warning.textContent=e.message;
+                    warning.scrollIntoView({block:'nearest'});
+                    return;
+                }
+                const data = JSON.stringify(current.data), state = app.state;
+                const origin = ClientLinks.binding(app);
+                const same = () => {
+                    const now = ClientLinks.binding(app);
+                    if (!origin.project) now.project = '';
+                    return state === app.state && ClientLinks.identical(origin,now) && data === JSON.stringify(snapshot(app));
+                };
+                share.disabled=true;
+                d.close();
+                try { await ClientLinks.shareChoices(app,choices,Number(days.value),same); }
+                catch (err) { app.alert(err.message || 'Не удалось создать ссылку. Повторите попытку.'); }
+            };
+            days.oninput = () => { validity=days.value; };
             print.onclick = async () => {
                 if (!valid || !permitted() || !app.canUseAnalog() || key !== objectKey()) return;
                 const request = pending = { key, list, work, current: JSON.stringify(current.data) };
@@ -708,7 +781,7 @@
         const request = pending;
         if (!request || !permitted() || !app.canUseAnalog() || (request.work && !app.canUseWorks())) return;
         const prev = JSON.parse(request.key);
-        if (!String(prev[2] || '').trim()) prev[2] = app.state.projectName;
+        if (!String(prev[2] || '').trim()) { prev[2] = app.state.projectName; prev[7].project = ClientLinks.binding(app).project; }
         if (objectKey() !== JSON.stringify(prev) || request.current !== JSON.stringify(snapshot(app))) {
             return app.alert('Смета изменилась. Откройте сравнение повторно.');
         }
@@ -725,7 +798,7 @@
             app.logPrintedEvent('pdf', observation);
         };
         f.srcdoc = '<!doctype html><html lang="ru"><meta charset="utf-8"><title>Сравнение предложений</title>' +
-            '<link rel="stylesheet" href="quote_review.css?v=2"><body class="qr-print">' +
+            '<link rel="stylesheet" href="quote_review.css?v=3"><body class="qr-print">' +
             documentBody(request.list, request.work) + '</body></html>';
         document.body.append(f);
     }};

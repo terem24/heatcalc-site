@@ -6736,18 +6736,24 @@ function zoomStep(dir) { setZoom(Math.round((viewZoom + dir * 0.25) * 100) / 100
 // поэтому редактор и лист рисуют одно и то же.
 var UFH_STEP = [150, 150];
 try {
-  var _stp = JSON.parse(localStorage.getItem(planEstimateKey));
+  var _stp = (planHost && planHost.state) || JSON.parse(localStorage.getItem(planEstimateKey));
   if (_stp) { UFH_STEP[0] = +_stp.ufhStep1 || 150; UFH_STEP[1] = +_stp.ufhStep2 || 150; }
 } catch (e) {}
-// Деление петель — по длине трубы (предел 100 м, projectPlans.MAX_LOOP_M),
-// как на листах и в смете: редактор считает ту же раскладку тем же вызовом,
-// поэтому картинка и число веток совпадают везде.
+// Вложенный редактор имеет собственный projectPlans. Передаём ему ограничения
+// для выбранной трубы сразу для всех этажей, в том числе для обхода петель радиаторами.
+function syncPlanLoopLimits(host, plans, steps) {
+  if (!host || !host.ufhLoopMax || !plans || !plans.setLoopLimits) return;
+  var limits={};
+  steps.forEach(function(step){ limits[step]=host.ufhLoopMax(step); });
+  plans.setLoopLimits(limits);
+}
+syncPlanLoopLimits(planHost,window.projectPlans,UFH_STEP);
 var loopCache = { key: null, val: {} };
 var noLayWarned = {};      // о какой зоне уже сообщили в консоль
 
 function tpLoops(f, stepMm) {
   if (!window.projectPlans || !projectPlans.floorLoops || !f.pxPerM) return {};
-  var key = stepMm + '|' + (f.coll ? f.coll.x + ',' + f.coll.y : '-') + '|' +
+  var key = f.pxPerM + '|' + stepMm + '|' + (f.coll ? f.coll.x + ',' + f.coll.y : '-') + '|' +
     JSON.stringify((f.zones || []).map(function (z) {
       return z.type === 'tp' ? [z.pts, z.lay || ''] : z.type === 'cold' ? ['cold', z.pts] : 0;
     })) + '|' + JSON.stringify(f.leads || []);
@@ -10211,13 +10217,14 @@ function wzSummary() {
     });
     rads += (f.rads || []).length;
     if (!f.pxPerM) return;
-    var was = cur, L;
-    cur = fi;
-    try { L = tpLoops(f, UFH_STEP[fi] || 150); } catch (e) { L = {}; }
-    cur = was;
-    Object.keys(L || {}).forEach(function (k) {
-      (L[k] || []).forEach(function (lp) { loops++; m += lp.m || 0; });
-    });
+    // Смета включает и расчётные петли узких зон без графической раскладки.
+    var floorM=0;
+    try {
+      projectPlans.floorLoops(f, UFH_STEP[fi] || 150).forEach(function(z) {
+        z.loops.forEach(function(lp){ loops++; floorM+=lp.m || 0; });
+      });
+    } catch (err) { console.warn('Петли в сводке',err); }
+    m+=Math.round(floorM);
   });
   var pl = function (n, a, b, c) { var k = n % 10, h = n % 100; return (k === 1 && h !== 11) ? a : (k >= 2 && k <= 4 && (h < 10 || h >= 20)) ? b : c; };
   var parts = [rooms + ' ' + pl(rooms, 'комната', 'комнаты', 'комнат')];
