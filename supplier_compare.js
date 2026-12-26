@@ -274,11 +274,16 @@
         } catch {   }
         return '';
     }
-    function siteQuote(item, unit, host, qty) {
+    function siteQuote(item, unit, host, qty, name) {
         if (!item || !host || typeof item.url !== 'string' || !item.url.startsWith('https://') ||
             (host === TEREM ? !item.url.startsWith('https://' + TEREM + '/product/') : onlineHost(item.url) !== host) ||
             !(Number.isFinite(item.price) && item.price > 0) || !fresh(item.date)) return;
         const source = item.url;
+        if (host === TEREM && /^рул(?:он)?\.?$/.test(norm(unit)) && item.unit === 'шт' && item.lengthM > 0) {
+            const roll = norm(name).match(/(?:^|[\s(])(\d+(?:[.,]\d+)?)\s*м(?:[)\s]|$)/);
+            if (roll && Number(roll[1].replace(',','.')) === item.lengthM)
+                return {...item,source,unit,note:item.note + ' · 1 шт. = 1 рулон ' + item.lengthM + ' м'};
+        }
         if (!item.unit || norm(unit).replace(/\.$/,'') !== norm(item.unit))
             return {source,review:item.price,note:'Сверьте единицу продажи',date:item.date};
         if (host === TEREM && item.multiple > 1 && qty > 0) {
@@ -427,7 +432,7 @@
         const live = new Map(), byCode = new Map(rows.map(r => [r.sku,r]));
         const priority = sku => !fresh(index.get(sku)?.date) ? 0 : index.get(sku)?.stock == null ? 1 : 2;
         const codes = rows.filter(r => !r.ambiguous && (index.has(r.sku) || /^[SR][A-Z]{2}-\d{4,5}-\d{5,8}$/.test(r.sku)) &&
-            /^(?=[A-Z0-9-]{5,32}$)(?=.*[0-9])[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(r.sku)).map(r => r.sku)
+            /^(?=[A-ZА-ЯЁ0-9-]{5,32}$)(?=.*[0-9])[A-ZА-ЯЁ0-9]+(?:-[A-ZА-ЯЁ0-9]+)*$/.test(r.sku)).map(r => r.sku)
             .sort((a,b) => priority(a)-priority(b));
         let run = null, progress = '';
         function updateProgress(text) {
@@ -465,7 +470,7 @@
                     try {
                         while (current() && offset < codes.length) {
                             const batch = codes.slice(offset,offset+150);
-                            const {data,error} = await supplierRequest({action:'prices',host,codes:batch});
+                            const {data,error} = await supplierRequest({action:'prices',host,codes:batch}).catch(()=>({error:true}));
                             if (!current()) return;
                             if (error || !Number.isInteger(data?.processed) || data.processed <= 0 ||
                                 data.processed > batch.length || !data.items) {
@@ -481,7 +486,7 @@
                             failures = 0;
                             for (const sku of batch.slice(0,data.processed)) {
                                 const row = byCode.get(sku);
-                                const result = siteQuote(data.items[sku],row.unit,host,row.q);
+                                const result = siteQuote(data.items[sku],row.unit,host,row.q,row.name);
                                 if (result) {dataBySku[sku] = result; hits++;}
                             }
                             done += data.processed;
