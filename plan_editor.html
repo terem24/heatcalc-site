@@ -11796,9 +11796,17 @@ function offsetPts(pts, o) {
 }
 function wwResetOut() { var w = wwInit(); w.out = null; w.touched = true; wwRefresh(); }
 
-// Метка «был на шаге» живёт только до закрытия окна: в следующий раз смета берёт трассы с плана,
-// только если шаг снова открыли
-(function () { var w = DATA.floors[0].water; if (w) { w.seen = false; w.touched = false; w.fresh = 0; } })();
+// В черновике изменения ещё не попадали в смету. Не подменяем карточки и
+// флажки пустым расчётом, когда пользователь вернулся завершить перенос.
+function resumePlanWater(data,host) {
+  var w=data.floors[0].water, pending=host && host.state && host.state.plans && host.state.plans.pending;
+  if (!w) return false;
+  w.fresh=0;
+  if (pending && pending.key && pending.key===data.key && w.seen && w.visited && Array.isArray(w.cards)) return true;
+  w.seen=false; w.touched=false;
+  return false;
+}
+wwSynced=resumePlanWater(DATA,planHost);
 
 // ═══ Выпуск проекта: шаги по номерам (полный редактор) ══════════════════
 // Раньше шапка была полосой из двух десятков кнопок и чипов «Шаги», и было непонятно, что
