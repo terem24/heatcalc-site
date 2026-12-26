@@ -489,8 +489,8 @@
         function planCard(all) {
             plan = splitPurchase(baseline, all, estimate);
             const p = plan;
-            const percent = p.refTotal && p.saving ?
-                ' · ' + fmt(Math.round(Math.abs(p.saving) / p.refTotal * 1000) / 10) + '%' : '';
+            const rate = p.refTotal ? Math.abs(p.saving) / p.refTotal * 100 : 0;
+            const percent = rate ? ' · ' + (rate < 0.001 ? 'менее 0,001' : fmt(rate)) + '%' : '';
             return `<article class="buy-card buy-plan" data-shop="split">
                 <div class="buy-flex"><strong>Сборная закупка</strong>
                     <div class="buy-total">${rub(p.purchase)}
