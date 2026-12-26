@@ -8734,6 +8734,7 @@ function assignBoilerRoom(f,z,source) {
     }
     z=base;
   }
+  if (z.type==='wc') z.boilerOriginalType='wc';
   z.type='boiler';
   z.boilerSource=source;
   delete f.boilerDeferred;
@@ -8766,22 +8767,29 @@ function boilerChoices(f) {
       possible:!!projectPlans.boilerLabel(name), m2:zoneM2(z).toFixed(2).replace('.',',')};
   }).filter(Boolean).sort(function(a,b){return a.n-b.n;});
 }
+function clearBoilerRoom(f,marked) {
+  marked.type=marked.boilerOriginalType || 'room';
+  delete marked.boilerOriginalType;
+  delete marked.boilerSource;
+  if (marked.boilerOriginalName!=null) {
+    var sig=JSON.stringify(marked.pts), old=marked.boilerOriginalName;
+    // Старые планы могли уже занять имя другой комнатой. Сохраняем ручные правки.
+    if (f.zones.some(function(q){return JSON.stringify(q.pts)!==sig && q.name===old;})) old='';
+    if (marked.name==='Котельная') f.zones.forEach(function(q){if(JSON.stringify(q.pts)===sig) q.name=old;});
+    delete marked.boilerOriginalName;
+  }
+}
 function renderBoilerChoice(box,f) {
   if (!f.zones.length || cur!==0) return;
   var marked=f.zones.find(function(z){return z.type==='boiler' && z.boilerSource==='confirmed';});
   if (marked) {
     var note=document.createElement('div');
     note.className='boilerneed';
-    note.textContent='Котельная · № '+roomNums(f)[JSON.stringify(marked.pts)]+' · '+marked.name+' ';
+    note.textContent='Котельная · № '+roomNums(f)[JSON.stringify(marked.pts)]+' · '+(marked.name==='Котельная'?'':marked.name+' · ')+zoneM2(marked).toFixed(2).replace('.',',')+' м² ';
     var undo=document.createElement('button'); undo.type='button'; undo.textContent='Снять отметку';
     undo.onclick=function(){
       pushUndo('zones');
-      marked.type='room'; delete marked.boilerSource; hint('');
-      if (marked.boilerOriginalName!=null) {
-        var sig=JSON.stringify(marked.pts);
-        f.zones.forEach(function(q){if(JSON.stringify(q.pts)===sig) q.name=marked.boilerOriginalName;});
-        delete marked.boilerOriginalName;
-      }
+      clearBoilerRoom(f,marked); hint('');
       renderZones(); draw(); updateGuide();
     };
     note.appendChild(undo); box.appendChild(note);
@@ -9716,11 +9724,7 @@ function ufhAutoColl(f) {
 }
 
 /**
- * Котельную отметили (зона «Котельная» или комната с таким названием) — оба коллектора,
- * тёплого пола и радиаторов, переезжают к её стене, даже если их переставляли руками: отметка
- * котельной — прямое указание, где им стоять. Срабатывает на появление или смену контура
- * котельной (f.boilerKey), а не на каждую перерисовку, поэтому потом коллекторы можно
- * переставить; у проектов, где котельная уже стояла до этой функции, ничего не двигаем.
+ * Следим за сменой котельной. Ручные коллекторы остаются на месте.
  */
 function ufhBoilerSync(f) {
   if (!window.projectPlans || !projectPlans.boilerZone) return false;
@@ -9752,7 +9756,18 @@ function ufhBoilerSync(f) {
  */
 function ufhFollowColl() {
   var f = F();
-  if (f && f.pxPerM && !dragC) ufhBoilerSync(f);
+  if (f && f.pxPerM && !dragC) {
+    var oldKey=f.boilerKey;
+    ufhBoilerSync(f);
+    if (oldKey!==undefined && oldKey!==f.boilerKey) {
+      if (!f.coll || f.collAuto) ufhAutoColl(f);
+      computeLeads();
+      var water=DATA.floors[0].water;
+      if (water && water.visited) { computeVk(); computeWaterTrunks(); }
+      radCache.key=null; loopCache.key=null;
+      setTimeout(draw,0);
+    }
+  }
   if (!f || !f.pxPerM || (f.coll && !f.collAuto) || dragC) return;
   var was = f.coll ? f.coll.x + ',' + f.coll.y : '';
   if (!f.zones.some(function (z) { return z.type === 'tp'; })) {
@@ -9836,25 +9851,35 @@ function ufhAskName(z) {
  * раньше нельзя: в смету уходит только имя файла подложки, без картинки на
  * сервере план в смете был бы пустым.
  */
+function namePlanRooms(f) {
+  var used = new Set(), n = 0, byShape=new Map();
+  (f.zones || []).forEach(function(z){
+    var name=String(z.name||'').trim();
+    if (name) { used.add(name.toLowerCase()); byShape.set(JSON.stringify(z.pts),name); }
+    if (z.boilerOriginalName) used.add(z.boilerOriginalName.trim().toLowerCase());
+  });
+  (f.zones || []).forEach(function(z){
+    if (!z.pts || z.pts.length<3 || !['tp','room','wc','boiler'].includes(z.type)) return;
+    if (String(z.name||'').trim() && z.boilerOriginalName!=='') return;
+    var sig=JSON.stringify(z.pts);
+    if (!z.name && byShape.has(sig)) { z.name=byShape.get(sig); return; }
+    do { n++; } while (used.has('помещение '+n));
+    used.add('помещение '+n);
+    if (z.boilerOriginalName==='') z.boilerOriginalName='Помещение '+n;
+    else { z.name='Помещение '+n; byShape.set(sig,z.name); }
+  });
+}
 function ufhDone(request) {
   if (planPreview && !planHost) { hint('Проверка без сохранения. Чтобы перенести план, откройте его в калькуляторе.'); return; }
   // комнаты без названия калькулятор не видит (связь по имени): даём им «Помещение N» по порядку
-  DATA.floors.forEach(function (f) {
-    var used = {}, n = 0;
-    (f.zones || []).forEach(function (z) { if (z.name && String(z.name).trim()) used[String(z.name).trim().toLowerCase()] = 1; });
-    (f.zones || []).forEach(function (z) {
-      if (!z.pts || z.pts.length < 3 || ['tp', 'room', 'wc', 'boiler'].indexOf(z.type) < 0 || (z.name && String(z.name).trim())) return;
-      do { n++; } while (used['помещение ' + n]);
-      z.name = 'Помещение ' + n; used['помещение ' + n] = 1;
-    });
-  });
+  DATA.floors.forEach(namePlanRooms);
   DATA.floors.forEach(function (f) {
     if ((f.zones || []).some(function (z) { return z.type === 'tp'; }) && !f.coll) ufhAutoColl(f);
   });
   if (ufhDone.saving) return;
   if (Object.keys(SCAN_BUSY).some(function(i){return SCAN_BUSY[i];})) { hint('Дождитесь окончания распознавания.');return; }
   var water=DATA.floors[0].water;
-  if (water && water.seen) water.missingInput=!wwPoints(water).inp;
+  if (water && water.visited) water.missingInput=!wwPoints(water).inp;
   ufhDone.saving = true;
   saveAll().then(async function (saved) {
     var action=request==='draft'?'draft':'';
@@ -10201,7 +10226,7 @@ function wzSummary() {
   if (m>0) parts.push('с запасом 5% — '+Math.round(m*1.05)+' м');
   parts.push('радиаторов на плане — ' + rads);
   var ww = DATA.floors[0].water;
-  if (ww && ww.seen && ww.cards) {
+  if (ww && ww.visited && ww.cards) {
     var count=ww.cards.reduce(function(sum,c){return sum+['toilet','bath','basin','wash','dish','shower'].reduce(function(n,k){return n+(+c.fixtures[k]||0);},0);},0);
     parts.push('зон воды — '+ww.cards.length+', приборов — '+count+(ww.enable?'':' (вода выключена)'));
     if(ww.enable && !wwPoints(ww).inp) parts.push('проверьте ввод воды');
@@ -11173,13 +11198,14 @@ function computeWaterTrunks() {
   DATA.floors.forEach(function (f) { f.wtr = []; f.wfeed = 0; });
   var w = DATA.floors[0].water;
   if (!w || !w.cards) return;
-  w.trunks = [];
+  w.trunks = []; w.inM = null;
+  w.cards.forEach(function(c){ c.m=null; c.pts=[]; });
   var P = wwPoints(w);
+  w.missingInput = !P.inp;
   if (!P.coll) return;
   var cf = DATA.floors[P.coll.fl];
   if (!cf || !cf.pxPerM) return;
   var m = getMask(P.coll.fl);
-  w.inM = null;
   if (P.inp && P.inp.fl === P.coll.fl && !P.inp.auto) {
     w.inM = Math.round(wwPolyM(wwRoutes(cf, P.coll.fl, [P.inp.x, P.inp.y], [[P.coll.x, P.coll.y]], m)[0], cf.pxPerM) * 10) / 10;
   }
@@ -11199,7 +11225,6 @@ function computeWaterTrunks() {
     f.wfeed = Math.round(feed[fi] * 10) / 10;
   });
   w.cards.forEach(function (c, i) {
-    c.m = null; c.pts = [];
     var key = String(c.name || '').trim().toLowerCase();
     DATA.floors.forEach(function (f, fi) {
       (f.wlines || []).forEach(function (l) {
