@@ -102,3 +102,52 @@ body.qr-print {margin:0; padding:0; background:#fff; page:quoteComparison}
     .qr-print .qr-table tr.qr-guarantee {font-size:8pt; line-height:1.3}
     .qr-print .qr-table tr.qr-text td {text-align:left}
 }
+
+/* Подбор под бюджет */
+#quote_review #qr_budget:before {content:"₽"; font-size:15px; line-height:1}
+dialog.qb-dialog {width:min(650px,96vw)}
+.qb-dialog .qb-head {display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:stretch}
+.qb-head > label, .qb-head > div {display:flex; flex-direction:column; gap:5px; font-size:13px; font-weight:550; color:var(--muted)}
+.qb-head input, .qb-head strong {
+    width:100%; min-width:0; margin:0; font:650 21px/1.3 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+    border:1px solid var(--line); padding:10px 12px; color:var(--ink); background:var(--soft); border-radius:10px;
+}
+.qb-head input {border-color:#86addf; background:var(--paper)}
+.qb-head input:focus {outline:2px solid #3884ea; outline-offset:1px}
+.qb-head input::placeholder {font-size:15px; color:var(--muted); font-weight:400}
+.qb-head strong {border-color:transparent}
+.qb-dialog fieldset {margin:14px 0 0; border:0; padding:0; min-width:0}
+.qb-dialog legend {color:var(--ink); font-size:14px; font-weight:650; padding:0 0 9px}
+.qb-grid {display:grid; grid-template-columns:1fr 1fr; gap:7px}
+.qb-grid label, .qb-dialog label.qb-toggle {display:flex; margin:0; align-items:center; gap:8px; cursor:pointer; font:500 14px/1.4 system-ui,sans-serif; color:var(--ink)}
+.qb-dialog label.qb-toggle {padding:14px 0; border-bottom:1px solid var(--line)}
+.qb-grid label {border:1px solid var(--line); padding:10px; border-radius:9px}
+.qb-grid label:has(:checked) {background:var(--soft); border-color:#6496d5}
+.qb-dialog input[type="checkbox"] {margin:0; accent-color:#165ab6; width:17px; height:17px; flex:none}
+.qb-dialog form:has(:disabled) {opacity:.72}
+.qb-results:not(:empty) {margin:16px 0 0; border-top:1px solid var(--line); padding-top:14px; font-size:14px; scroll-margin-top:6px}
+.qb-results p {margin:10px 0}
+.qb-results progress {display:block; accent-color:#2678d6; width:100%; height:9px}
+.qb-verdict {display:grid; gap:3px; padding:14px 16px; border-radius:12px; background:#e2f6ef; color:#075444}
+.qb-verdict.qb-over {background:#fff1cf; color:#784309}
+.qb-verdict b {font-size:25px; line-height:1.35; font-variant-numeric:tabular-nums}
+.qb-verdict span {font-size:13px}
+.qb-table {width:100%; margin:0; table-layout:fixed; border-collapse:collapse; font:13px/1.4 system-ui,sans-serif; font-variant-numeric:tabular-nums}
+.qb-table :is(th,td) {text-align:right; background:transparent; color:var(--ink); border:0; border-bottom:1px solid var(--line); padding:8px 4px; font-size:inherit; font-weight:400; overflow-wrap:anywhere; white-space:normal}
+.qb-table th:first-child {text-align:left; width:42%}
+.qb-table thead th {color:var(--muted)}
+.qb-table .qb-eq > * {font-weight:650; background:var(--soft)}
+.qb-dialog .qr-actions {flex-wrap:wrap}
+@media (max-width:520px) {
+    #quote_review #qr_budget {order:1; flex-basis:100%}
+    .qb-dialog .qb-head {gap:8px; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+    .qb-head input, .qb-head strong {font-size:16px; padding:10px 6px}
+    .qb-head input::placeholder, .qb-head > label, .qb-head > div {font-size:12px}
+    .qb-grid label {font-size:12px; padding:7px; min-height:44px}
+    .qb-table {font-size:12px}
+    .qb-table th:first-child {width:37%}
+    .qb-table :is(th,td) {padding:7px 2px}
+    .qb-dialog .qr-actions button {padding:10px; font-size:12px}
+}
+.qb-list .qr-point {display:flex; align-items:baseline; gap:12px; justify-content:space-between; font-size:13px}
+.qb-list .qr-point strong {flex:none; font-variant-numeric:tabular-nums}

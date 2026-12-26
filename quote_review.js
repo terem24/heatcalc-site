@@ -16,12 +16,12 @@
         const groups = [];
         function check(title, run) {
             const issues = [];
-            const note = (text, critical = false) => issues.push({ text, critical });
+            const note = (text, critical = false, risk, stop = false) => issues.push({ text, critical, risk, stop });
             let detail;
             try { detail = run(note); }
             catch (err) {
                 console.warn('[Проверка сметы]', title, err);
-                note('Проверку выполнить не удалось. Повторите расчёт и сверьте этот раздел вручную.');
+                note('Проверку выполнить не удалось. Повторите расчёт и сверьте этот раздел вручную.', false, null, true);
             }
             groups.push({ title, issues, detail });
         }
@@ -43,7 +43,7 @@
                 return 'Быстрый расчёт по площади. Баланс по помещениям не проверялся.';
             }
             const untested = (s.rooms || []).filter(r => !(app._roomBalance?.[r.id]?.q > 0));
-            if (untested.length) note('Без расчёта баланса — ' + untested.map(r => r.name || 'помещение').join(', ') + '.');
+            if (untested.length) note('Без расчёта баланса — ' + untested.map(r => r.name || 'помещение').join(', ') + '.', false, null, true);
             if (!s.rooms?.length) note('Нет списка помещений для проверки баланса.');
             return 'Помещений в расчёте — ' + ((s.rooms || []).length - untested.length);
         });
@@ -62,7 +62,8 @@
                         r.verdict === 'fail' && !s.detailedRooms ? 'по предварительной оценке напора может не хватить' : r.verdictRu;
                     note(r.title + ' — ' + verdict + '.' + values +
                         (r.flags?.length ? ' ' + r.flags.join(', ') + '.' : '') +
-                        (r.advice && s.detailedRooms ? ' ' + r.advice : ''), r.verdict === 'fail' && s.detailedRooms);
+                        (r.advice && s.detailedRooms ? ' ' + r.advice : ''), r.verdict === 'fail' && s.detailedRooms,
+                        [r.title,r.verdict,r.individual,...(r.flags || [])].join('|'), r.verdict === 'fail');
                 }
             }
             if (app._dhwLoad?.requiresSelection) note('Насос загрузки бойлера не подобран. Его стоимость не включена.', true);
@@ -74,7 +75,7 @@
                     if (water.verdict !== 'ok' || water.data?.provisional) {
                         note((water.worst?.title || 'Водоснабжение') + ' — ' +
                             (water.verdict === 'fail' ? 'недостаточный напор.' : 'уточните давление на вводе и запас напора.'),
-                            water.verdict === 'fail' && !water.data?.provisional);
+                            water.verdict === 'fail' && !water.data?.provisional, null, water.verdict === 'fail');
                     }
                 }
             }
@@ -217,12 +218,221 @@
             '</p>';
     }
 
-    const api = { audit, snapshot, proposals, comparison };
+    
+    
+    const categories = [
+        ['boiler', 'Котёл и ГВС', /^1\./],
+        ['plant', 'Обвязка котельной', /^2\./],
+        ['rad', 'Радиаторы', /^3\./],
+        ['floor', 'Тёплый пол', /^4\. /],
+        ['water', 'Водоснабжение', /^5\.(?!5\.)/],
+        ['inlet', 'Ввод воды и скважина', /^[67]\./]
+    ];
+    const category = title => categories.find(c => c[2].test(title))?.[0] || title;
+    function sections(app) {
+        const titles = new Set(active(app.currentEquipmentList).map(i => i.sectionTitle).filter(Boolean));
+        if (titles.has('5. Внутреннее водоснабжение')) {
+            for (const t of ['5.1. Внутреннее водоснабжение','5.2. Внутреннее ГВС','5.3. Рециркуляция','5.4. Общие материалы']) titles.add(t);
+        }
+        for (const parts of Object.values(app._budgetCoils || {})) for (const p of parts) titles.add(p.sec);
+        return categories.map(([id,label]) => ({ id, label, titles:[...titles].filter(t => category(t) === id) }))
+            .filter(g => g.titles.length);
+    }
+    function budgetSettings(state, option) {
+        const map = { ...state.sectionAnalog };
+        if (option.global) {
+            state.brandMode = 'rommer';
+            for (const t of option.titles) delete map[t];
+        } else {
+            for (const t of option.titles) map[t] = true;
+        }
+        state.sectionAnalog = map;
+        if (option.titles.some(t => category(t) === 'plant')) state.boilerPipeSystem = null;
+    }
+    function budgetOptions(state, groups, locks) {
+        const global = state.brandMode === 'rommer';
+        const enabled = title => state.sectionAnalog?.[title] ?? global;
+        const eligible = groups.filter(g => !locks.includes(g.id) &&
+            (g.titles.some(t => !enabled(t)) || (g.id === 'plant' && (state.boilerPipeSystem ||
+                (global && g.titles.some(t => !state.sectionAnalog?.[t]))))));
+        const options = [];
+        for (let mask = 1; mask < (1 << eligible.length); mask++) {
+            const selected = eligible.filter((_,i) => mask & (1 << i));
+            options.push({ titles:selected.flatMap(g => g.titles) });
+        }
+        
+        if (!global && !locks.length && groups.length) {
+            options.push({ global:true, titles:groups.flatMap(g => g.titles) });
+        }
+        return options;
+    }
+    const rowKey = i => JSON.stringify([i.sectionTitle, i.group, i.id, i.name, i.brand, i.q, i.sum, !!i.isOpt, !!i.custSupply]);
+    const sorted = rows => JSON.stringify(rows.slice().sort());
+    function budgetBill(app, work) {
+        const rows = app.currentEquipmentList || [], jobs = work ? active(app.currentWorksList) : [];
+        const byGroup = new Map(), manual = [], products = new Map();
+        const add = (title, line) => {
+            const id = category(title);
+            if (!byGroup.has(id)) byGroup.set(id, []);
+            byGroup.get(id).push(line);
+        };
+        const state = app.state;
+        for (const i of rows) {
+            const line = rowKey(i);
+            add(i.sectionTitle, line);
+            if (!i.isOpt && !i.custSupply) {
+                const key = JSON.stringify([i.id, i.name, i.brand, i.unit]);
+                const label = [i.brand, i.name].filter(Boolean).join(' ');
+                products.set(key, { label, unit:i.unit, qty:(products.get(key)?.qty || 0) + Number(i.q) });
+            }
+            const id = i.originalId || i.id;
+            if (i.custSupply || state.swaps?.[id] || app.rowOv(state.qtyOverrides || {}, id, i.group || i.sectionTitle) !== undefined)
+                manual.push(line);
+        }
+        for (const [sku,parts] of Object.entries(app._budgetCoils || {})) {
+            for (const p of parts) add(p.sec, JSON.stringify(['pipe',sku,p.m]));
+        }
+        const totals = {};
+        for (const i of active(rows)) {
+            const key = i.sectionTitle || 'Прочее';
+            totals[key] = (totals[key] || 0) + i.sum;
+        }
+        const eq = app.lastEqSum, labor = work ? app.lastWorksSum : 0;
+        const fingerprints = Object.fromEntries([...byGroup].map(([id,lines]) => [id, sorted(lines)]));
+        return {
+            eq, labor, total:eq+labor, totals, fingerprints, products, manual:sorted(manual),
+            signature:sorted([...Object.values(fingerprints), ...jobs.map(rowKey)]),
+            invalid: !Number.isFinite(eq+labor) || eq <= 0 || sum(active(rows)) !== eq ||
+                active(rows).some(i => !i.custSupply && missing(i)) ||
+                (work && (!jobs.length || sum(jobs) !== labor || jobs.some(missing)))
+        };
+    }
+
+    function budgetCheck(app, engines, work) {
+        const bill = budgetBill(app, work);
+        const checks = audit(app, engines).filter(g => work || g.title !== 'Монтаж');
+        const warnings = [], risks = new Set();
+        for (const g of checks) for (const i of g.issues) {
+            warnings.push({ group:g.title, text:i.text });
+            if (i.critical || i.stop) bill.blocked = g.title;
+            risks.add(g.title + '/' + (i.risk || i.text));
+        }
+        if (bill.invalid) bill.blocked = 'Цены или количество';
+        if (app.tempWarns?.some(w => !w.includes('Гидравлика'))) bill.blocked = 'Мощность приборов';
+        if (!app.state.detailedRooms && app.state.systems?.includes('rad')) {
+            const devices = (app.radDevices || []).filter(r => r.kind === 'rad');
+            const watts = devices.reduce((v,r) => v + r.watt, 0);
+            const demand = devices.reduce((v,r) => v + r.load, 0);
+            if (devices.length && Math.round(watts) < Math.round(demand)) bill.blocked = 'Мощность радиаторов';
+        }
+        if (app.state.plans?.pending || app.planNeedsCheck?.()) bill.blocked = 'План помещений';
+        return { ...bill, risks, warnings };
+    }
+
+    function assess(base, candidate, locks) {
+        if (candidate.blocked) return candidate.blocked;
+        if (candidate.manual !== base.manual) return 'Ручные правки и поставка заказчика';
+        const ids = new Set([...Object.keys(base.fingerprints), ...Object.keys(candidate.fingerprints)]);
+        const changed = [...ids].filter(k => base.fingerprints[k] !== candidate.fingerprints[k]);
+        if (changed.some(k => locks.includes(k))) return 'Защищённые разделы';
+        if (changed.some(k => !categories.some(([id]) => id === k) && !/^5\.5\./.test(k)))
+            return 'Другие разделы сметы';
+        if (Object.keys(base.totals).some(t => !/^5\.5\./.test(t) && !candidate.totals[t]))
+            return 'Пропал раздел сметы';
+        for (const key of candidate.risks) {
+            if (!base.risks.has(key)) return key.split('/')[0];
+        }
+        candidate.changed = categories.filter(([id]) => changed.includes(id)).map(([,label]) => label);
+        return '';
+    }
+
+    function preferred(candidate, best, target) {
+        if (!best) return true;
+        const fits = candidate.total <= target;
+        if (fits !== (best.total <= target)) return fits;
+        if (!fits) return candidate.total < best.total;
+        if (candidate.changed.length !== best.changed.length)
+            return candidate.changed.length < best.changed.length;
+        return candidate.total > best.total;
+    }
+    function budgetAccess(app, work) {
+        if (!app.canUseAnalog() || app.freeQuoteMode?.() || (work && !app.canUseWorks()))
+            throw Error('Подбор недоступен. Проверьте права на замену оборудования и монтаж.');
+    }
+    const estimateChanged = 'Смета изменилась. Выполните подбор заново.';
+    function budgetKey(app, work) {
+        const s = app.state;
+        return JSON.stringify([s.tgUser?.id, s.calc_id, s.projectName, s.objectType, s.area, s.floors, s.region,
+            s.brandMode, s.sectionAnalog, s.boilerPipeSystem, s.pipeBrand, s.swaps, s.qtyOverrides,
+            s.eqDiscount, work && s.worksDiscount, budgetBill(app, work).signature]);
+    }
+    async function fitBudget(app, engines, { target, work, locks = [], progress }) {
+        budgetAccess(app, work);
+        if (!Number.isSafeInteger(target) || target <= 0) throw Error('Введите бюджет в целых рублях больше нуля.');
+        const key = budgetKey(app, work);
+        const base = budgetCheck(app, engines, work);
+        if (base.invalid) throw Error('Проверьте цены и количество в смете.' +
+            (work ? ' Если работы не заданы, отключите монтаж.' : ''));
+        const options = budgetOptions(app.state, sections(app), locks);
+        const result = { key, base, locks, work, target, best:null, checked:0, excluded:new Set(), failed:0 };
+        if (base.total <= target && !base.blocked) return result;
+        for (const option of options) {
+            if (progress && !(await progress(result.checked, options.length))) return null;
+            budgetAccess(app, work);
+            if (budgetKey(app, work) !== key) throw Error(estimateChanged);
+            result.checked++;
+            let trial;
+            try {
+                trial = app.quoteTrial(s => budgetSettings(s, option), a => budgetCheck(a, engines, work));
+            } catch (e) {
+                result.failed++;
+                console.warn('[Подбор под бюджет]', e);
+                continue;
+            }
+            const reason = assess(base, trial, locks);
+            if (reason) { result.excluded.add(reason); continue; }
+            if (trial.total >= base.total || !trial.changed.length) continue;
+            if (preferred(trial, result.best, target)) result.best = { ...trial, option };
+        }
+        if (budgetKey(app, work) !== key) throw Error(estimateChanged);
+        return result;
+    }
+
+    function applyBudget(app, engines, result) {
+        const { base, best, locks, work, key } = result;
+        budgetAccess(app, work);
+        if (!best || budgetKey(app, work) !== key) throw Error(estimateChanged);
+        const verify = bill => {
+            if (bill.total !== best.total || bill.signature !== best.signature || assess(base, bill, locks))
+                throw Error(estimateChanged);
+        };
+        
+        verify(app.quoteTrial(s => budgetSettings(s, best.option), a => budgetCheck(a, engines, work)));
+        const pre = app.cheapForkPre(true);
+        const before = app.state;
+        const previous = app._suppressSaveState;
+        try {
+            app._suppressSaveState = true;
+            app.state = JSON.parse(JSON.stringify(before));
+            budgetSettings(app.state, best.option);
+            app.render();
+            verify(budgetCheck(app, engines, work));
+        } catch (e) {
+            app.state = before;
+            app.render();
+            throw e;
+        } finally { app._suppressSaveState = previous; }
+        app.saveState();
+        app.cheapForkPost(pre);
+    }
+
+    const api = { audit, snapshot, proposals, comparison, sections, fitBudget, applyBudget };
     if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
     const app = root.app, bar = document.getElementById('quote_review');
     if (!app || !bar) return;
 
     const inspect = document.getElementById('qr_audit'), compare = document.getElementById('qr_compare');
+    const budget = document.getElementById('qr_budget');
     let pin, dialog, pending, frame, lastKey;
     
     function objectKey() {
@@ -235,7 +445,7 @@
         const key = objectKey();
         if (key !== lastKey) { pin = null; lastKey = key; }
         bar.hidden = !permitted() || !['equipment','cheaper','works'].includes(app.state.viewMode);
-        compare.hidden = !app.canUseAnalog();
+        compare.hidden = budget.hidden = !app.canUseAnalog();
         compare.textContent = pin ? 'Сравнить КП · сохранено' : 'Сравнить КП';
     }
     new MutationObserver(sync).observe(document.getElementById('doc_summary'), {childList:true});
@@ -255,6 +465,149 @@
         document.body.append(d);
         return d;
     }
+
+    function budgetReport(result) {
+        const { base, best, work, target, failed, excluded, locks, checked } = result;
+        const chosen = best || base;
+        const fits = chosen.total <= target;
+        const diff = Math.abs(target - chosen.total);
+        let html = '<div class="qb-verdict' + (fits && !chosen.blocked ? '' : ' qb-over') + '">' +
+            '<strong>' + (best ? (fits ? 'Укладываемся в бюджет' : 'Самый доступный из проверенных вариантов') :
+                base.blocked ? 'Требуется проверка сметы' : fits ? 'Текущая смета уже в бюджете' :
+                    'Более дешёвый вариант не найден') + '</strong>' +
+            '<b>' + rub(chosen.total) + '</b><span>' +
+            (fits ? (diff ? 'Остаток бюджета ' + rub(diff) : 'Точно по бюджету') : 'Сверх бюджета ' + rub(diff)) +
+            (best ? ' · Экономия ' + rub(base.total - best.total) : '') + '</span></div>';
+        if (best) {
+            const lines = [...new Set([...Object.keys(base.totals), ...Object.keys(best.totals)])];
+            function row(name, old, next, cls = '') {
+                return '<tr class="' + cls + '"><th scope="row">' + esc(name) + '</th><td>' +
+                    (old == null ? '—' : rub(old)) + '</td><td>' + (next == null ? '—' : rub(next)) + '</td></tr>';
+            }
+            html += '<p class="qb-changes">Изменятся разделы — ' + esc(best.changed.join(', ')) + '.</p>' +
+                '<table class="qb-table"><thead><tr><th>Состав</th><th>Сейчас</th><th>Подбор</th></tr></thead><tbody>' +
+                lines.filter(t => base.totals[t] !== best.totals[t]).map(t =>
+                    row(t.replace(/^\d+(?:\.\d+)*\.?\s*/, ''), base.totals[t], best.totals[t])).join('') +
+                row('Оборудование', base.eq, best.eq, 'qb-eq') +
+                (work ? row('Монтаж', base.labor, best.labor) : '') +
+                row('Итого', base.total, best.total, 'qb-eq') + '</tbody></table>';
+            const changes = [...new Set([...base.products.keys(), ...best.products.keys()])].filter(k =>
+                base.products.get(k)?.qty !== best.products.get(k)?.qty);
+            if (changes.length) html += '<details class="qr-check qb-list"><summary>Изменения по позициям <span>' +
+                changes.length + '</span></summary>' + changes.map(k => {
+                    const old = base.products.get(k), next = best.products.get(k), item = old || next;
+                    return '<div class="qr-point">' + esc(item.label) + ' <strong>' +
+                        fmt(old?.qty || 0) + ' → ' + fmt(next?.qty || 0) + ' ' + esc(item.unit || '') + '</strong></div>';
+                }).join('') + '</details>';
+            if (lines.some(t => /^5\.5\./.test(t))) html += '<p class="qr-caption">Стоимость труб может переходить из общей закупки бухт в отдельные разделы.</p>';
+        }
+        if (!fits || chosen.blocked) {
+            if (chosen.blocked) html += '<p class="qr-alert">Откройте проверку сметы. Причина — ' + esc(chosen.blocked) + '.</p>';
+            if (!checked) html += '<p>Нет доступных замен. Проверьте защиту разделов и уже выбранные аналоги.</p>';
+            if (locks.length) html += '<p>Защищённые разделы ограничивают подбор. Можно снять защиту и повторить расчёт.</p>';
+            if (excluded.size) html += '<p>Часть вариантов исключена. Причины — ' + esc([...excluded].join(', ').toLowerCase()) + '.</p>';
+            else if (checked && !fits) html += '<p>Доступных замен оборудования недостаточно для заданного бюджета. Состав систем и скидки сохранены.</p>';
+        }
+        if (failed) html += '<p class="qr-alert">Не удалось рассчитать вариантов — ' + failed + '. Подбор неполный.</p>';
+        if (chosen.warnings.length) html += '<details class="qr-check qr-warn"><summary>Что сверить до заказа <span>' + chosen.warnings.length +
+            '</span></summary>' + chosen.warnings.map(i => '<div class="qr-point">' + esc(i.text) + '</div>').join('') + '</details>';
+        html += '<p class="qr-caption">' + (checked ? 'Проверено сочетаний — ' + checked + '. ' : '') +
+            (work ? 'Монтаж включён.' : 'Суммы без монтажа.') +
+            ' Подбор предварительный. Сверьте мощность, напор и комплектацию перед заказом.</p>';
+        return html;
+    }
+
+    budget.onclick = () => {
+        if (!permitted() || !app.canUseAnalog() || !app.checkAccess('pro-brand')) return;
+        const d = modal('Подбор под бюджет', 'Закрыть');
+        d.classList.add('qb-dialog');
+        const body = d.querySelector('.qr-body');
+        const groups = sections(app), key = objectKey();
+        body.innerHTML = '<form id="qb_form"><div class="qb-head"><label>Бюджет клиента, ₽' +
+            '<input required id="qb_amount" inputmode="numeric" autocomplete="off" maxlength="19" placeholder="Например, 1 200 000"></label>' +
+            '<div>Текущая смета<strong id="qb_now"></strong></div></div>' +
+            (app.canUseWorks() ? '<label class="qb-toggle"><input type="checkbox" id="qb_work" checked> Включить монтаж в бюджет</label>' :
+                '<p class="qr-caption">В бюджете только оборудование.</p>') +
+            (groups.length ? '<fieldset><legend>Какие разделы оставить без изменений?</legend><div class="qb-grid">' +
+                groups.map(g => '<label><input type="checkbox" name="lock" value="' + g.id + '">' + esc(g.label) + '</label>').join('') +
+                '</div></fieldset>' : '') +
+            '<p class="qr-caption">Сначала ищем вариант с наименьшим числом изменённых разделов. Если уложиться не удастся, покажем самый доступный из проверенных вариантов. Скидки не меняем.</p></form>' +
+            '<div class="qb-results" role="status" aria-live="polite"></div>';
+        const form = body.querySelector('form'), input = form.querySelector('#qb_amount');
+        const include = form.querySelector('#qb_work'), output = body.querySelector('.qb-results');
+        const run = document.createElement('button');
+        run.type = 'submit';
+        run.setAttribute('form', form.id);
+        run.className = 'qr-primary';
+        d.querySelector('.qr-actions').append(run);
+        let result, running = false;
+        function reset() {
+            result = null;
+            output.replaceChildren();
+            run.textContent = 'Подобрать';
+            form.querySelector('#qb_now').textContent = rub(app.lastEqSum + (include?.checked ? app.lastWorksSum : 0));
+        }
+        function busy(on) {
+            running = run.disabled = on;
+            for (const el of form.elements) el.disabled = on;
+            output.setAttribute('aria-busy', String(on));
+        }
+        function message(t) {
+            reset();
+            output.textContent = t;
+            output.scrollIntoView({block:'nearest'});
+        }
+        form.oninput = reset;
+        input.onblur = () => {
+            const val = input.value.replace(/\s/g,'');
+            if (/^\d+$/.test(val) && Number.isSafeInteger(+val)) input.value = fmt(val);
+        };
+        form.onsubmit = async e => {
+            e.preventDefault();
+            if (running || !d.open || !app.checkAccess('pro-brand')) return;
+            if (!permitted() || key !== objectKey()) return message('Объект изменился. Откройте подбор заново.');
+            try {
+                if (result?.best) {
+                    applyBudget(app, root, result);
+                    d.close();
+                    app.kpForkToast?.('Комплектация применена · ' + rub(result.best.total) + (result.work ? ' с монтажом' : ' без монтажа'));
+                    return;
+                }
+                const value = input.value.replace(/\s/g,'');
+                if (!/^\d+$/.test(value) || !Number.isSafeInteger(+value) || +value < 1) {
+                    message('Укажите положительную сумму в целых рублях.');
+                    input.focus();
+                    return;
+                }
+                const locks = [...form.querySelectorAll('[name="lock"]:checked')].map(el => el.value);
+                busy(true);
+                run.textContent = 'Подбираем…';
+                output.innerHTML = '<progress></progress><div class="qr-caption"></div>';
+                const bar = output.querySelector('progress'), status = output.querySelector('div');
+                output.scrollIntoView({block:'nearest'});
+                const found = await fitBudget(app, root, { target:+value, work:!!include?.checked, locks,
+                    progress: async (n,total) => {
+                        bar.max = total;
+                        bar.value = n;
+                        status.textContent = 'Пересчитываем смету · ' + (n+1) + ' из ' + total;
+                        await new Promise(resolve => setTimeout(resolve, 16));
+                        return d.open && permitted() && key === objectKey();
+                    }
+                });
+                if (!d.open) return;
+                if (!found) return message(estimateChanged);
+                result = found;
+                output.innerHTML = budgetReport(found);
+                run.textContent = found.best ? (found.best.total > found.target ? 'Применить с превышением' : 'Применить к смете') : 'Повторить';
+                output.scrollIntoView({block:'start'});
+            } catch (err) {
+                message(err.message || 'Не удалось подобрать комплектацию. Повторите расчёт.');
+            } finally { busy(false); }
+        };
+        reset();
+        d.showModal();
+        input.focus();
+    };
 
     inspect.onclick = () => {
         if (!permitted() || !app.checkAccess('base')) return;
@@ -372,7 +725,7 @@
             app.logPrintedEvent('pdf', observation);
         };
         f.srcdoc = '<!doctype html><html lang="ru"><meta charset="utf-8"><title>Сравнение предложений</title>' +
-            '<link rel="stylesheet" href="quote_review.css?v=1"><body class="qr-print">' +
+            '<link rel="stylesheet" href="quote_review.css?v=2"><body class="qr-print">' +
             documentBody(request.list, request.work) + '</body></html>';
         document.body.append(f);
     }};
