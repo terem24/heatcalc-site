@@ -8776,7 +8776,7 @@ function renderBoilerChoice(box,f) {
     var undo=document.createElement('button'); undo.type='button'; undo.textContent='Снять отметку';
     undo.onclick=function(){
       pushUndo('zones');
-      marked.type='room'; delete marked.boilerSource;
+      marked.type='room'; delete marked.boilerSource; hint('');
       if (marked.boilerOriginalName!=null) {
         var sig=JSON.stringify(marked.pts);
         f.zones.forEach(function(q){if(JSON.stringify(q.pts)===sig) q.name=marked.boilerOriginalName;});
@@ -8794,7 +8794,7 @@ function renderBoilerChoice(box,f) {
   var bn=document.createElement('div'); bn.className='boilerneed';
   if (f.boilerDeferred) {
     bn.innerHTML='Котельная пока не указана. <button type="button">Уточнить</button>';
-    bn.querySelector('button').onclick=function(){delete f.boilerDeferred; renderZones(); updateGuide();};
+    bn.querySelector('button').onclick=function(){delete f.boilerDeferred; hint(''); renderZones(); updateGuide();};
   } else {
     bn.innerHTML='<b>'+(pick ? 'Здесь находится котёл?' : 'Где находится котёл?')+'</b> '+
       (pick ? 'Проверьте назначение комнаты.' : 'Нет однозначной подписи. Выберите комнату по номеру на плане.')+
@@ -8808,7 +8808,7 @@ function renderBoilerChoice(box,f) {
     buttons[0].disabled=!list.value;
     list.onchange=function(){buttons[0].disabled=!list.value;selZ=list.value ? Number(list.value) : -1;draw();};
     function done(){
-      markNext=null; wzNextWarn=false; stepsHtml=''; renderZones(); draw(); updateGuide();
+      markNext=null; wzNextWarn=false; stepsHtml=''; hint(''); renderZones(); draw(); updateGuide();
     }
     buttons[0].onclick=function(){
       if (f!==F() || !list.value || hasBoilerZone()) return;
@@ -9729,7 +9729,7 @@ function ufhBoilerSync(f) {
   if (key === (f.boilerKey || '') && !first) return false;
   if (first && !bz) { f.boilerKey = ''; return false; }       // запомнили: котельной нет — её появление будет переходом
   f.boilerKey = key;
-  if (!bz) return false;
+  if (!bz) { if (key==='' && !first) hint(''); return false; }
   if (f.coll && !f.collAuto) return false;        // ручной выбор важнее автоматического
   var tz = (f.zones || []).filter(function (z) { return z.type === 'tp'; });
   var sx = 0, sy = 0, sa = 0;
@@ -10050,6 +10050,7 @@ function reqRooms(scope) {
 function reqHtml(scope, always) {
   var L = reqRooms(scope), miss = L.filter(function (r) { return !r.ok; });
   if (!L.length || (!miss.length && !always)) return '';
+  if (scope==='base' && miss.length && DATA.floors[0].boilerDeferred) return '<div>Котельная пока не указана. Уточнить можно на шаге «Комнаты».</div>';
   var h = '<div style="margin-top:8px;font-size:12.5px;line-height:1.9"><b>Отметьте на плане:</b> ';
   L.forEach(function (r) {
     if (r.key==='boiler' && !r.ok && DATA.floors[0].boilerDeferred) { h += '<span>Назначение котельной отложено</span>'; return; }
