@@ -387,6 +387,21 @@
     <script src="rate_app.js?v=1.2" defer></script>
     <script src="windows-observer.js" defer></script>
     <style>body:has(#ufhplan_overlay) :is(.hc-app-promo,#tour_card,#tour_win,#tour_pointer) { display:none !important; }</style>
+    <style>
+        #plan-trial { display:none }
+        @media screen {
+            #plan-trial:target {
+                display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px;
+                position:fixed; z-index:2000; inset:auto 12px max(16px,env(safe-area-inset-bottom)) 12px;
+                margin:auto; max-width:620px; border-radius:16px; padding:16px;
+                background:var(--surface,#fff); color:var(--text-main); border:1px solid var(--border);
+                box-shadow:0 10px 42px #0003; font-size:14px; line-height:1.45
+            }
+            #plan-trial div { flex:1 1 232px }
+            #plan-trial button { font:inherit; border:0; border-radius:10px; cursor:pointer; padding:10px 14px; color:white; background:var(--primary) }
+            #plan-trial a { color:inherit; font-size:24px; padding:2px 8px; text-decoration:none }
+        }
+    </style>
 </head>
 
 <body
@@ -4277,4 +4292,9 @@
     <div class="mobile-menu-backdrop" onclick="app.toggleMenu()"></div>
 
 
+    <aside id="plan-trial" class="no-print" aria-label="Пробная смета по плану">
+        <div><strong>Пробная смета по плану</strong><br>Проверьте комнаты и стоимость без изменений в текущем расчёте.</div>
+        <button type="button" onclick="app.openUfhPlan(null,{trial:true});if(document.getElementById('ufhplan_overlay'))location.replace('#')">Проверить план</button>
+        <a href="#" aria-label="Закрыть предложение пробной сметы">×</a>
+    </aside>
 </body>
