@@ -234,6 +234,22 @@
         return result;
     }
 
+    const minSplitRub = 30000, minSplitPercent = 2;
+    
+    function purchaseAdvice({options,refTotal,pending,outdated}, searching = false) {
+        const cheapest = options.reduce((win,p)=>p && (!win || p.cost < win.cost) ? p : win,null);
+        const minimum = refTotal > 0 ? Math.max(minSplitRub * 100,
+            Math.ceil(Math.round(refTotal * 100) * minSplitPercent / 100)) : null;
+        const single = options[0];
+        const below = cheapest && cheapest !== single && minimum != null &&
+            Math.round(refTotal * 100) - cheapest.cost < minimum;
+        const preferred = below && single ? single : cheapest;
+        const ready = !searching && minimum != null && !pending.length && !outdated && cheapest && !cheapest.unknown;
+        const recommended = ready && !preferred.unknown && (!below || single) ? preferred : null;
+        return {preferred,recommended,cheapest,minimum:minimum == null ? null : minimum/100,
+            below:!!(ready && below)};
+    }
+
     function rank(list, sort) {
         const byPrice = (a,b) => Number(b.comparable) - Number(a.comparable) ||
             Number(b.complete) - Number(a.complete) || b.priced - a.priced ||
@@ -310,7 +326,7 @@
 
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = {basket, catalogIndex, parsePrices, quote, rank, matches, requestText, isAdmin,
-            onlineHost,siteQuote,onlineShops,splitPurchase,purchaseOptions};
+            onlineHost,siteQuote,onlineShops,splitPurchase,purchaseOptions,purchaseAdvice};
         return;
     }
 
@@ -625,8 +641,8 @@
         function planCard(all) {
             const result=purchaseOptions(baseline,all,estimate,charges(),delivery);
             const {options,refTotal,refFee,count,pending} = result;
-            const best=options.reduce((win,p)=>p && (!win || p.total<win.total) ? p : win,null);
-            const selected=options[chosen] || best;
+            const advice=purchaseAdvice(result,!!run);
+            const selected=options[chosen] || advice.preferred;
             const unlimited=chosen==='all' || !selected;
             const mode=delivery ? 'Доставка' : 'Самовывоз';
             const expense=delivery ? 'Доставка' : 'Поездки';
@@ -649,19 +665,24 @@
                 ${count ? `<div class="buy-reference">Терем Онлайн · ${refTotal == null ? 'укажите доставку' : rub(refTotal)}
                     <small>Товары ${rub(result.goods)} · ${expense} ${rub(refFee)}</small></div>` : ''}
                 ${result.unknownFees ? '<p class="buy-note">Без тарифа доставки · '+result.unknownFees+' магазинов. Укажите стоимость, чтобы включить их в расчёт.</p>' : ''}
+                <p>Рекомендуем разделить заказ, если экономия с учётом расходов на получение составляет не менее ${rub(minSplitRub)} и не менее ${minSplitPercent}% от итога Терема.${advice.minimum && !pending.length ? ' Порог для этой сметы — '+rub(advice.minimum)+'.' : ''}</p>
+                ${advice.below ? '<p><strong>' + (advice.recommended ? 'Рекомендуем одного поставщика.' :
+                    'Экономия ниже порога для разделения заказа.') + '</strong> ' +
+                    (advice.cheapest.saving > 0 ? 'Максимальная экономия при разделении заказа — '+rub(advice.cheapest.saving)+'.' :
+                    'Разделение заказа не даёт экономии относительно Терема.') + '</p>' : ''}
                 <div class="buy-choices">${options.map((p,i)=>{
                     const title=(i+1)+(i ? ' поставщика' : ' поставщик');
                     return p ? `<button type="button" class="buy-choice" aria-pressed="${!unlimited && selected===p}" data-do="scenario" data-key="${i}">
                         <span>${title}</span><b>${rub(p.total)}</b>
                         <small class="${p.saving>0?'buy-saving':''}">${difference(p.saving)}</small>
                         <small>${expense} ${rub(p.fee)}</small>
-                        ${p===best && refTotal!=null ? '<span class="buy-cheapest">Лучший итог</span>' : ''}
+                        ${p===advice.recommended ? '<span class="buy-cheapest">Рекомендуем</span>' : ''}
                         </button>` : `<button class="buy-choice" type="button" disabled><span>${title}</span><small>Нет варианта на этот набор</small></button>`;
                 }).join('')}</div>
                 <p>${delivery ? 'Тариф начисляется один раз на магазин. Проверьте сумму для выбранного состава заказа.' :
                     'Доставка 0 ₽. Расходы на поездки учитываются один раз на магазин, по умолчанию 0 ₽.'}
                     Терем входит в число поставщиков. Каждый артикул берём целиком в одном месте.</p>
-                <div class="buy-actions">${action('scenario','Лучший итог','auto')}${action('scenario','Без лимита · только товары','all')}</div>
+                <div class="buy-actions">${action('scenario','Автовыбор','auto')}${action('scenario','Без лимита · только товары','all')}</div>
                 <div class="buy-balance ${saving>0?'buy-positive':''}">
                     <div class="buy-flex"><b>${unlimited ? 'Только товары' : mode} · ${rub(unlimited ? plan.purchase : selected.total)}</b>
                         <b>${difference(saving)}${percent}</b></div>
