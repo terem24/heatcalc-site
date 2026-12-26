@@ -2556,7 +2556,7 @@ function scanGlazing(data,W,H,ppm) {
         if(filled<.48*(b-a-1)*(hi-lo-1))return;
         g.pos=(lo+hi)/2;g.center=(a+b)/2;g.len=b-a;
       }
-      out.push({ox:axis?g.pos:g.center,oy:axis?g.center:g.pos,ang:axis*90,ow:g.len});
+      out.push({ox:axis?g.pos:g.center,oy:axis?g.center:g.pos,ang:axis*90,ow:g.len,colored:g.color});
     });
   }
   return out.sort(function(a,b){return b.ow-a.ow;}).filter(function(a,i,arr){return !arr.slice(0,i).some(function(b){return b.ang===a.ang && Math.hypot(a.ox-b.ox,a.oy-b.oy)<.38*b.ow;});});
@@ -2571,17 +2571,28 @@ function bindGlazing(f,candidates) {
     function pt(d,t) {return vert?[w.ox+d*ppm,w.oy+t]:[w.ox+t,w.oy+d*ppm];}
     function room(d) {return zones.find(function(z){return pip(pt(d,0),z.pts);});}
     var sign=0, z=null, j;
-    for(j=1;j<=16;j++) {
+    for(j=1;j<=(w.colored?16:22);j++) {
       var a=room(j*.04), b=room(-j*.04);
       if(a||b) {sign=a?1:-1;z=a||b;break;}
+    }
+    // Окно над лестничным маршем относится к холлу, но прибор на ступенях
+    // не ставим. Учитываем его только при распознанной лестничной площадке.
+    var landing=false;
+    if(!z && !w.colored && zones.some(function(q){return q.photoLanding;})){
+      for(;j<=90;j++) {
+        var up=room(j*.04),down=room(-j*.04);
+        if(!up&&!down)continue;
+        if((up||down).photoLanding){z=up||down;sign=up?1:-1;landing=true;}
+        break;
+      }
     }
     if(!z || room(-sign*.55) || room(-sign*.85))return;
     var dist=sign*(j*.04+.13), center=pt(dist,0);
     if(!pip(center,z.pts))return;
     var size=Math.min(1.6*ppm,.7*w.ow);
     while(size>.32*ppm && (!pip(pt(dist,size/2),z.pts)||!pip(pt(dist,-size/2),z.pts)))size-=.05*ppm;
-    if(size<.30*ppm)return;
-    out.push(Object.assign({},w,{x:Math.round(center[0]),y:Math.round(center[1]),w:Math.round(size)}));
+    if(size<.30*ppm && !landing)return;
+    out.push(Object.assign({},w,{landing:landing,x:Math.round(center[0]),y:Math.round(center[1]),w:Math.round(size)}));
   });
   return out;
 }
@@ -2649,7 +2660,7 @@ function sizePlanHeating(f) {
     rows.forEach(function(row,i) {
       var z=row.zones[0], load=loads[i];
       if(!load || (row.tp && load.q>0 && load.ufh>=load.q))return;
-      var local=wins.filter(function(w){return pip([w.x,w.y],z.pts);});
+      var local=wins.filter(function(w){return !w.landing && pip([w.x,w.y],z.pts);});
       local.forEach(function(w){
         if(f.rads.some(function(r){return Math.hypot(w.x-r.x,w.y-r.y)<.65*f.pxPerM;}))return;
         var q=radClearOfDoors(w);
@@ -2660,6 +2671,28 @@ function sizePlanHeating(f) {
         if(spot)f.rads.push(spot);else needsCheck++;
       }
     });
+    // Несколько широких окон в одной комнате могут дать многократное
+    // превышение из-за минимума секций по ширине. Убираем только лишние
+    // автоматические приборы, оставляя все окна в теплопотерях.
+    for(var trim=0;trim<3;trim++){
+      var removed=false;
+      calculate().forEach(function(h,i){
+        var need=h.q-h.ufh;
+        if(need<=0 || h.fact<=need*1.5 || h.devices.length<2)return;
+        var local=f.rads.filter(function(rd){return pip([rd.x,rd.y],rows[i].zones[0].pts);});
+        if(local.length!==h.devices.length || !local.every(function(rd){return rd.heatAuto&&!rd.wallOnly;}))return;
+        var cut=null,best=0;
+        local.forEach(function(rd){
+          var item=h.devices.find(function(d){return d.radId===rd.rid;});
+          if(!item || h.fact-item.watt<need)return;
+          var sameSide=local.some(function(q){return rd!==q && rd.ang===q.ang;});
+          var rank=(sameSide?100000:0)+item.watt;
+          if(rank>best){best=rank;cut=rd;}
+        });
+        if(cut){f.rads.splice(f.rads.indexOf(cut),1);removed=true;}
+      });
+      if(!removed)break;
+    }
     for(var pass=0;pass<4;pass++){
       loads=calculate();
       var added=false;
@@ -2707,7 +2740,7 @@ function floorWindows() {
  *  иначе — 1000×140 мм с прилипанием к ближайшей стене */
 function placeRad(p) {
   var f = F(), ppm = f.pxPerM || 100;
-  var wins = floorWindows(), bestW = null, bestD = 1.2 * ppm;
+  var wins = floorWindows().filter(function(w){return !w.landing;}), bestW = null, bestD = 1.2 * ppm;
   for (var wi = 0; wi < wins.length; wi++) {
     var dW = Math.hypot(p[0] - wins[wi].x, p[1] - wins[wi].y);
     if (dW < bestD) { bestD = dW; bestW = wins[wi]; }
@@ -10478,6 +10511,7 @@ function wzSummary() {
     parts.push('зон воды — '+ww.cards.length+', приборов — '+count+(ww.enable?'':' (вода выключена)'));
     if(ww.enable && !wwPoints(ww).inp) parts.push('проверьте ввод воды');
   }
+  if(DATA.floors.some(function(f){return (f.heatWindows||[]).some(function(w){return w.landing;});})) parts.push('окно у лестницы учтено в холле, проверьте привязку');
   if(DATA.floors.some(function(f){return f.heatWindows && !f.heatWindows.length;})) parts.push('окна не найдены, уточните их в карточках комнат');
   if (over) parts.push('этажи сверх двух в расчёт не войдут');
   var plain = parts.join(' · ');
