@@ -2474,7 +2474,7 @@ function scanGlazing(data,W,H,ppm) {
   for(var i=0;i<grey.length;i++) grey[i]=(data[i*4]+data[i*4+1]*2+data[i*4+2])>>2;
   for(var axis=0;axis<2;axis++) {
     var stride=axis?1:W, along=axis?W:1, size=axis?H:W, width=axis?W:H;
-    var active=[], groups=[], gap=Math.max(2,Math.round(ppm*.115)), pitch=Math.max(4,Math.round(ppm*.094));
+    var active=[], groups=[], gap=Math.max(2,Math.round(ppm*.14)), pitch=Math.max(4,Math.round(ppm*.094));
     function record(u,v,color) {
       var best=null, dist=Infinity;
       for(var j=0;j<active.length;j++){
@@ -2521,7 +2521,7 @@ function scanGlazing(data,W,H,ppm) {
     var filtered=[];
     groups.forEach(function(g) {
       var len=g.b-g.a+1;
-      if(len<.42*ppm || len>5*ppm || g.n<.68*len) return;
+      if(len<.40*ppm || len>5*ppm || g.n<.60*len) return;
       var center=(g.a+g.b)/2, pos=g.sum/g.n, group=filtered.find(q=>Math.abs(q.center-center)<.18*ppm && Math.abs(q.pos-pos)<.25*ppm && q.color===!!g.color);
       if(!group) {group={center,pos,len,color:!!g.color,n:1};filtered.push(group);}
       else {group.pos=(group.pos*group.n+pos)/(group.n+1);group.n++;group.len=Math.max(len,group.len);}
@@ -2569,29 +2569,44 @@ function bindGlazing(f,candidates) {
   candidates.forEach(function(w) {
     var vert=w.ang===90;
     function pt(d,t) {return vert?[w.ox+d*ppm,w.oy+t]:[w.ox+t,w.oy+d*ppm];}
-    function room(d) {return zones.find(function(z){return pip(pt(d,0),z.pts);});}
-    var sign=0, z=null, j;
-    for(j=1;j<=(w.colored?16:22);j++) {
-      var a=room(j*.04), b=room(-j*.04);
-      if(a||b) {sign=a?1:-1;z=a||b;break;}
+    // Слегка скошенный контур иногда заходит за ось окна. Сначала
+    // определяем внутреннюю сторону по глубине, затем ищем край стены.
+    function room(d,t) {return zones.find(function(z){return pip(pt(d,t),z.pts);});}
+    var sign=0,z=null,j,landing=false,shift=0;
+    var limit=w.colored?16:22,delta=Math.min(.24*ppm,.24*w.ow);
+    var offsets=[0,-delta,delta];
+    for(var oi=0;oi<offsets.length;oi++){
+      shift=offsets[oi];
+      var a=room(.55,shift)||room(.85,shift),b=room(-.55,shift)||room(-.85,shift);
+      if(a&&b)return; // внутренняя стена
+      sign=a?1:b?-1:0;
+      for(j=1;j<=limit;j++) {
+        var near=room((sign||1)*j*.04,shift);
+        if(!sign && !near) {near=room(-j*.04,shift);if(near)sign=-1;}
+        if(near && (!a&&!b||near===(a||b))) {sign=sign||1;z=near;break;}
+      }
+      if(z)break;
     }
-    // Окно над лестничным маршем относится к холлу, но прибор на ступенях
-    // не ставим. Учитываем его только при распознанной лестничной площадке.
-    var landing=false;
     if(!z && !w.colored && zones.some(function(q){return q.photoLanding;})){
+      shift=0;
       for(;j<=90;j++) {
-        var up=room(j*.04),down=room(-j*.04);
+        var up=room(j*.04,0),down=room(-j*.04,0);
         if(!up&&!down)continue;
         if((up||down).photoLanding){z=up||down;sign=up?1:-1;landing=true;}
         break;
       }
     }
-    if(!z || room(-sign*.55) || room(-sign*.85))return;
-    var dist=sign*(j*.04+.13), center=pt(dist,0);
+    if(!z)return;
+    var dist=sign*(j*.04+.13),center=pt(dist,shift);
     if(!pip(center,z.pts))return;
     var size=Math.min(1.6*ppm,.7*w.ow);
-    while(size>.32*ppm && (!pip(pt(dist,size/2),z.pts)||!pip(pt(dist,-size/2),z.pts)))size-=.05*ppm;
-    if(size<.30*ppm && !landing)return;
+    while(size>.30*ppm){
+      var fit=offsets.find(function(t){return [-.5,0,.5].every(function(u){return pip(pt(dist,t+size*u),z.pts);});});
+      if(fit!=null){center=pt(dist,fit);break;}
+      size-=.05*ppm;
+    }
+    // Даже если нет места под прибор, стекло участвует в теплопотерях.
+    if(size<=.30*ppm)size=0;
     out.push(Object.assign({},w,{landing:landing,x:Math.round(center[0]),y:Math.round(center[1]),w:Math.round(size)}));
   });
   return out;
@@ -2600,13 +2615,13 @@ function bindGlazing(f,candidates) {
 function readGlazing(f,idx) {
   var im=imgCache[idx];
   if(!im||!f.pxPerM||f.blank||!f.w||!f.h||!f.zones.length)return [];
-  if(!f.glazing || f.glazing.ppm!==f.pxPerM) {
+  if(!f.glazing || f.glazing.v!==2 || f.glazing.ppm!==f.pxPerM) {
     var k=Math.min(1,2400/Math.max(f.w,f.h)), c=document.createElement('canvas');
     c.width=Math.round(k*f.w);c.height=Math.round(k*f.h);
     var ctx=c.getContext('2d');ctx.drawImage(im,0,0,c.width,c.height);
     var raw=scanGlazing(ctx.getImageData(0,0,c.width,c.height).data,c.width,c.height,k*f.pxPerM);
     raw.forEach(function(w){w.ox/=k;w.oy/=k;w.ow/=k;});
-    f.glazing={ppm:f.pxPerM,raw:raw};
+    f.glazing={v:2,ppm:f.pxPerM,raw:raw};
   }
   return bindGlazing(f,f.glazing.raw);
 }
@@ -2660,7 +2675,7 @@ function sizePlanHeating(f) {
     rows.forEach(function(row,i) {
       var z=row.zones[0], load=loads[i];
       if(!load || (row.tp && load.q>0 && load.ufh>=load.q))return;
-      var local=wins.filter(function(w){return !w.landing && pip([w.x,w.y],z.pts);});
+      var local=wins.filter(function(w){return !w.landing && w.w!==0 && pip([w.x,w.y],z.pts);});
       local.forEach(function(w){
         if(f.rads.some(function(r){return Math.hypot(w.x-r.x,w.y-r.y)<.65*f.pxPerM;}))return;
         var q=radClearOfDoors(w);
@@ -7289,6 +7304,13 @@ function draw() {
     cx.moveTo(dp[0] * k + 4, dp[1] * k - 4); cx.lineTo(dp[0] * k - 4, dp[1] * k + 4);
     cx.stroke();
   }
+  if(UFH && mode==='rad') (f.heatWindows||[]).forEach(function(w){
+    if(!Number.isFinite(w.ox)||!Number.isFinite(w.oy)||!(w.ow>0))return;
+    cx.save();cx.translate(w.ox*k,w.oy*k);cx.rotate((w.ang||0)*Math.PI/180);
+    cx.beginPath();cx.moveTo(-w.ow*k/2,0);cx.lineTo(w.ow*k/2,0);
+    cx.strokeStyle='#085373';cx.lineWidth=4;cx.stroke();
+    cx.strokeStyle='#65e8ff';cx.lineWidth=2;cx.stroke();cx.restore();
+  });
   // радиаторы — значки вдоль стен
   (f.rads || []).forEach(function (r) {
     cx.save();
@@ -8123,6 +8145,8 @@ function snapFloor(fi) {
     reviewContours: JSON.parse(JSON.stringify(f.reviewContours || [])),
     skippedContours: f.skippedContours || 0,
     scaleSrc: f.scaleSrc || null,
+    heatWindows: f.heatWindows && JSON.parse(JSON.stringify(f.heatWindows)),
+    autoHeatPending: f.autoHeatPending,
     rads: JSON.parse(JSON.stringify(f.rads || [])),
     coll: f.coll ? { x: f.coll.x, y: f.coll.y } : null,
     collAuto: !!f.collAuto,
@@ -8190,6 +8214,9 @@ function stepHist(from, to, empty) {
     f.reviewContours = rec.prev.reviewContours || [];
     f.skippedContours = rec.prev.skippedContours || 0;
     f.scaleSrc = rec.prev.scaleSrc || null;
+    f.heatWindows=rec.prev.heatWindows;
+    f.autoHeatPending=rec.prev.autoHeatPending;
+    delete f.glazing;
     f.rads = rec.prev.rads || [];
     f.coll = rec.prev.coll || null;
     if (rec.prev.collAuto) f.collAuto = true; else delete f.collAuto;
@@ -10777,7 +10804,7 @@ function wzBody(id) {
     tips: [['Клик по комнате', 'вкл / выкл'], ['«По точкам»', 'сложная форма'], ['Узлы контура', 'тянуть; ПКМ — точка'], ['«Без обогрева»', 'лестница, ванна'],
       ['Мышью', 'двигать коллектор'], ['ПКМ или R', 'повернуть на 90°']], diag: reqHtml('base', false) };
   if (id === 'rad') return { acts: B('autoRads()', planHost && !(F().walls||[]).length ? 'Подобрать по теплопотерям' : 'Под окна') + T("setMode('radcoll')", 'Коллектор радиаторов', mode === 'radcoll', 'Переставить коллектор радиаторов: пока кнопка включена, клик по плану двигает его') + B('radRoutesReset()', 'Автотрассы', '', 'Проложить трассы радиаторов заново') + radBeamBtn(),
-    tx: (F().rads || []).length ? 'Радиаторов на плане — '+F().rads.length+'. '+(F().heatWindows?'Окон — '+F().heatWindows.length+'. ':'')+'Проверьте расстановку.' : 'На плане нет радиаторов. В комнатах без тёплого пола калькулятор подберёт их по теплопотерям.', tips: RAD_TIPS, diag: radWarnHtml() + reqHtml('base', false) };
+    tx: (F().rads || []).length ? 'Радиаторов на плане — '+F().rads.length+'. '+(F().heatWindows?'Окон — '+F().heatWindows.length+' (голубые линии). ':'')+'Проверьте расстановку.' : 'На плане нет радиаторов. В комнатах без тёплого пола калькулятор подберёт их по теплопотерям.', tips: RAD_TIPS, diag: radWarnHtml() + reqHtml('base', false) };
   if (id === 'water') return wwBody();
   if (id === 'sewer') return wsBody();
   if (planPreview && !planHost) return { noNext: true, tx: wzSummary().html };
