@@ -1492,7 +1492,8 @@ function applyPlanCanvas(c, later) {
   f.imgFile = null;
   delete f.boilerDeferred;
   f.w = c.width; f.h = c.height; f.pxPerM = 0; f.zones = []; delete f.roomMask; delete f.scaleSrc; delete f.scaleEstimate; delete f.reviewContours; delete f.skippedContours;
-  if (UFH) { f.rads = []; delete f.coll; wzFresh[cur] = 1; }   // новый план — разметка с нуля
+  delete f.glazing; delete f.heatWindows;
+  if (UFH) { f.autoHeatPending=true; f.rads = []; delete f.coll; wzFresh[cur] = 1; }   // новый план — разметка с нуля
   delete imgFailed[cur];
   delete maskCache[cur];
   delete VEC_WALL[cur]; delete VEC_DL[cur];
@@ -2081,7 +2082,8 @@ function exportGeom(fi) {
   var wins = [], doors = [];
   try {
     var save = cur; cur = idx;
-    wins = (detectWindows() || []).map(function (w) {
+    var rasterWins=detectWindows()||[];
+    wins = (f.heatWindows && f.heatWindows.length ? f.heatWindows : rasterWins).map(function (w) {
       var mmW = (w.ow || w.w) / (f.pxPerM || 100) * 1000;
       var best = STD_W[0];
       STD_W.forEach(function (v) { if (Math.abs(v - mmW) < Math.abs(best - mmW)) best = v; });
@@ -2463,6 +2465,232 @@ function polyPoint(p, prev, e) {
 // двери этажа: заполняются вместе с окнами в detectWindows
 var DOORS = [];
 // найденные окна этажа (кэш: пересчёт только после смены подложки)
+// Ищем на исходном растре группы тонких параллельных линий. При уменьшении
+// до маски стен они сливаются. На цветных планах проверяем светлый разрыв
+// между двумя контурами стены с одинаковой заливкой по обе стороны.
+function scanGlazing(data,W,H,ppm) {
+  if (!(ppm>=12)) return [];
+  var out=[], grey=new Uint8Array(W*H);
+  for(var i=0;i<grey.length;i++) grey[i]=(data[i*4]+data[i*4+1]*2+data[i*4+2])>>2;
+  for(var axis=0;axis<2;axis++) {
+    var stride=axis?1:W, along=axis?W:1, size=axis?H:W, width=axis?W:H;
+    var active=[], groups=[], gap=Math.max(2,Math.round(ppm*.115)), pitch=Math.max(4,Math.round(ppm*.094));
+    function record(u,v,color) {
+      var best=null, dist=Infinity;
+      for(var j=0;j<active.length;j++){
+        var g=active[j], d=Math.abs(g.v-v);
+        if(g.color===color && d<dist && d<=Math.max(1.8,ppm*.041) && Math.abs(v-g.startV)<.18*ppm) {best=g;dist=d;}
+      }
+      if(!best) {best={a:u,b:u,v:v,startV:v,sum:0,n:0,color:color};active.push(best);groups.push(best);}
+      if(best.n && best.b===u) return;
+      best.b=u;best.v=v;best.sum+=v;best.n++;
+    }
+    for(var u=0;u<size;u++) {
+      var base=u*along, peaks=[], start=-1, lo=255;
+      active=active.filter(function(g){return u-g.b<=gap;});
+      for(var v=1;v<width-1;v++) {
+        var t=grey[base+v*stride];
+        if(t<114) {
+          if(start===-1) start=v;
+          lo=Math.min(lo,t);
+        } else if(start!==-1) {
+          if(v-start<=Math.max(3,ppm*.052) && lo<100) peaks.push((start+v-1)/2);
+          start=-1;lo=255;
+        }
+      }
+      for(var k=2;k<peaks.length;k++){
+        var d1=peaks[k]-peaks[k-1],d2=peaks[k-1]-peaks[k-2];
+        if(Math.max(d1,d2)<=pitch && Math.max(d1,d2)<=Math.min(d1,d2)*1.85) record(u,peaks[k-1],false);
+      }
+    }
+    // Схематичное окно ограничено двумя параллельными гранями стены.
+    for(var v=0;v<width;v++) {
+      var last=-1;
+      for(var u=0;u<size;u++) {
+        var i=v*stride+u*along, p=4*i;
+        if(!(data[p+2]-data[p]>12 && data[p+2]-data[p]<58 && data[p]>125 && data[p]<218)) continue;
+        var len=u-last-1;
+        if(last>=0 && len>=.47*ppm && len<3.6*ppm) {
+          var white=0;
+          for(var j=last+1;j<u;j++) if(grey[v*stride+j*along]>=224)white++;
+          if(white>.43*len) groups.push({a:last+1,b:u-1,sum:v*len,n:len,color:true});
+        }
+        last=u;
+      }
+    }
+    var filtered=[];
+    groups.forEach(function(g) {
+      var len=g.b-g.a+1;
+      if(len<.42*ppm || len>5*ppm || g.n<.68*len) return;
+      var center=(g.a+g.b)/2, pos=g.sum/g.n, group=filtered.find(q=>Math.abs(q.center-center)<.18*ppm && Math.abs(q.pos-pos)<.25*ppm && q.color===!!g.color);
+      if(!group) {group={center,pos,len,color:!!g.color,n:1};filtered.push(group);}
+      else {group.pos=(group.pos*group.n+pos)/(group.n+1);group.n++;group.len=Math.max(len,group.len);}
+    });
+    filtered.forEach(function(g){
+      if(g.color) {
+        if(g.n<.018*ppm)return;
+        var lineAt=function(side){
+          for(var h=1;h<ppm*.4;h++) {
+            var line=0, row=Math.round(g.pos)+side*h;
+            if(row<0||row>=width)break;
+            for(var j=Math.round(g.center-g.len/2);j<g.center+g.len/2;j++) if(grey[row*stride+j*along]<90)line++;
+            if(line>.76*g.len)return h;
+          }
+          return 0;
+        };
+        var h1=lineAt(-1),h2=lineAt(1);
+        if(!h1||!h2||h1+h2<.2*ppm || h1+h2>.5*ppm)return;
+        var lo=Math.round(g.pos)-h1,hi=Math.round(g.pos)+h2;
+        function jamb(dir) {
+          for(var j=Math.round(g.center);j>=0 && j<size && Math.abs(j-g.center)<2*ppm;j+=dir) {
+            var n=0;
+            for(var k=lo;k<=hi;k++)if(grey[k*stride+j*along]<90)n++;
+            if(n>.85*(hi-lo+1))return j;
+          }
+          return -1;
+        }
+        var a=jamb(-1),b=jamb(1);
+        if(a<0 || b<0 || b-a<.46*ppm || b-a>3.6*ppm)return;
+        var filled=0;
+        for(var j=a+1;j<b;j++)for(var k=lo+1;k<hi;k++)if(grey[k*stride+j*along]>228)filled++;
+        if(filled<.48*(b-a-1)*(hi-lo-1))return;
+        g.pos=(lo+hi)/2;g.center=(a+b)/2;g.len=b-a;
+      }
+      out.push({ox:axis?g.pos:g.center,oy:axis?g.center:g.pos,ang:axis*90,ow:g.len});
+    });
+  }
+  return out.sort(function(a,b){return b.ow-a.ow;}).filter(function(a,i,arr){return !arr.slice(0,i).some(function(b){return b.ang===a.ang && Math.hypot(a.ox-b.ox,a.oy-b.oy)<.38*b.ow;});});
+}
+// Сторону прибора определяет ближайшая комната, а не центр листа.
+// Внутренние перегородки, лестницы, уличные зоны и рамки таблиц исключаем.
+function bindGlazing(f,candidates) {
+  var ppm=f.pxPerM, zones=(f.zones||[]).filter(function(z){return z.type!=='cold' && z.pts && z.pts.length>2;});
+  var out=[];
+  candidates.forEach(function(w) {
+    var vert=w.ang===90;
+    function pt(d,t) {return vert?[w.ox+d*ppm,w.oy+t]:[w.ox+t,w.oy+d*ppm];}
+    function room(d) {return zones.find(function(z){return pip(pt(d,0),z.pts);});}
+    var sign=0, z=null, j;
+    for(j=1;j<=16;j++) {
+      var a=room(j*.04), b=room(-j*.04);
+      if(a||b) {sign=a?1:-1;z=a||b;break;}
+    }
+    if(!z || room(-sign*.55) || room(-sign*.85))return;
+    var dist=sign*(j*.04+.13), center=pt(dist,0);
+    if(!pip(center,z.pts))return;
+    var size=Math.min(1.6*ppm,.7*w.ow);
+    while(size>.32*ppm && (!pip(pt(dist,size/2),z.pts)||!pip(pt(dist,-size/2),z.pts)))size-=.05*ppm;
+    if(size<.30*ppm)return;
+    out.push(Object.assign({},w,{x:Math.round(center[0]),y:Math.round(center[1]),w:Math.round(size)}));
+  });
+  return out;
+}
+
+function readGlazing(f,idx) {
+  var im=imgCache[idx];
+  if(!im||!f.pxPerM||f.blank||!f.w||!f.h||!f.zones.length)return [];
+  if(!f.glazing || f.glazing.ppm!==f.pxPerM) {
+    var k=Math.min(1,2400/Math.max(f.w,f.h)), c=document.createElement('canvas');
+    c.width=Math.round(k*f.w);c.height=Math.round(k*f.h);
+    var ctx=c.getContext('2d');ctx.drawImage(im,0,0,c.width,c.height);
+    var raw=scanGlazing(ctx.getImageData(0,0,c.width,c.height).data,c.width,c.height,k*f.pxPerM);
+    raw.forEach(function(w){w.ox/=k;w.oy/=k;w.ow/=k;});
+    f.glazing={ppm:f.pxPerM,raw:raw};
+  }
+  return bindGlazing(f,f.glazing.raw);
+}
+
+// Ищем свободный отрезок у стены, оставляя прибор и его концы внутри
+// помещения. Это место установки, площадь остекления от него не меняется.
+function planWallHeater(f,z,width) {
+  var P=z.pts,ppm=f.pxPerM, best=null, score=-Infinity;
+  for(var i=0;i<P.length;i++){
+    var a=P[i],b=P[(i+1)%P.length],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);
+    if(L<width+.1*ppm)continue;
+    var ux=dx/L,uy=dy/L;
+    [0.5,0.28,0.72,0.15,0.85].forEach(function(t){
+      if(Math.min(t,1-t)*L<width/2+.05*ppm)return;
+      var x=a[0]+t*dx,y=a[1]+t*dy,s=pip([x-uy*.14*ppm,y+ux*.14*ppm],P)?1:-1;
+      x=Math.round(x-uy*s*.14*ppm);y=Math.round(y+ux*s*.14*ppm);
+      if(![-.5,-.25,0,.25,.5].every(function(u){return pip([x+u*width*ux,y+u*width*uy],P);}))return;
+      var busy=(f.rads||[]).concat(f.heatWindows||[],(f.geom&&f.geom.doors)||[],f.fixtures||[],[f.coll,f.radColl].filter(Boolean));
+      if(busy.some(function(p){return Math.hypot(x-p.x,y-p.y)<(width+(p.ow||p.w||.5*ppm))/2+.15*ppm;}))return;
+      var r={x:x,y:y,ang:Math.atan2(dy,dx)*180/Math.PI,w:Math.round(width),heatAuto:true,wallOnly:true};
+      var clear=radClearOfDoors(r);
+      if(!clear||clear.w<width-1)return;
+      var rank=L*(1-Math.abs(t-.5));
+      if(rank>score){best=r;score=rank;}
+    });
+  }
+  return best;
+}
+
+function sizePlanHeating(f) {
+  if(!planHost || !planHost.simulatePlanBill || !f.pxPerM || !f.zones.length || cur>1)return false;
+  var rows=transferRows(f);
+  if(!rows || !rows.length)return false;
+  var manualWalls=(f.walls||[]).length;
+  var wins=manualWalls?floorWindows():readGlazing(f,cur);
+  if(!wins.length && !manualWalls)wins=bindGlazing(f,detectWindows()||[]);
+  var oldRads=f.rads, oldWindows=f.heatWindows;
+  pushUndo('zones');
+  try {
+    f.rads=(oldRads||[]).filter(function(r){return !r.heatAuto;});
+    f.heatWindows=wins;
+    ufhFollowColl();
+    computeLeads();
+    function calculate() {
+      ensureRadIds();
+      var plan={key:DATA.key,floors:DATA.floors.map(function(fl){var c=Object.assign({},fl);delete c.img;return c;})};
+      return planHost.simulatePlanBill(plan).heat.filter(function(h){return h.floor===cur+1;});
+    }
+    var loads=calculate(), needsCheck=0;
+    if(loads.length!==rows.length)throw Error('Не удалось сопоставить комнаты с расчётом');
+    rows.forEach(function(row,i) {
+      var z=row.zones[0], load=loads[i];
+      if(!load || (row.tp && load.q>0 && load.ufh>=load.q))return;
+      var local=wins.filter(function(w){return pip([w.x,w.y],z.pts);});
+      local.forEach(function(w){
+        if(f.rads.some(function(r){return Math.hypot(w.x-r.x,w.y-r.y)<.65*f.pxPerM;}))return;
+        var q=radClearOfDoors(w);
+        if(q && pip([q.x,q.y],z.pts))f.rads.push({x:Math.round(q.x),y:Math.round(q.y),ang:w.ang,w:Math.round(q.w),heatAuto:true});
+      });
+      if(!f.rads.some(function(r){return pip([r.x,r.y],z.pts);})) {
+        var spot=planWallHeater(f,z,.85*f.pxPerM)||planWallHeater(f,z,.4*f.pxPerM);
+        if(spot)f.rads.push(spot);else needsCheck++;
+      }
+    });
+    for(var pass=0;pass<4;pass++){
+      loads=calculate();
+      var added=false;
+      rows.forEach(function(row,i){
+        var h=loads[i],z=row.zones[0];
+        if(!h || !h.q)return;
+        var here=f.rads.filter(function(rd){return pip([rd.x,rd.y],z.pts);});
+        here.forEach(function(rd){
+          var dev=h.devices.find(function(d){return d.radId===rd.rid;});
+          if(!dev||!rd.heatAuto||!dev.lenMm)return;
+          rd.w=Math.round(dev.lenMm*f.pxPerM/1000);
+        });
+        if(pass>=3 || h.q<=h.ufh+h.fact || !here.length || !here.every(function(rd){return rd.heatAuto;}))return;
+        var extra=planWallHeater(f,z,.85*f.pxPerM)||planWallHeater(f,z,.45*f.pxPerM);
+        if(extra){f.rads.push(extra);added=true;}
+      });
+      if(!added)break;
+    }
+    delete f.autoHeatPending;
+    var short=loads.filter(function(h){return h.q>h.fact+h.ufh;});
+    stepsHtml='';renderZones();draw();
+    hint('Окон на плане — '+wins.length+', приборов — '+f.rads.length+'. '+(short.length?'Проверьте нехватку тепла в комнатах — '+short.length+'. ':'')+
+      (needsCheck?'Проверьте свободные места у стен. ':'')+'Сверьте окна и расположение приборов с оригиналом.');
+    return true;
+  } catch(err) {
+    f.rads=oldRads;f.heatWindows=oldWindows;
+    console.error('Подбор отопления',err);hint('Не удалось подобрать радиаторы. Проверьте масштаб и контуры комнат.');
+    return false;
+  }
+}
+
 var winCache = {};
 function floorWindows() {
   if (winCache[cur]) return winCache[cur];
@@ -2470,7 +2698,7 @@ function floorWindows() {
   // нарисованные окна точнее растра: если они есть, берём их
   try { if (window.wallsWindowList) w = wallsWindowList() || []; } catch (e) { console.error('[plan_walls] окна:', e); }
   if (w.length) { winCache[cur] = w; return w; }
-  try { w = detectWindows() || []; } catch (e) { console.error('[plan_editor] windows:', e); }
+  try { w = readGlazing(F(),cur); if(!w.length) w = detectWindows() || []; } catch (e) { console.error('[plan_editor] windows:', e); }
   winCache[cur] = w;
   return w;
 }
@@ -3726,7 +3954,7 @@ function autoMarkAll() {
         autoRooms();
         if (fi === was) currentNote = lastRoomsNote + lastRoomsExtra;
         var needsReview = UFH && (f.reviewContours || []).length && !f.zones.some(function(z){return z.type !== 'cold';});
-        if (!needsReview) autoRads();
+        if (!needsReview && !(UFH && planHost && f.autoHeatPending)) autoRads();
         // Комнаты с типом в расчёте есть, а зон не появилось — по площадям
         // ничего не сошлось. Молча написать «Зон: 0» мало: монтажник должен
         // знать, что обводить руками и на каком этаже.
@@ -4461,6 +4689,7 @@ function radClearOfDoors(r) {
 
 /** Кнопка «Под окна»: расставить радиаторы по найденным окнам */
 function autoRads() {
+  if (UFH && planHost && F().pxPerM && F().zones.length && !(F().walls||[]).length) { sizePlanHeating(F());return; }
   if (!F().pxPerM) { alert('Сначала задайте масштаб: кнопкой «Подобрать масштаб» или «Масштаб».'); return; }
   var wins = floorWindows();
   if (!wins.length) {
@@ -7810,6 +8039,7 @@ cv.addEventListener('click', function (e) {
   } else if (mode === 'rad') {
     var hitR = radAt(p);
     pushUndo('zones');
+    delete F().autoHeatPending;
     if (hitR >= 0) F().rads.splice(hitR, 1);
     else F().rads.push(placeRad(p));
     renderZones(); draw();
@@ -9455,7 +9685,7 @@ function radBeamToggle() {
 function radRoomName(r) {
   var a = (r.ang || 0) * Math.PI / 180, nx = -Math.sin(a), ny = Math.cos(a), d = 0.3 * (F().pxPerM || 100);
   var name = '';
-  [[r.x + nx * d, r.y + ny * d], [r.x - nx * d, r.y - ny * d]].some(function (p) {
+  [[r.x,r.y],[r.x + nx * d, r.y + ny * d], [r.x - nx * d, r.y - ny * d]].some(function (p) {
     for (var i = F().zones.length - 1; i >= 0; i--) {
       var q = F().zones[i];
       if (q.type !== 'cold' && pip(p, q.pts)) { name = q.name || ''; return true; }
@@ -9878,6 +10108,15 @@ function namePlanRooms(f) {
 function ufhDone(request) {
   if (planPreview && !planHost) { hint('Проверка без сохранения. Чтобы перенести план, откройте его в калькуляторе.'); return; }
   // комнаты без названия калькулятор не видит (связь по имени): даём им «Помещение N» по порядку
+  if (planHost) {
+    var oldCur=cur;
+    try {
+      DATA.floors.slice(0,2).forEach(function(f,i){
+        if(!f.autoHeatPending || (f.rads||[]).length || (f.walls||[]).length || !imgCache[i])return;
+        cur=i; sizePlanHeating(f);
+      });
+    } finally { cur=oldCur; }
+  }
   DATA.floors.forEach(namePlanRooms);
   DATA.floors.forEach(function (f) {
     if ((f.zones || []).some(function (z) { return z.type === 'tp'; }) && !f.coll) ufhAutoColl(f);
@@ -10032,6 +10271,7 @@ function wzGo(id, keepHint) {
   }
   if (id === 'scale') { wzStep = null; if (mode !== 'scale') setMode('scale'); updateGuide(); return; }
   wzStep = id;
+  if ((id==='rad'||id==='done') && F().autoHeatPending && !(F().walls||[]).length && !(F().rads||[]).length && imgCache[cur]) sizePlanHeating(F());
   if (id !== 'walls' && id !== 'plan' && id !== 'scale' && !(F().walls || []).length) DATA.wallsSkipped = true;
   if (id === 'tp') document.getElementById('ztype').value = 'tp';
   var m = WZ_MODE[id] || 'select';
@@ -10238,6 +10478,7 @@ function wzSummary() {
     parts.push('зон воды — '+ww.cards.length+', приборов — '+count+(ww.enable?'':' (вода выключена)'));
     if(ww.enable && !wwPoints(ww).inp) parts.push('проверьте ввод воды');
   }
+  if(DATA.floors.some(function(f){return f.heatWindows && !f.heatWindows.length;})) parts.push('окна не найдены, уточните их в карточках комнат');
   if (over) parts.push('этажи сверх двух в расчёт не войдут');
   var plain = parts.join(' · ');
   // Нехватка тепла по последнему расчёту — только пока план не менялся с
@@ -10501,8 +10742,8 @@ function wzBody(id) {
     tx: 'Отметьте комнаты с тёплым полом — петли разложатся сами.',
     tips: [['Клик по комнате', 'вкл / выкл'], ['«По точкам»', 'сложная форма'], ['Узлы контура', 'тянуть; ПКМ — точка'], ['«Без обогрева»', 'лестница, ванна'],
       ['Мышью', 'двигать коллектор'], ['ПКМ или R', 'повернуть на 90°']], diag: reqHtml('base', false) };
-  if (id === 'rad') return { acts: B('autoRads()', 'Под окна') + T("setMode('radcoll')", 'Коллектор радиаторов', mode === 'radcoll', 'Переставить коллектор радиаторов: пока кнопка включена, клик по плану двигает его') + B('radRoutesReset()', 'Автотрассы', '', 'Проложить трассы радиаторов заново') + radBeamBtn(),
-    tx: (F().rads || []).length ? 'Радиаторов на плане — '+F().rads.length+'. Проверьте расстановку.' : 'На плане нет радиаторов. В комнатах без тёплого пола калькулятор подберёт их по теплопотерям.', tips: RAD_TIPS, diag: radWarnHtml() + reqHtml('base', false) };
+  if (id === 'rad') return { acts: B('autoRads()', planHost && !(F().walls||[]).length ? 'Подобрать по теплопотерям' : 'Под окна') + T("setMode('radcoll')", 'Коллектор радиаторов', mode === 'radcoll', 'Переставить коллектор радиаторов: пока кнопка включена, клик по плану двигает его') + B('radRoutesReset()', 'Автотрассы', '', 'Проложить трассы радиаторов заново') + radBeamBtn(),
+    tx: (F().rads || []).length ? 'Радиаторов на плане — '+F().rads.length+'. '+(F().heatWindows?'Окон — '+F().heatWindows.length+'. ':'')+'Проверьте расстановку.' : 'На плане нет радиаторов. В комнатах без тёплого пола калькулятор подберёт их по теплопотерям.', tips: RAD_TIPS, diag: radWarnHtml() + reqHtml('base', false) };
   if (id === 'water') return wwBody();
   if (id === 'sewer') return wsBody();
   if (planPreview && !planHost) return { noNext: true, tx: wzSummary().html };
@@ -10525,7 +10766,7 @@ function wzRender(box) {
         hint('Проверьте найденные контуры и добавьте нужные комнаты.');
         wzGo('rooms', true); return;
       }
-      if (wzWantRad() && !(F().rads || []).length && !(F().walls || []).length) autoRads();
+      if (wzWantRad() && !F().autoHeatPending && !(F().rads || []).length && !(F().walls || []).length) autoRads();
       var n = F().zones.filter(function (z) { return z.type !== 'cold' && !isTpCopy(F(), z); }).length;
       var r = (F().rads || []).length;
       hint(n ? '<span class=ok>Найдено комнат: ' + n + (r ? ', радиаторов под окнами: ' + r : '') + '.</span>'
