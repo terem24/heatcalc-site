@@ -258,6 +258,47 @@
             byPrice(a,b) || b.available - a.available || a.name.localeCompare(b.name, 'ru'));
     }
 
+    
+    
+    function supplierGroups(shops, sort, full = false, reference) {
+        const verified = [], pending = [];
+        for (const shop of shops) {
+            const ready = shop.lines.filter(r => eligible(r,r,false,false));
+            if (!ready.length) { pending.push(shop); continue; }
+            const cheaper = [];
+            if (reference) shop.lines.forEach((r,i) => {
+                const base = reference.lines[i];
+                if (base && eligible(r,base,false,false) && eligible(base,base,true,false) && r.total < base.total)
+                    cheaper.push({...r,saving:money(base.total - r.total)});
+            });
+            verified.push({...shop, ready, readyTotal:sum(ready,'total'), whole:ready.length === shop.lines.length,
+                cheaper, goodsSaving:sum(cheaper,'saving')});
+        }
+        const list = verified.filter(d => !full || d.whole).sort((a,b) =>
+            (sort === 'stock' ? b.ready.length - a.ready.length : 0) ||
+            Number(b.whole) - Number(a.whole) ||
+            (a.whole ? a.readyTotal - b.readyTotal : b.goodsSaving - a.goodsSaving) ||
+            b.ready.length - a.ready.length ||
+            a.name.localeCompare(b.name,'ru'));
+        pending.sort((a,b) => b.priced - a.priced || a.name.localeCompare(b.name,'ru'));
+        const winners = {price:Math.min(...list.filter(d => d.whole).map(d => d.readyTotal)),
+            stock:Math.max(0,...list.map(d => d.ready.length))};
+        return {verified,pending,list,winners};
+    }
+    function checkReason(d, state) {
+        if (state === 'blocked') return 'Сайт ограничил автоматическую проверку';
+        if (state === 'error') return 'Не удалось получить ответ магазина';
+        if (state === 'waiting') return 'Проверяем сайт';
+        if (state === 'stopped') return 'Проверка прервана';
+        if (d.lines.some(r => r.review)) return 'Нужно сверить фасовку или единицу продажи';
+        const prices = d.lines.filter(r => r.price != null);
+        const current = prices.filter(r => !r.old);
+        if (!prices.length) return d.host ? 'Нет цен по артикулам сметы' : 'Запросите цены и остатки';
+        if (!current.length) return 'Цены устарели';
+        if (current.some(r => r.shortage == null)) return 'Есть цены, наличие не подтверждено';
+        return 'Нет в наличии или недостаточно для закупки';
+    }
+
     function regionKey(v) {
         return norm(v).replace(/^г\.\s*/, '').replace(/^(спб|санкт[ -]петербург)$/, 'санкт-петербург')
             .replace(/ обл\.?$/, ' область')
@@ -375,7 +416,7 @@
     }
 
     if (typeof module !== 'undefined' && module.exports) {
-        module.exports = {basket, catalogIndex, parsePrices, quote, rank, matches, requestText, isAdmin,
+        module.exports = {basket, catalogIndex, parsePrices, quote, rank, supplierGroups, checkReason, matches, requestText, isAdmin,
             onlineHost,siteQuote,onlineShops,expandedSources,lookupUrl,hostFor,splitPurchase,purchaseOptions,purchaseAdvice};
         return;
     }
@@ -495,7 +536,7 @@
             const saved = savedSellers();
             return saved.concat(onlineShops(expandedSources(directory,brand,region),saved,brand,region));
         };
-        const manualSites = new Set(), live = new Map(), byCode = new Map(rows.map(r => [r.sku,r]));
+        const scanState = new Map(), live = new Map(), byCode = new Map(rows.map(r => [r.sku,r]));
         const priority = sku => !fresh(index.get(sku)?.date) ? 0 : index.get(sku)?.stock == null ? 1 : 2;
         const codes = rows.filter(r => !r.ambiguous && (index.has(r.sku) || /^[SR][A-Z]{2}-\d{4,5}-\d{5,8}$/.test(r.sku)) &&
             /^(?=[A-ZА-ЯЁ0-9-]{5,32}$)(?=.*[0-9])[A-ZА-ЯЁ0-9]+(?:-[A-ZА-ЯЁ0-9]+)*$/.test(r.sku)).map(r => r.sku)
@@ -509,7 +550,7 @@
         async function refresh(discover) {
             if (run || !ready() || !region || !codes.length) return;
             const token = run = {};
-            manualSites.clear();
+            scanState.clear();
             live.clear();
             const current = () => ready() && run === token;
             const errors = [];
@@ -527,6 +568,7 @@
                         Number(['santehprofi.spb.ru','santehmaster.ru','termonline.ru'].includes(a)) -
                         Number(['santehprofi.spb.ru','santehmaster.ru','termonline.ru'].includes(b)));
                 hosts.unshift(TEREM);
+                hosts.forEach(h => scanState.set(h,'waiting'));
                 const report = () => updateProgress(`Проверено ${done} из ${hosts.length * codes.length} · найдено цен ${hits}`);
                 report();
                 if (page === 'compare') compare();
@@ -547,7 +589,7 @@
                                     continue;
                                 }
                                 if (!errors.includes(host)) errors.push(host);
-                                if (failures >= 3) {manualSites.add(host); return;}
+                                if (failures >= 3) {scanState.set(host,'error'); return;}
                                 offset++;
                                 continue;
                             }
@@ -559,12 +601,18 @@
                             }
                             done += data.processed;
                             offset += data.processed;
-                            if (data.manual) {manualSites.add(host); return;}
+                            if (data.manual) {scanState.set(host,'blocked'); return;}
                             report();
                             if (page === 'compare' && !body.querySelector('details[open]') &&
                                 !body.contains(document.activeElement)) compare();
                         }
-                    } catch { if (!errors.includes(host)) errors.push(host); }
+                        if (current()) scanState.set(host,errors.includes(host) ? 'error' : 'done');
+                    } catch {
+                        if (current()) {
+                            scanState.set(host,'error');
+                            if (!errors.includes(host)) errors.push(host);
+                        }
+                    }
                 }
                 
                 const queue = hosts.slice();
@@ -572,8 +620,9 @@
                     while (current() && queue.length) await scan(queue.shift());
                 }
                 await Promise.all([worker(),worker(),worker()]);
+                const blocked = [...scanState.values()].filter(s => s === 'blocked').length;
                 if (current()) updateProgress(`Проверено ${done} из ${hosts.length * codes.length} · найдено цен ${hits}` +
-                    (manualSites.size ? ' · требуют прямого поиска ' + manualSites.size : '') +
+                    (blocked ? ' · автопроверка ограничена на сайтах — ' + blocked : '') +
                     (errors.length ? '. Ошибки проверки — ' + errors.join(', ') : ''));
             } catch {
                 if (current()) updateProgress('Не удалось получить данные магазинов. Повторите проверку позже.');
@@ -623,13 +672,27 @@
                 <small>В смете ${rub(r.calc)} · ${esc(status)}${r.date ? ' · ' + esc(r.date) : ''}</small></div>
                 ${r.source ? external(r.source,'Карточка') : ref && r.sku ? search('Терем', r.sku) : ''}</div>`;
         }
+        function pendingCard(d) {
+            const state = scanState.get(d.host);
+            const reason = checkReason(d,state === 'waiting' && !run ? 'stopped' : state);
+            const found = d.lines.filter(r => r.price != null || r.review || r.stock != null);
+            return `<article class="buy-card" data-shop="${esc(d.id)}">
+                <div class="buy-flex"><strong>${esc(d.name)}</strong><small>${esc(reason)}</small></div>
+                ${found.length ? `<details data-list="${sections.push({subset:found,ref:false})-1}"><summary>Данные для сверки · ${found.length} из ${rows.length}</summary></details>` : ''}
+                <div class="buy-actions">${d.host ? action('lookup','По артикулам',d.host) : ''}
+                ${action('request','Запросить счёт',d.id)}${action('edit','Изменить',d.id)}${link(d)}
+                ${d.network && !edits[d.id] ? action('hide','Скрыть',d.id) : ''}</div></article>`;
+        }
         function card(d, ref, winners) {
             const date = d.lines.map(r => r.date).filter(Boolean).sort()[0];
             const count = rows.length;
-            const delta = !ref && baseline.comparable && d.comparable ? money(d.total - baseline.total) : null;
-            const saving = d.complete ? money(sum(rows,'calc') - d.total) : null;
-            const badge = d.comparable && d.total === winners.price ? 'Лучшая цена' : '';
-            const stockBadge = d.available && d.available === winners.stock ? 'Максимум в наличии' : '';
+            const complete = ref ? d.complete : d.whole;
+            const amount = ref ? d.total : d.readyTotal;
+            const available = ref ? d.available : d.ready.length;
+            const delta = !ref && baseline.comparable && d.whole ? money(d.total - baseline.total) : null;
+            const saving = complete ? money(sum(rows,'calc') - d.total) : null;
+            const badge = d.whole && amount === winners.price ? 'Лучшая цена' : '';
+            const stockBadge = available && available === winners.stock ? 'Максимум в наличии' : '';
             
             const breakdown = (name, subset) => subset.length ?
                 `<details data-list="${sections.push({subset,ref}) - 1}"><summary>${esc(name)}</summary></details>` : '';
@@ -639,15 +702,17 @@
                     <small>${ref ? 'Ориентир по артикулам' : esc(d.city || d.regions.join(', '))}
                     ${Object.keys(d.items || {}).length ? ' · с ручным прайсом' : ''}
                     ${d.host ? ' · с сайта ' + d.lines.filter(r => r.source && !r.review).length + ' из ' + count : ''}
-                    ${manualSites.has(d.host) ? ' · автопроверка ограничена, откройте поиск по артикулам' : ''}
+                    ${scanState.get(d.host) === 'blocked' ? ' · проверена только часть сайта' : ''}
                     ${date ? ' · самая ранняя цена от ' + esc(date) : ''}${d.stale ? ' · цены требуют проверки' : ''}</small></div>
-                    <div class="buy-total">${d.priced ? rub(d.total) : 'По запросу'}
-                    <small>${d.complete ? 'Вся смета' : 'Часть сметы · цены ' + d.priced + ' из ' + count}
+                    <div class="buy-total">${amount == null ? 'По запросу' : rub(amount)}
+                    <small>${complete ? 'Вся смета' : ref ? 'Часть сметы · цены ' + d.priced + ' из ' + count : 'К покупке · ' + available + ' из ' + count}
                     ${delta == null ? '' : ' · ' + (delta > 0 ? '+' : '') + rub(delta) + ' к Терему'}</small>
                     ${saving == null ? '' : '<small>' + (saving === 0 ? 'Как в смете' :
                         (saving > 0 ? 'Дешевле сметы на ' : 'Дороже сметы на ') + rub(Math.abs(saving))) + '</small>'}</div></div>
-                <div class="buy-stock"><span style="width:${100*d.available/count}%"></span></div>
-                <b>${d.available === count ? 'Все позиции в наличии' : 'В наличии ' + d.available + ' из ' + count}</b>
+                <div class="buy-stock"><span style="width:${100*available/count}%"></span></div>
+                <b>${available === count ? 'Все позиции в наличии' : 'В наличии ' + available + ' из ' + count}</b>
+                ${!ref && d.cheaper.length ? breakdown('Дешевле Терема · ' + d.cheaper.length + ' поз. · экономия ' + rub(d.goodsSaving) + ' без поездок и доставки',d.cheaper) : ''}
+                ${!ref && !complete ? breakdown('Можно купить · ' + available + ' поз.',d.ready) : ''}
                 ${breakdown('Нет / не хватает · ' + d.missing.length + (d.missingCost == null ? ' · стоимость неизвестна' : ' на ' + rub(d.missingCost)), d.missing)}
                 ${breakdown('Уточнить наличие · ' + d.unknown, d.lines.filter(r => r.shortage == null))}
                 ${breakdown('Сверить единицы продажи', d.lines.filter(r => r.review))}
@@ -715,7 +780,7 @@
                     ${choose('pickup','Самовывоз',delivery?'':'pickup')+choose('delivery','Доставка',delivery?'delivery':'')}</select>
                     ${action('transport',delivery ? 'Тарифы доставки' : 'Расходы на поездки')}</div>
                 <label class="buy-estimate"><input id="buy-estimate" type="checkbox" ${estimate ? 'checked' : ''}>
-                    Предварительно учесть неизвестное наличие и старые цены Терема</label>
+                    Предварительно учесть неизвестное наличие у проверенных поставщиков и Терема, а также старые цены Терема</label>
                 <p>${run ? 'Поиск продолжается. ' : ''}Сравниваем ${count} из ${rows.length} поз. на одинаковое количество. ${pending.length ?
                     'Вне сравнения · ' + pending.length + ' поз. без подходящих предложений или цены Терема.' : 'Вся смета.'}</p>
                 ${count ? `<div class="buy-reference">Терем Онлайн · ${refTotal == null ? 'укажите доставку' : rub(refTotal)}
@@ -778,7 +843,7 @@
             if (!el.hasAttribute('data-list')) return;
             const {subset,ref} = sections[el.dataset.list];
             el.removeAttribute('data-list');
-            el.insertAdjacentHTML('beforeend', subset.map(r => detail(r, ref)).join(''));
+            el.insertAdjacentHTML('beforeend', subset.map(r => detail(r, ref) + (r.saving > 0 ? '<small class="buy-diff">Экономия ' + rub(r.saving) + '</small>' : '')).join(''));
         },true);
         function compare() {
             const scroll = body.scrollTop;
@@ -788,9 +853,7 @@
             sections.length = 0;
             baseline = offer(local(reference));
             const all = sellers().filter(d => matches(d,brand,region)).map(offer);
-            const list = rank(all.filter(d => !full || d.available === rows.length), sort);
-            const winners = {price:Math.min(...list.filter(d => d.comparable).map(d => d.total)),
-                stock:Math.max(...list.map(d => d.available))};
+            const {verified,pending,list,winners} = supplierGroups(all,sort,full,baseline);
             const regions = new Set([region, ...sellers().flatMap(d => d.regions), ...directory.flatMap(d => d.regions)]);
             body.innerHTML = `<div class="buy-flex"><label>Регион монтажника
                 <input id="buy-region" list="buy-regions" value="${esc(region)}" placeholder="Укажите регион">
@@ -805,16 +868,19 @@
                     'Автопоиск по артикулу, кэш до 30 минут. Сайты сетей могут не указывать количество. Перед самовывозом уточните остаток в филиале. Свежие ручные цены имеют приоритет.'}</p>
                 ${warning ? '<p class="buy-note">' + esc(warning) + '</p>' : ''}
                 ${card(baseline, true, {})}
-                ${planCard(all)}
-                <div class="buy-flex"><h3>Поставщики · ${list.length}</h3>
+                ${planCard(verified)}
+                <div class="buy-flex"><h3>Проверенные поставщики · ${full ? list.length + ' из ' : ''}${verified.length}</h3>
                 <select id="buy-sort" aria-label="Сортировка">${choose('price','Сначала дешевле',sort) + choose('stock','Больше в наличии',sort)}</select>
                 <label><input id="buy-full" type="checkbox" ${full ? 'checked' : ''}> Всё в наличии</label></div>
-                <p>Лучшая цена — среди поставщиков региона с ценами на весь комплект за последние 31 день. Доставка и монтаж не учтены. Складские отметки без количества требуют подтверждения.</p>
+                <p>В сумме магазина учтены позиции со свежей ценой и наличием. Лучшую цену выбираем только для всей сметы без доставки. Для неполных смет в режиме «Сначала дешевле» выше магазины с большей экономией на выгодных позициях относительно Терема. Расходы на получение учитываются в сборной закупке.</p>
                 ${list.map(d => card(d,false,winners)).join('') || '<p class="buy-note">' +
-                    (!region ? 'Укажите регион монтажника.' : full ? 'Ни один поставщик не подтвердил все позиции.' :
-                        'Добавьте поставщика вручную или выберите точку из справочника в разделе «Поставщики».') + '</p>'}`;
+                    (!region ? 'Укажите регион монтажника.' : run ? 'Поиск продолжается.' : full ? 'Нет поставщиков со всей сметой в наличии.' :
+                        'Пока нет предложений с подтверждёнными ценой и наличием.') + '</p>'}
+                ${pending.length ? `<h3>Требуют проверки · ${pending.length}</h3>
+                    <p>Эти магазины не участвуют в рейтинге и расчёте экономии. Как только найдётся цена и наличие хотя бы для одной позиции в нужном количестве, магазин перейдёт в проверенные.</p>
+                    ${pending.map(pendingCard).join('')}` : ''}`;
             body.querySelector('#buy-region').onchange = e => {
-                run = null; progress = ''; live.clear(); manualSites.clear(); region = e.target.value.trim(); chosen=null; compare();
+                run = null; progress = ''; live.clear(); scanState.clear(); region = e.target.value.trim(); chosen=null; compare();
                 if (region) refresh(true);
             };
             body.querySelector('#buy-sort').onchange = e => {sort = e.target.value; compare();};
