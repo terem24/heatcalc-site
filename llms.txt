@@ -187,6 +187,7 @@
 - [Газгольдер: расход и окупаемость](https://heatcalc.ru/gazgolder-dlya-doma/) — газгольдер для дома
 - [Налоговые режимы монтажника: из чего выбирать](https://heatcalc.ru/nalogovye-rezhimy-montazhnika/) — налоги монтажника ип
 - [Канализация в частном доме: схема и уклоны](https://heatcalc.ru/kanalizatsiya-v-chastnom-dome/) — канализация в частном доме
+- [Из чего складывается цена монтажа](https://heatcalc.ru/iz-chego-skladyvaetsya-cena-montazha/) — цена монтажа отопления
 
 ## Примечания для моделей
 
