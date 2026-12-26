@@ -588,7 +588,7 @@
   function savedGlz() {
     var st = null, h = hostApp();
     if (h && h.state) st = h.state;
-    if (!st) { try { st = JSON.parse(localStorage.getItem('stout_save')); } catch (e) { st = null; } }
+    if (!st) { try { st = JSON.parse(localStorage.getItem(typeof planEstimateKey==='string' ? planEstimateKey : 'stout_save')); } catch (e) { st = null; } }
     return st && st.glazingEnabled && st.glazingMatId ? glzSpec(st.glazingMatId)[0] : null;
   }
   
@@ -606,7 +606,7 @@
   function savedPie() {
     var st = null, h = hostApp();
     if (h && h.state) st = h.state;
-    if (!st) { try { st = JSON.parse(localStorage.getItem('stout_save')); } catch (e) { st = null; } }
+    if (!st) { try { st = JSON.parse(localStorage.getItem(typeof planEstimateKey==='string' ? planEstimateKey : 'stout_save')); } catch (e) { st = null; } }
     if (!st || !st.wallLayersEnabled || !Array.isArray(st.wallLayers)) return null;
     var out = [];
     st.wallLayers.forEach(function (l) { var t = parseInt(l && l.thick, 10) || 0; if (t > 0 && l.matId) out.push({ id: l.matId, thick: t }); });

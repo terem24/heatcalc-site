@@ -273,7 +273,7 @@
     <script src="installer.js?v=1" defer></script>
     <script src="verification.js?v=1" defer></script>
     <script src="client_links.js?v=1" defer></script>
-    <script src="app.min.js?v=20.21" defer></script>
+    <script src="app.min.js?v=20.22" defer></script>
     <script src="heat_reference.js?v=2" defer></script>
     <script src="project_tools.js?v=2" defer></script>
     <script src="completeness_check.js?v=1" defer></script>
@@ -971,6 +971,10 @@
             </div>
             <h3 style="margin-top: 0; font-size: 13px; font-weight: 600; text-transform: none; letter-spacing: normal;">Режим расчёта</h3>
             <div class="control-item" style="margin-bottom: 15px;">
+                <div id="estimate_draft_note" hidden class="no-print" style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;margin-bottom:12px;font-size:13px;line-height:1.45">
+                    <strong>Отдельная смета</strong><br>Хранится в этом браузере. Сохраните адрес вкладки, чтобы вернуться к расчёту.
+                    <button id="estimate_draft_open" type="button" hidden onclick="app.openUfhPlan()" style="margin-top:8px;cursor:pointer;padding:8px 12px;border-radius:8px;background:var(--primary);color:white;border:none;font:inherit">План отдельной сметы</button>
+                </div>
                 <div class="mode-selector-tabs">
                     <button type="button" class="mode-tab active" id="mode_fast" onclick="app.toggleDetailedRooms(false, event)">По площади</button>
                     <button type="button" class="mode-tab" id="mode_pro" onclick="app.toggleDetailedRooms(true, event)">По комнатам</button>
@@ -4296,7 +4300,7 @@
 
 
     <aside id="plan-trial" class="no-print" aria-label="Пробная смета по плану">
-        <div><strong>Пробная смета по плану</strong><br>Проверьте комнаты и стоимость без изменений в текущем расчёте.</div>
+        <div><strong>Пробная смета по плану</strong><br>Проверьте комнаты и стоимость без изменений в текущем расчёте.<br><a href="index.html?draft=new" target="_blank" rel="noopener" style="font:inherit;text-decoration:underline;padding:0;color:var(--primary)">Новая отдельная смета</a></div>
         <button type="button" onclick="app.openUfhPlan(null,{trial:true});if(document.getElementById('ufhplan_overlay'))location.replace('#')">Проверить план</button>
         <a href="#" aria-label="Закрыть предложение пробной сметы">×</a>
     </aside>

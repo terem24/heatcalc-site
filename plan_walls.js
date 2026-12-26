@@ -34,7 +34,7 @@
     if (thickCache === null || now - thickAt > 2000) {
       thickAt = now; thickCache = 0.40;
       try {
-        var st = JSON.parse(localStorage.getItem('stout_save'));
+        var st = JSON.parse(localStorage.getItem(typeof planEstimateKey==='string' ? planEstimateKey : 'stout_save'));
         if (st && st.wallLayersEnabled && Array.isArray(st.wallLayers)) {
           var t = 0;
           st.wallLayers.forEach(function (l) { t += parseInt(l && l.thick, 10) || 0; });
@@ -2155,7 +2155,7 @@
   G.walls3d = function () {
     var heights = [2.7, 2.7];
     try {
-      var st = JSON.parse(localStorage.getItem('stout_save'));
+      var st = JSON.parse(localStorage.getItem(typeof planEstimateKey==='string' ? planEstimateKey : 'stout_save'));
       if (st && +st.h1 > 1.5) heights[0] = +st.h1;
       if (st && +st.h2 > 1.5) heights[1] = +st.h2;
     } catch (e) { }

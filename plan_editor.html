@@ -980,6 +980,9 @@ if (UFH_THEME) applyUfhTheme(UFH_THEME);
 })();
 
 // Данные: этажи с подложкой и зонами. Точки зон — в пикселях ИЗОБРАЖЕНИЯ.
+var planDraftId = new URLSearchParams(location.search).get('draft') || '';
+var planDraftSuffix = /^[a-f0-9]{32}$/.test(planDraftId) ? '_'+planDraftId : '';
+var planEstimateKey = 'stout_save'+planDraftSuffix, planTransferKey='floor_plans_v1'+planDraftSuffix;
 var planHost = null, showPlanEnvelope = false, freshPlanRead = false;
 try { if (UFH && window.parent !== window && window.parent.app && window.parent.app.reviewPlanTransfer) planHost=window.parent.app; } catch(e) {}
 function transferRows(f) {
@@ -1017,8 +1020,12 @@ var FIXT = {
 };
 
 try {
-  var saved = !planPreview && JSON.parse(localStorage.getItem('floor_plans_v1'));
-  if (saved && saved.floors && saved.floors.length) DATA = saved;
+  var saved = !planPreview && JSON.parse(localStorage.getItem(planTransferKey));
+  var owner = !planPreview && planHost && planHost.state && planHost.state.calc_id;
+  if (saved && saved.floors && saved.floors.length && (!owner || !saved.forCalc || String(saved.forCalc)===String(owner))) DATA = saved;
+  // У нового плана ещё нет записи в хранилище. Привязываем его сразу,
+  // до первой фоновой записи, чтобы другие сметы не подхватили чужой этаж.
+  if (owner) DATA.forCalc=owner;
 } catch (e) {}
 
 // ─── Подложки на сервере (plans.php на Beget) ──────────────────────────
@@ -1175,7 +1182,7 @@ ensureRadIds();
 // комнаты подробного расчёта калькулятора: имена и площади для привязки зон
 var roomNames = [], calcRooms = [];
 try {
-  var st = JSON.parse(localStorage.getItem('stout_save'));
+  var st = JSON.parse(localStorage.getItem(planEstimateKey));
   ((st && st.rooms) || []).forEach(function (r) {
     if (!r) return;
     var n = r.name || r.title;
@@ -1193,7 +1200,7 @@ try {
 // санузел и отмечать в нём каждый прибор руками не нужно.
 var calcWc = [];
 try {
-  var stw = JSON.parse(localStorage.getItem('stout_save'));
+  var stw = JSON.parse(localStorage.getItem(planEstimateKey));
   ((stw && stw.waterZones) || []).forEach(function (z) {
     if (!z || !z.name) return;
     calcWc.push({ id: (z.id != null ? z.id : null), name: z.name, kind: z.kind || (/кухн/i.test(z.name) ? 'kitchen' : 'wc'), fixtures: z.fixtures || {} });
@@ -6701,7 +6708,7 @@ function zoomStep(dir) { setZoom(Math.round((viewZoom + dir * 0.25) * 100) / 100
 // поэтому редактор и лист рисуют одно и то же.
 var UFH_STEP = [150, 150];
 try {
-  var _stp = JSON.parse(localStorage.getItem('stout_save'));
+  var _stp = JSON.parse(localStorage.getItem(planEstimateKey));
   if (_stp) { UFH_STEP[0] = +_stp.ufhStep1 || 150; UFH_STEP[1] = +_stp.ufhStep2 || 150; }
 } catch (e) {}
 // Деление петель — по длине трубы (предел 100 м, projectPlans.MAX_LOOP_M),
@@ -9119,7 +9126,7 @@ function writeLocal(keepImages) {
     return o;
   }) };
   try {
-    localStorage.setItem('floor_plans_v1', JSON.stringify(out));
+    localStorage.setItem(planTransferKey, JSON.stringify(out));
     return true;
   } catch (e) {
     return false;
@@ -9235,7 +9242,7 @@ function radBeamInfo() {
   var h = radHostApp();
   try { if (h && h.radBeamInfo) return h.radBeamInfo(); } catch (e) {}
   var st = {};
-  try { st = JSON.parse(localStorage.getItem('stout_save')) || {}; } catch (e) {}
+  try { st = JSON.parse(localStorage.getItem(planEstimateKey)) || {}; } catch (e) {}
   var auto = st.radBeamMode ? st.radBeamMode === 'auto' : !!st.radSharedBeams;
   return { mode: auto ? 'auto' : 'single', why: st.radConnectionScheme === 'tee' ? 'в тройниковой схеме коллектора нет' : '' };
 }
@@ -9250,7 +9257,7 @@ function radShareRooms() {
 function ufhRadRoutes(f, stepMm) {
   if (!window.projectPlans || !projectPlans.radRoutes || dragZ || dragC) return radCache.val;
   var tee = false;
-  try { tee = (JSON.parse(localStorage.getItem('stout_save')) || {}).radConnectionScheme === 'tee'; } catch (e) {}
+  try { tee = (JSON.parse(localStorage.getItem(planEstimateKey)) || {}).radConnectionScheme === 'tee'; } catch (e) {}
   var share = tee ? null : radShareRooms();
   var key = cur + '|' + stepMm + '|' + tee + '|' + JSON.stringify(share) + '|' + JSON.stringify([f.zones, f.rads, f.coll, f.radColl || null, f.openings || null]);
   if (radCache.key === key) return radCache.val;
@@ -9903,7 +9910,7 @@ var wzNextWarn = false;     // предупреждение перед «Дал�
 function waterWanted() {
   var w = DATA.floors[0].water;
   if (w && w.enable != null && w.touched) return !!w.enable;
-  try { return !!(JSON.parse(localStorage.getItem('stout_save')) || {}).water; } catch (e) { return false; }
+  try { return !!(JSON.parse(localStorage.getItem(planEstimateKey)) || {}).water; } catch (e) { return false; }
 }
 /**
  * Что должно быть отмечено на плане. scope: 'base' — котельная (нужна всегда); 'water' — кухня и санузел
@@ -10503,7 +10510,7 @@ function wwDefaultFixtures(first) {
 function wwInit() {
   var f0 = DATA.floors[0], w = f0.water, st = {};
   if (w && w.cards && wwSynced) return w;
-  try { st = JSON.parse(localStorage.getItem('stout_save')) || {}; } catch (e) {}
+  try { st = JSON.parse(localStorage.getItem(planEstimateKey)) || {}; } catch (e) {}
   DATA.floors.forEach(wwDistinctRooms);
   var old = w && w.cards ? w.cards : [];
   w = w && w.cards ? w : { visited: false, inp: null, coll: null, trunks: [] };
@@ -11389,7 +11396,7 @@ function wwBody() {
   w.visited = true; w.seen = true;
   if (!w.fresh) { w.fresh = 1; wwRefresh0(); }   // дальше — только по правкам (wwRefresh): полоска перерисовывается на каждый draw
   var P = wwPoints(w), C = wwColls(w);
-  var st = {}; try { st = JSON.parse(localStorage.getItem('stout_save')) || {}; } catch (e) {}
+  var st = {}; try { st = JSON.parse(localStorage.getItem(planEstimateKey)) || {}; } catch (e) {}
   var canRec = st.dhwSource !== 'electric';
   var B = function (fn, t, cls) { return '<button class="' + (cls || '') + '" onclick="' + fn + '">' + t + '</button>'; };
   var n = w.cards.filter(function (c) { return c.zone && wwRoomZone(c.fl, c.zone); }).length;
@@ -12547,7 +12554,7 @@ var _sv = saveAll;
 // подложки уезжают фоном и показывают себя в полоске шагов.
 saveAll = function () {
   var r = _sv();
-  try { savedOnce = !!localStorage.getItem('floor_plans_v1'); } catch (e) { savedOnce = false; }
+  try { savedOnce = !!localStorage.getItem(planTransferKey); } catch (e) { savedOnce = false; }
   updateGuide();
   return r;
 };
@@ -12628,13 +12635,13 @@ renderTabs(); draw(); renderZones();
 // мастер открыли с уже загруженным планом — тоже сразу на весь экран
 if (UFH && F().img && fsPref() !== '0') setTimeout(fsAuto, 0);
 </script>
-<script src="plan_walls.js?v=2.29"></script>
+<script src="plan_walls.js?v=2.30"></script>
 <script src="plan_revit.js?v=1.3"></script>
 <script src="plan_trace.js?v=1.10"></script>
 <script src="plan_fit.js?v=1.3"></script>
 <script src="plan_furniture.js?v=1.1"></script>
 <script src="weather_env.js?v=1.1"></script>
-<script src="plan_3d.js?v=1.52"></script>
+<script src="plan_3d.js?v=1.53"></script>
 <script src="boiler_wall.js?v=1.4"></script>
 <script src="plan_routes.js?v=1.0"></script>
 <script src="plan_walk.js?v=1.6"></script>
