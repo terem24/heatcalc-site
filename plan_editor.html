@@ -150,6 +150,7 @@
   .zone .namechips button.need { border-color: #d97706; color: #b45309; background: rgba(245,158,11,.16); font-weight: 600; }
   .boilerneed { margin: 0 0 6px; padding: 7px 10px; border-radius: 8px; border: 1px solid #d97706; border-left-width: 4px;
                 background: rgba(245,158,11,.14); font-size: 12.5px; line-height: 1.5; color: var(--text-main); }
+  .boilerneed select { display:block; width:100%; min-width:0; margin:5px 0; padding:5px; font-size:12px; color:var(--text-main); background:var(--surface); }
   .boilerneed b { color: #d97706; }
   .boilerneed button { margin-left: 4px; padding: 2px 9px; font-size: 12px; border-color: #d97706; cursor: pointer; }
   .namepick .grid button.need { border-color: #d97706; color: #b45309; background: rgba(245,158,11,.16); font-weight: 600; }
@@ -914,7 +915,7 @@
 </div>
 
 <script src="water_hydro.js?v=1.7"></script>
-<script src="project_plans.js?v=5.0"></script>
+<script src="project_plans.js?v=5.1"></script>
 <script>
 'use strict';
 // Доступ к проектированию. Своей авторизации у страницы нет, поэтому отметку
@@ -1489,6 +1490,7 @@ function applyPlanCanvas(c, later) {
   // Картинка новая — прежний файл на сервере к ней отношения не имеет;
   // имя появится заново после «Сохранить».
   f.imgFile = null;
+  delete f.boilerDeferred;
   f.w = c.width; f.h = c.height; f.pxPerM = 0; f.zones = []; delete f.roomMask; delete f.scaleSrc; delete f.scaleEstimate; delete f.reviewContours; delete f.skippedContours;
   if (UFH) { f.rads = []; delete f.coll; wzFresh[cur] = 1; }   // новый план — разметка с нуля
   delete imgFailed[cur];
@@ -3808,7 +3810,7 @@ function autoMarkAll() {
  *  смета считает трубу. */
 function zoneKindsOfRoom(r) {
   var out = [], nm = (r && r.name) || '';
-  if (/котельн|топочн|бойлерн/i.test(nm)) out.push('boiler');
+  if (projectPlans.boilerLabel(nm)==='boiler') out.push('boiler');
   // раскладке тёплого пола санузлы с приборами не нужны: в расчёте карточка
   // водоснабжения бывает и у кухни — она стала бы «Санузлом» с унитазом
   else if (!UFH && wcCardOf(nm)) out.push('wc');
@@ -4232,6 +4234,7 @@ function autoRooms() {
     cnt = { tp: made };
     missed = [];
   }
+  syncBoilerLabel();
   // Санузел подписан именем из расчёта — приборы по его карточке встают сами
   if (cnt.wc && fixAuto) refreshAutoFixtures();
   renderZones(); draw();
@@ -4642,7 +4645,7 @@ function loadOcrModule() {
   if (window.PlanOcr) return Promise.resolve();
   if (!ocrScriptP) ocrScriptP = new Promise(function (ok, err) {
     var s = document.createElement('script');
-    s.src = 'plan_ocr.js?v=1.19'; s.onload = ok;
+    s.src = 'plan_ocr.js?v=1.20'; s.onload = ok;
     s.onerror = function () { ocrScriptP = null; err(new Error('plan_ocr.js не загрузился')); };
     document.head.appendChild(s);
   });
@@ -8719,17 +8722,110 @@ function fillNameList(z) {
   dl.innerHTML = h;
 }
 
+// Название, назначение и тёплый пол хранятся отдельно. Не меняем площадь по подписи.
+function assignBoilerRoom(f,z,source) {
+  if (f !== DATA.floors[0] || !z || !z.pts || z.pts.length<3 || !f.zones.includes(z) || z.type==='cold' || hasBoilerZone()) return false;
+  var sig=JSON.stringify(z.pts);
+  if (z.type==='tp') {
+    var base=f.zones.find(function(q){return q.type==='room' && JSON.stringify(q.pts)===sig;});
+    if (!base) {
+      base=Object.assign({},z,{pts:JSON.parse(sig)});
+      f.zones.push(base);
+    }
+    z=base;
+  }
+  z.type='boiler';
+  z.boilerSource=source;
+  delete f.boilerDeferred;
+  if (!String(z.name||'').trim() || /^помещение\s*\d+$/i.test(z.name)) {
+    z.boilerOriginalName=z.name||'';
+    f.zones.forEach(function(q){if(JSON.stringify(q.pts)===sig) q.name='Котельная';});
+  }
+  return true;
+}
+function syncBoilerLabel() {
+  var f=DATA.floors[0];
+  if (!f || cur!==0) return false;
+  // Если исправили ошибочную подпись, снимается только автоматическая отметка.
+  var changed=false;
+  f.zones.forEach(function(z) {
+    if (z.type==='boiler' && z.boilerSource==='label' && projectPlans.boilerLabel(z.name)!=='boiler') {
+      z.type='room'; delete z.boilerSource; changed=true;
+    }
+  });
+  if (hasBoilerZone()) return changed;
+  var z=projectPlans.boilerZone(f);
+  return z ? assignBoilerRoom(f,z,'label') : changed;
+}
+function boilerChoices(f) {
+  var nums=roomNums(f);
+  return f.zones.map(function(z,i) {
+    if (z.type==='cold' || !z.pts || z.pts.length<3 || isTpCopy(f,z)) return null;
+    var name=String(z.name||'').trim();
+    return {i:i, n:nums[JSON.stringify(z.pts)], name:name,
+      possible:!!projectPlans.boilerLabel(name), m2:zoneM2(z).toFixed(2).replace('.',',')};
+  }).filter(Boolean).sort(function(a,b){return a.n-b.n;});
+}
+function renderBoilerChoice(box,f) {
+  if (!f.zones.length || cur!==0) return;
+  var marked=f.zones.find(function(z){return z.type==='boiler' && z.boilerSource==='confirmed';});
+  if (marked) {
+    var note=document.createElement('div');
+    note.className='boilerneed';
+    note.textContent='Котельная · № '+roomNums(f)[JSON.stringify(marked.pts)]+' · '+marked.name+' ';
+    var undo=document.createElement('button'); undo.type='button'; undo.textContent='Снять отметку';
+    undo.onclick=function(){
+      pushUndo('zones');
+      marked.type='room'; delete marked.boilerSource;
+      if (marked.boilerOriginalName!=null) {
+        var sig=JSON.stringify(marked.pts);
+        f.zones.forEach(function(q){if(JSON.stringify(q.pts)===sig) q.name=marked.boilerOriginalName;});
+        delete marked.boilerOriginalName;
+      }
+      renderZones(); draw(); updateGuide();
+    };
+    note.appendChild(undo); box.appendChild(note);
+    return;
+  }
+  if (hasBoilerZone() || projectPlans.boilerZone(f)) return;
+  var choices=boilerChoices(f), candidates=choices.filter(function(r){return r.possible;});
+  if (!choices.length) return;
+  var pick=candidates.length===1 ? candidates[0] : null;
+  var bn=document.createElement('div'); bn.className='boilerneed';
+  if (f.boilerDeferred) {
+    bn.innerHTML='Котельная пока не указана. <button type="button">Уточнить</button>';
+    bn.querySelector('button').onclick=function(){delete f.boilerDeferred; renderZones(); updateGuide();};
+  } else {
+    bn.innerHTML='<b>'+(pick ? 'Здесь находится котёл?' : 'Где находится котёл?')+'</b> '+
+      (pick ? 'Проверьте назначение комнаты.' : 'Нет однозначной подписи. Выберите комнату по номеру на плане.')+
+      '<select aria-label="Помещение для котельной"><option value="">Выберите комнату</option></select>'+
+      '<button type="button" class="go">Это котельная</button> <button type="button">Уточнить позже</button>';
+    var list=bn.querySelector('select'), buttons=bn.querySelectorAll('button');
+    choices.forEach(function(r){
+      list.add(new Option('№ '+r.n+' · '+(r.name || 'Без названия')+' · '+r.m2+' м²',String(r.i)));
+    });
+    if (pick) list.value=String(pick.i);
+    buttons[0].disabled=!list.value;
+    list.onchange=function(){buttons[0].disabled=!list.value;selZ=list.value ? Number(list.value) : -1;draw();};
+    function done(){
+      markNext=null; wzNextWarn=false; stepsHtml=''; renderZones(); draw(); updateGuide();
+    }
+    buttons[0].onclick=function(){
+      if (f!==F() || !list.value || hasBoilerZone()) return;
+      var z=f.zones[Number(list.value)];
+      pushUndo('zones');
+      if (assignBoilerRoom(f,z,'confirmed')) done();
+    };
+    buttons[1].onclick=function(){f.boilerDeferred=true;done();};
+  }
+  box.appendChild(bn);
+}
+
+
 function renderZonesUfh(box) {
   var f = F();
   RN_MAP = roomNums(f);
-  // котельная нужна всегда: пока не отмечена — первой строкой и крупно, с кнопкой «Отметить»
-  if (f.zones.length && reqRooms('base').some(function (r) { return !r.ok; })) {
-    var bn = document.createElement('div'); bn.className = 'boilerneed';
-    bn.innerHTML = '<b>Котельная — обязательно.</b> <span>Не отмечена на плане: без неё не собрать обвязку и компоновку.</span> ' +
-      '<button type="button" onclick="wzMark(\'boiler\')"' + (markNext === 'boiler' ? ' class="go"' : '') + '>' +
-      (markNext === 'boiler' ? 'Кликните комнату…' : 'Отметить') + '</button>';
-    box.appendChild(bn);
-  }
+  renderBoilerChoice(box, f);
   // строки — в порядке номеров (как кружки на плане); без номера («без обогрева») — в конце
   f.zones.map(function (z, i) { return { z: z, i: i, n: RN_MAP[JSON.stringify(z.pts)] || 1e9 }; })
     .sort(function (a, b) { return a.n - b.n || a.i - b.i; })
@@ -8777,6 +8873,9 @@ function renderZonesUfh(box) {
         inp.className = String(inp.value).trim() ? '' : 'noname'; inp.title = inp.value || 'Название комнаты';
         draw();
       };
+      inp.onchange = function () {
+        if (syncBoilerLabel() || z.type === 'boiler' || projectPlans.boilerLabel(z.name)) { renderZones(); draw(); updateGuide(); }
+      };
       d.appendChild(inp);
       // комната без названия: под строкой — кнопки с готовыми именами, одним нажатием
       if (!String(z.name || '').trim()) {
@@ -8793,7 +8892,7 @@ function renderZonesUfh(box) {
               ev.stopPropagation();
               pushUndo('zones');
               f.zones.forEach(function (q) { if (q === z || JSON.stringify(q.pts) === key) { q.name = nm; q.roomId = roomIdByName(nm); } });
-              renderZones(); draw(); updateGuide();
+              syncBoilerLabel(); renderZones(); draw(); updateGuide();
             };
             cw.appendChild(cbn);
           });
@@ -8921,7 +9020,7 @@ function boilerLookalike() {
   if (DATA.floors.some(function (fl) { return (fl.zones || []).some(function (z) { return z.type === 'boiler'; }); })) return null;
   var found = null;
   F().zones.forEach(function (z) {
-    if (!found && z.type !== 'boiler' && z.type !== 'cold' && /котельн/i.test(z.name || '')) found = z;
+    if (!found && z.type !== 'boiler' && z.type !== 'cold' && projectPlans.boilerLabel(z.name)==='boiler') found = z;
   });
   return found;
 }
@@ -9631,15 +9730,15 @@ function ufhBoilerSync(f) {
   if (first && !bz) { f.boilerKey = ''; return false; }       // запомнили: котельной нет — её появление будет переходом
   f.boilerKey = key;
   if (!bz) return false;
-  if (first && f.coll && !f.collAuto) return false;        // старый проект: котельная уже стояла, коллектор поставлен рукой — не трогаем
+  if (f.coll && !f.collAuto) return false;        // ручной выбор важнее автоматического
   var tz = (f.zones || []).filter(function (z) { return z.type === 'tp'; });
   var sx = 0, sy = 0, sa = 0;
   tz.forEach(function (z) { var a = Math.abs(area(z.pts)) || 1, c = centroid(z.pts); sx += c[0] * a; sy += c[1] * a; sa += a; });
   var C = sa ? [sx / sa, sy / sa] : centroid(bz.pts);
   var bp = projectPlans.wallSpot(f, bz, C, 0.16).p;
   if (tz.length) { f.coll = { x: Math.round(bp[0]), y: Math.round(bp[1]) }; delete f.collAng; f.collAuto = true; }
-  delete f.radColl; delete f.radCollAng;                     // коллектор радиаторов сам встанет у стены котельной
-  if (!first) hint('<span class=ok>Котельная отмечена — коллекторы перенесены к её стене.</span> Переставить можно мышью.');
+  // Поставленный вручную коллектор радиаторов сохраняет своё место.
+  if (!first) hint('<span class=ok>Котельная отмечена. Проверьте коллекторы.</span> Переставить можно мышью.');
   setTimeout(function () { renderZones(); draw(); }, 0);
   return true;
 }
@@ -9710,7 +9809,7 @@ function ufhAskName(z) {
   var inp = div.querySelector('input');
   var done = function (nm) {
     div.remove();
-    if (nm) { z.name = nm; z.roomId = roomIdByName(nm); if (/котельн/i.test(nm)) nameAsBoiler(z); }
+    if (nm) { z.name = nm; z.roomId = roomIdByName(nm); if (projectPlans.boilerLabel(nm)==='boiler' && !hasBoilerZone()) syncBoilerLabel(); }
     renderZones(); draw();
     var tpz = z.type === 'tp';
     hint(!z.name ? 'Комната без имени: в расчёт она добавится как «Помещение». Имя можно вписать в списке справа.'
@@ -9941,7 +10040,7 @@ function reqRooms(scope) {
   var ww = DATA.floors[0].water;
   var card = function (kind) { return !!(ww && ww.cards && ww.cards.some(function (c) { return c.kind === kind && c.zone && wwRoomZone(c.fl, c.zone); })); };
   var L = [];
-  if (scope !== 'water') L.push({ key: 'boiler', label: 'Котельная', ok: has(function (z) { return z.type === 'boiler' || /котельн/i.test(z.name || ''); }) });
+  if (scope !== 'water') L.push({ key: 'boiler', label: 'Котельная', ok: !!projectPlans.boilerZone(DATA.floors[0]) || hasBoilerZone() });
   if (scope === 'water' || (scope === 'all' && waterWanted())) {
     L.push({ key: 'wc', label: 'Санузел', ok: card('wc') });
     L.push({ key: 'kitchen', label: 'Кухня', ok: card('kitchen') });
@@ -9953,6 +10052,7 @@ function reqHtml(scope, always) {
   if (!L.length || (!miss.length && !always)) return '';
   var h = '<div style="margin-top:8px;font-size:12.5px;line-height:1.9"><b>Отметьте на плане:</b> ';
   L.forEach(function (r) {
+    if (r.key==='boiler' && !r.ok && DATA.floors[0].boilerDeferred) { h += '<span>Назначение котельной отложено</span>'; return; }
     h += r.ok ? '<span style="color:#16a34a;margin-right:12px">✓ ' + r.label + '</span>'
       : '<span style="margin-right:12px"><span style="color:#d97706">✕ ' + r.label + '</span> <button onclick="wzMark(\'' + r.key + '\')"' + (markNext === r.key ? ' class="go"' : '') + '>' +
         (markNext === r.key ? 'Кликните комнату…' : 'Отметить') + '</button></span>';
@@ -9977,6 +10077,7 @@ function nameAsBoiler(z) {
 function wzMarkApply(zi) {
   var f = F(), z = f.zones[zi], key = markNext;
   if (!z || z.type === 'cold') return;
+  if (key === 'boiler' && (cur !== 0 || hasBoilerZone())) { markNext=null; hint('Проверьте котельную на первом этаже.'); return; }
   var base = REQ_NAMES[key], used = {};
   DATA.floors.forEach(function (fl) { (fl.zones || []).forEach(function (q) { if (q !== z && q.name) used[String(q.name).trim().toLowerCase()] = 1; }); });
   var nm = base, k = 2;
@@ -9985,7 +10086,7 @@ function wzMarkApply(zi) {
   pushUndo('zones');
   var pk = JSON.stringify(z.pts);
   f.zones.forEach(function (q) { if (q === z || JSON.stringify(q.pts) === pk) { q.name = nm; q.roomId = roomIdByName(nm); } });
-  if (key === 'boiler') nameAsBoiler(z);
+  if (key === 'boiler') { delete f.boilerDeferred; nameAsBoiler(z); }
   markNext = null; wzNextWarn = false;
   // на шаге «Санузлы и вода» отмеченная комната сразу становится санузлом / кухней с приборами
   if (key !== 'boiler' && wwLayer() === 'water') { var w0 = wwInit(); if (wwCardIdx(w0, cur, z) < 0) wwToggleRoom(zi); }
@@ -10002,6 +10103,7 @@ function wzNext() {
   // с шага «Комнаты» не уходим молча, пока на плане нет котельной, санузла и кухни: сначала спрашиваем, второе нажатие — пропустить
   if (c === 'rooms' || c === 'water') {
     var miss = reqRooms(c === 'rooms' ? 'base' : 'water').filter(function (r) { return !r.ok; });
+    if (c==='rooms' && DATA.floors[0].boilerDeferred) miss=miss.filter(function(r){return r.key!=='boiler';});
     if (miss.length && !wzNextWarn) {
       wzNextWarn = true;
       hint('<b style="color:#d97706">Не отмечено на плане: ' + miss.map(function (r) { return r.label.toLowerCase(); }).join(', ') +
@@ -10568,10 +10670,10 @@ function wwPoints(w) {
       if (bf < 0 && z.type === 'boiler' && z.pts && z.pts.length > 2) { bf = i; bz = z; }
     });
   });
-  if (!bz) DATA.floors.some(function(f,i){
-    var z=(f.zones||[]).find(function(z){return z.type!=='cold' && /^котельная$/i.test(String(z.name||'').trim()) && z.pts && z.pts.length>2;});
-    if (z) {bf=i;bz=z;return true;}
-  });
+  if (!bz && DATA.floors[0]) {
+    bz=projectPlans.boilerZone(DATA.floors[0]);
+    if (bz) bf=0;
+  }
   var inp = w.inp || null, coll = w.coll || null;
   if (!inp && bz) { var c = centroid(bz.pts); inp = { fl: bf, x: Math.round(c[0]), y: Math.round(c[1]), auto: true }; }
   if (!coll && inp) {

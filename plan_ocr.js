@@ -560,7 +560,7 @@
   function roomWord(text) {
     var word=text.toLowerCase().replace(/[\s-]/g,'');
     if (!/^[а-яё]{4,24}$/.test(word)) return '';
-    var matches='холл кухня санузел кладовая кладовка гостиная детская спальня гараж коридор тамбур ванная кабинет котельная техпомещение крыльцо терраса балкон лоджия веранда лестница'.split(' ').filter(function(name){
+    var matches='холл кухня санузел кладовая кладовка гостиная детская спальня гараж коридор тамбур ванная кабинет котельная топочная бойлерная теплогенераторная техпомещение крыльцо терраса балкон лоджия веранда лестница'.split(' ').filter(function(name){
       var limit=word.length>=10 ? 2 : word.length>=6 ? 1 : 0;
       if (Math.abs(word.length-name.length)>limit) return false;
       var prev=Array.from({length:name.length+1},function(_,i){return i;});
@@ -635,7 +635,7 @@
       if (Number.isInteger(m2) && m2>=10 && !/[.,]/.test(label.text) && Math.abs(m2/10/actual-1)<0.09) m2/=10;
       if (!(m2>=0.9 && m2<=300) || Math.abs(m2/actual-1)>0.10) return;
       r.suggest=m2;
-      if (names[0].conf>=70 && /^(холл|кухня|санузел|кладовая|кладовка|гостиная|детская|спальня|гараж|коридор|тамбур|ванная|кабинет|котельная)$/i.test(names[0].text))
+      if (names[0].conf>=70 && /^(холл|кухня|санузел|кладовая|кладовка|гостиная|детская|спальня|гараж|коридор|тамбур|ванная|кабинет|котельная|топочная|бойлерная|теплогенераторная|техпомещение)$/i.test(names[0].text))
         r.name=names[0].text;
       reliable++;
     });

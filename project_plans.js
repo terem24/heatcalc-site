@@ -2490,11 +2490,21 @@
  
  
  
-  var BOILER_NAME = /котельн|топочн|бойлерн/i;
+  
+  
+  function boilerLabel(name) {
+    var n=String(name || '').toLowerCase().replace(/ё/g,'е').trim()
+      .replace(/^(?:№\s*)?\d+(?:\.\d+)*[.)\s-]+/,'').replace(/\s+/g,' ');
+    if (/^(?:котельная|топочная|бойлерная|котловая|теплогенераторная)(?:$|[\s,./(-])/.test(n)) return 'boiler';
+    if (/^(?:тех(?:ническое)?\.?\s*пом(?:ещение|\.)?|тех(?:ническая)?\.?\s*комната|тепловой пункт|узел отопления|итп)(?:$|[\s,./(-])/.test(n)) return 'possible';
+    return '';
+  }
   function boilerZone(f) {
     var zs = (f.zones || []).filter(function (z) { return z && z.pts && z.pts.length > 2 && z.type !== 'cold'; });
-    return zs.filter(function (z) { return z.type === 'boiler'; })[0] ||
-      zs.filter(function (z) { return BOILER_NAME.test(z.name || ''); })[0] || null;
+    var assigned=zs.find(function(z){return z.type==='boiler';});
+    if (assigned) return assigned;
+    var labels=zs.filter(function(z){return boilerLabel(z.name)==='boiler';});
+    return labels.length && labels.every(function(z){return JSON.stringify(z.pts)===JSON.stringify(labels[0].pts);}) ? labels[0] : null;
   }
 
    
@@ -5332,7 +5342,7 @@
   window.projectPlans = { sheets: sheets, waterSheets: waterSheets, iso3dSheets: iso3dSheets,
     boilerRoom: boilerRoom,
     floorLoops: floorLoops, loopRows: loopRows, leadPairs: leadPairs, num1: num1, ufhView: ufhView, waterView: waterView, fixGlyph: fixGlyph, routePipes: routePipes, wvFixtures: wvFixtures, radRoutes: radRoutes,
-    radCollector: radCollector, boilerZone: boilerZone, wallSpot: wallSpot,
+    radCollector: radCollector, boilerZone: boilerZone, boilerLabel: boilerLabel, wallSpot: wallSpot,
     snapCollector: snapCollector, collAngle: collAngle, angFromNormal: angFromNormal, roomAround: roomAround,
     radConnSide: radConnSide, radSideOfModel: radSideOfModel,
     contourGuide: contourGuide, offsetOrtho: offsetOrtho,
