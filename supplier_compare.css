@@ -1,0 +1,41 @@
+#quote_review #qr_buy:before {
+    width:14px; height:12px; border:1.6px solid; border-top:4px double; border-radius:3px;
+}
+dialog.buy {width:min(820px,96vw); overflow-wrap:anywhere; font-variant-numeric:tabular-nums}
+.buy .qr-body {background:var(--soft)}
+.buy :is(h3,p) {margin:10px 0; color:inherit; font:inherit}
+.buy h3 {font-weight:700; font-size:17px}
+.buy small, .buy p {display:block; font-size:13px; font-weight:400; color:var(--muted)}
+.buy .buy-note, .buy [role=alert] {color:#963d0d}
+.buy a {color:#16549e; font-weight:600; text-decoration:underline; text-underline-offset:3px; font-size:13px}
+.buy-flex,.buy-actions,.buy-line {display:flex; align-items:center; flex-wrap:wrap; gap:9px 14px; justify-content:space-between}
+.buy-flex>* {max-width:100%}
+.buy-actions {justify-content:flex-start; margin:12px 0 2px; gap:8px 10px}
+.buy-card {padding:16px; margin:12px 0; border-radius:14px; border:1px solid var(--line); background:var(--paper)}
+.buy-ref {border-color:#a6c8f4; margin-bottom:22px}
+.buy-card strong {font-size:16px}
+.buy-card em {font:600 12px system-ui; display:inline-block; padding:4px 8px; border-radius:6px; margin-left:6px; color:#066247; background:#daf6ed}
+.buy-total {font-size:19px; font-weight:700; text-align:right}
+.buy-stock {height:5px; background:#e2e8f1; margin:14px 0 7px; border-radius:6px; overflow:hidden}
+.buy-stock span {display:block; height:100%; background:#098468}
+.buy summary {cursor:pointer; color:#16549e; font-weight:600; padding:6px 0}
+.buy-line {padding:10px 0; border-top:1px solid var(--line); font-size:13px}
+.buy-line>div:first-of-type {flex:1 1 200px}
+.buy-form {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
+.buy-wide {grid-column:1/-1}
+.buy label {font:600 13px/1.5 system-ui; display:block; margin:0; color:var(--ink)}
+.buy :is(input:not([type=checkbox]),textarea,select) {
+    display:block; width:100%; padding:9px 10px; color:var(--ink); background:var(--paper);
+    border:1px solid #becde1; border-radius:8px; font:14px/1.4 system-ui; height:auto; margin:4px 0;
+}
+.buy textarea {resize:vertical; min-height:110px}
+.buy .buy-flex select {width:auto}
+.buy input[type=checkbox] {width:17px; height:17px; vertical-align:middle; accent-color:#165ab6; cursor:pointer}
+@media (max-width:620px) {
+    .buy-form {grid-template-columns:1fr}
+    .buy-card {padding:12px}
+    .buy-total {text-align:left}
+    .buy :is(input:not([type=checkbox]),textarea,select) {font-size:16px}
+    .buy-line>div:first-of-type {flex-basis:160px}
+    .buy .buy-actions button {padding:9px 10px}
+}
