@@ -112,6 +112,43 @@
             missingCost:missing.every(r => r.price != null) ? sum(missing,'missingCost') : null};
     }
 
+    
+    
+    function splitPurchase(reference, sellers, estimate = false) {
+        const groups = new Map(), pending = [], selected = [];
+        const ordered = [reference, ...sellers.slice().sort((a,b) => a.name.localeCompare(b.name,'ru'))];
+        for (const [i, base] of reference.lines.entries()) {
+            let best, shop;
+            for (const d of ordered) {
+                const r = d.lines[i];
+                if (!r?.sku || r.sku !== base.sku || r.unit !== base.unit || r.q !== base.q ||
+                    r.ambiguous || r.review || r.total == null || (r.old && !(estimate && d === reference)) ||
+                    (r.shortage !== 0 && !(estimate && r.shortage == null))) continue;
+                if (!best || r.total < best.total ||
+                    (r.total === best.total && best.shortage == null && r.shortage === 0)) {
+                    shop = d;
+                    best = r;
+                }
+            }
+            if (!best) { pending.push(base); continue; }
+            const comparable = base.total != null && (!base.old || estimate);
+            const line = {...best, refTotal:comparable ? base.total : null,
+                saving:comparable ? money(base.total - best.total) : null, refOld:base.old && comparable};
+            if (!groups.has(shop.id)) groups.set(shop.id,{shop, lines:[]});
+            groups.get(shop.id).lines.push(line);
+            selected.push(line);
+        }
+        const compared = selected.filter(r => r.saving != null);
+        const refTotal = compared.length ? sum(compared,'refTotal') : null;
+        const total = compared.length ? sum(compared,'total') : null;
+        return {groups:[...groups.values()].map(g => ({...g, total:sum(g.lines,'total'),
+                saving:g.lines.some(r => r.saving != null) ? sum(g.lines,'saving') : null})),
+            pending, count:selected.length, purchase:selected.length ? sum(selected,'total') : null,
+            compared:compared.length, refTotal, total, saving:compared.length ? money(refTotal - total) : null,
+            checkStock:selected.filter(r => r.shortage == null).length,
+            outdated:compared.filter(r => r.refOld).length};
+    }
+
     function rank(list, sort) {
         const byPrice = (a,b) => Number(b.comparable) - Number(a.comparable) ||
             Number(b.complete) - Number(a.complete) || b.priced - a.priced ||
@@ -176,7 +213,7 @@
 
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = {basket, catalogIndex, parsePrices, quote, rank, matches, requestText, isAdmin,
-            onlineHost,siteQuote,onlineShops};
+            onlineHost,siteQuote,onlineShops,splitPurchase};
         return;
     }
 
@@ -296,7 +333,8 @@
             return saved.concat(onlineShops(directory,saved,brand,region));
         };
         const live = new Map(), units = new Map(rows.map(r => [r.sku,r.unit]));
-        const codes = rows.filter(r => !r.ambiguous && /^[SR][A-Z]{2}-\d{4,5}-\d{5,8}$/.test(r.sku)).map(r => r.sku);
+        const codes = rows.filter(r => !r.ambiguous && (index.has(r.sku) || /^[SR][A-Z]{2}-\d{4,5}-\d{5,8}$/.test(r.sku)) &&
+            /^(?=[A-Z0-9-]{5,32}$)(?=.*[0-9])[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(r.sku)).map(r => r.sku);
         let run = null, progress = '';
         function updateProgress(text) {
             progress = text;
@@ -319,8 +357,8 @@
                 }
                 const hosts = [...new Set(sellers().filter(d => matches(d,brand,region))
                     .map(d => onlineHost(d.site)).filter(Boolean))].sort((a,b) =>
-                        Number(['santehprofi.spb.ru','termonline.ru'].includes(a)) -
-                        Number(['santehprofi.spb.ru','termonline.ru'].includes(b)));
+                        Number(['santehprofi.spb.ru','santehmaster.ru','termonline.ru'].includes(a)) -
+                        Number(['santehprofi.spb.ru','santehmaster.ru','termonline.ru'].includes(b)));
                 if (!hosts.length) {
                     updateProgress(errors.length ? 'Справочник недоступен. Проверьте подключение серверной функции.' :
                         'Для этого региона нет подключённых сайтов. Можно добавить поставщика по адресу сайта.');
@@ -329,7 +367,7 @@
                 const report = () => updateProgress(`Проверено ${done} из ${hosts.length * codes.length} · найдено цен ${hits}`);
                 report();
                 if (page === 'compare') compare();
-                for (const host of hosts) {
+                async function scan(host) {
                     if (!current()) return;
                     const dataBySku = Object.create(null);
                     live.set(host,dataBySku);
@@ -353,6 +391,12 @@
                         }
                     } catch { errors.push(host); }
                 }
+                
+                const queue = hosts.slice();
+                async function worker() {
+                    while (current() && queue.length) await scan(queue.shift());
+                }
+                await Promise.all([worker(),worker()]);
                 if (current()) updateProgress(`Проверено ${done} из ${hosts.length * codes.length} · найдено цен ${hits}` +
                     (errors.length ? '. Недоступно — ' + errors.join(', ') : ''));
             } catch {
@@ -436,11 +480,62 @@
                 ${d.network && !edits[d.id] ? action('hide','Скрыть',d.id) : ''}</div></article>`;
         }
 
+        let plan, estimate = false;
+        function difference(value) {
+            if (value == null) return 'Нет сопоставимой цены';
+            if (!value) return 'По цене Терема';
+            return (value > 0 ? 'Экономия ' : 'Дороже на ') + rub(Math.abs(value));
+        }
+        function planCard(all) {
+            plan = splitPurchase(baseline, all, estimate);
+            const p = plan;
+            const percent = p.refTotal && p.saving ?
+                ' · ' + fmt(Math.round(Math.abs(p.saving) / p.refTotal * 1000) / 10) + '%' : '';
+            return `<article class="buy-card buy-plan" data-shop="split">
+                <div class="buy-flex"><strong>Сборная закупка</strong>
+                    <div class="buy-total">${rub(p.purchase)}
+                    <small>Подобрано ${p.count} из ${rows.length} · магазинов ${p.groups.length}</small></div></div>
+                <div class="buy-balance ${p.saving > 0 ? 'buy-positive' : ''}">
+                    <b>${difference(p.saving)}${percent}</b>
+                    ${p.compared ? '<small>Сравнили ' + p.compared + ' из ' + rows.length +
+                        ' поз. · Терем Онлайн ' + rub(p.refTotal) + ' → сборная закупка ' + rub(p.total) + '</small>' : ''}
+                    ${p.count > p.compared ? '<small>Без свежей цены Терема · ' + (p.count - p.compared) + ' поз. вне сравнения</small>' : ''}
+                </div>
+                <label><input id="buy-estimate" type="checkbox" ${estimate ? 'checked' : ''}>
+                    Предварительно учесть неизвестное наличие и старые цены Терема</label>
+                <p>${run ? 'Поиск продолжается. ' : ''}По каждой позиции берём минимальную цену за всё количество среди магазинов региона и Терема. Без доставки. При равной цене и наличии оставляем у Терема.</p>
+                ${p.checkStock || p.outdated ? '<p class="buy-note">Предварительная оценка. Уточнить наличие · ' +
+                    p.checkStock + ' поз. Устаревшие цены Терема · ' + p.outdated + ' поз.</p>' : ''}
+                ${p.groups.map(({shop,lines,total,saving},i) =>
+                    `<details data-part="${i}"><summary>${esc(shop.name)} · ${lines.length} поз. · ${rub(total)}
+                        <small>${difference(saving)}</small></summary></details>`).join('')}
+                ${p.pending.length ? '<details data-part="pending"><summary>Осталось подобрать · ' + p.pending.length +
+                    '</summary><p>Нет подходящего предложения на всё количество. Ниже данные Терема для сверки.</p></details>' : ''}
+            </article>`;
+        }
+
+
         let baseline;
         const sections = [];
         body.addEventListener('toggle', e => {
             const el = e.target;
-            if (!el.open || !el.hasAttribute('data-list') || !body.contains(el)) return;
+            if (!el.open || !body.contains(el)) return;
+            if (el.hasAttribute('data-part')) {
+                const part = el.dataset.part;
+                el.removeAttribute('data-part');
+                if (part === 'pending') {
+                    el.insertAdjacentHTML('beforeend', plan.pending.map(r => detail(r,true)).join(''));
+                    return;
+                }
+                const {shop,lines} = plan.groups[part];
+                el.insertAdjacentHTML('beforeend', lines.map(r => detail(r,shop.id === 'terem') +
+                    '<small class="buy-diff">' + (r.refTotal == null ? 'Нет свежей цены Терема' :
+                    'Терем ' + rub(r.refTotal) + (r.refOld ? ' (проверить цену)' : '') + ' · ' + difference(r.saving)) +
+                    '</small>').join('') + '<div class="buy-actions">' +
+                    action('part-request','Запросить счёт на эти позиции',part,'qr-primary') + link(shop) + '</div>');
+                return;
+            }
+            if (!el.hasAttribute('data-list')) return;
             const {subset,ref} = sections[el.dataset.list];
             el.removeAttribute('data-list');
             el.insertAdjacentHTML('beforeend', subset.map(r => detail(r, ref)).join(''));
@@ -452,8 +547,8 @@
             page = 'compare';
             sections.length = 0;
             baseline = offer(local(reference));
-            const list = rank(sellers().filter(d => matches(d,brand,region)).map(offer)
-                .filter(d => !full || d.available === rows.length), sort);
+            const all = sellers().filter(d => matches(d,brand,region)).map(offer);
+            const list = rank(all.filter(d => !full || d.available === rows.length), sort);
             const winners = {price:Math.min(...list.filter(d => d.comparable).map(d => d.total)),
                 stock:Math.max(...list.map(d => d.available))};
             const regions = new Set([region, ...sellers().flatMap(d => d.regions), ...directory.flatMap(d => d.regions)]);
@@ -466,10 +561,11 @@
                 <div class="buy-actions">${run ? action('stop','Остановить поиск') :
                     region && codes.length ? action('refresh','Найти цены на сайтах','','qr-primary') : ''}
                     <small role="status" id="buy-progress">${esc(progress)}</small></div>
-                <p>${!codes.length ? 'В смете нет поддерживаемых артикулов STOUT и ROMMER.' :
+                <p>${!codes.length ? 'В смете нет поддерживаемых артикулов.' :
                     'Автопоиск по артикулу. Показаны цены и наличие на сайте сети, остаток в выбранном филиале уточняйте. Свежие ручные цены имеют приоритет.'}</p>
                 ${warning ? '<p class="buy-note">' + esc(warning) + '</p>' : ''}
                 ${card(baseline, true, {})}
+                ${planCard(all)}
                 <div class="buy-flex"><h3>Поставщики · ${list.length}</h3>
                 <select id="buy-sort" aria-label="Сортировка">${choose('price','Сначала дешевле',sort) + choose('stock','Больше в наличии',sort)}</select>
                 <label><input id="buy-full" type="checkbox" ${full ? 'checked' : ''}> Всё в наличии</label></div>
@@ -483,6 +579,7 @@
             };
             body.querySelector('#buy-sort').onchange = e => {sort = e.target.value; compare();};
             body.querySelector('#buy-full').onchange = e => {full = e.target.checked; compare();};
+            body.querySelector('#buy-estimate').onchange = e => {estimate = e.target.checked; compare();};
             for (const el of body.querySelectorAll('details')) {
                 if (open.some(([key,title]) => key === el.closest('article').dataset.shop &&
                     el.querySelector('summary').textContent.split(' · ')[0] === title)) el.open = true;
@@ -595,9 +692,9 @@
             };
         }
 
-        function request(d) {
+        function request(d, subset = rows) {
             page = 'request';
-            const text = requestText(rows, region);
+            const text = requestText(subset, region);
             const email = emailOk(d.email) ? d.email : '';
             const mail = 'mailto:' + email + '?subject=' + encodeURIComponent('Запрос счёта на оборудование') + '&body=';
             const inline = mail.length + encodeURIComponent(text).length <= 1800;
@@ -650,8 +747,13 @@
                     return;
                 case 'hide': if (save(key,{...d, hidden:true})) page === 'compare' ? compare() : manage(); return;
                 case 'request': request(d); break;
+                case 'part-request': {
+                    const group = plan.groups[key];
+                    request(group.shop,group.lines);
+                    break;
+                }
                 case 'share':
-                    try { await navigator.share({title:'Запрос счёта', text:requestText(rows, region)}); }
+                    try { await navigator.share({title:'Запрос счёта', text:body.querySelector('textarea').value}); }
                     catch (err) { if (err.name !== 'AbortError') el.textContent = 'Недоступно · скопируйте запрос'; }
                     return;
                 case 'ozon': ozon(); break;

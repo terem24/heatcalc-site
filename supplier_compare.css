@@ -13,6 +13,13 @@ dialog.buy {width:min(820px,96vw); overflow-wrap:anywhere; font-variant-numeric:
 .buy-actions {justify-content:flex-start; margin:12px 0 2px; gap:8px 10px}
 .buy-card {padding:16px; margin:12px 0; border-radius:14px; border:1px solid var(--line); background:var(--paper)}
 .buy-ref {border-color:#a6c8f4; margin-bottom:22px}
+.buy-plan {border-color:#78bba8}
+.buy-balance {margin:12px 0; padding:12px; background:var(--soft); border-radius:9px}
+.buy-balance b {font-size:18px}
+.buy-positive b {color:#087456}
+.buy-plan details {border-top:1px solid var(--line); padding:4px 0}
+.buy-plan summary small {margin-top:3px}
+.buy .buy-diff {font-weight:600; color:var(--ink); margin:0 0 10px}
 .buy-card strong {font-size:16px}
 .buy-card em {font:600 12px system-ui; display:inline-block; padding:4px 8px; border-radius:6px; margin-left:6px; color:#066247; background:#daf6ed}
 .buy-total {font-size:19px; font-weight:700; text-align:right}
