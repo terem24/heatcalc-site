@@ -96,10 +96,11 @@
             const price = Number.isFinite(o.price) && o.price > 0 ? o.price : null;
             const old = !fresh(o.date);
             const stock = old ? null : o.stock;
+            const orderQty = o.orderQty || r.q;
             const shortage = stock === true ? 0 : Number.isFinite(stock) && stock >= 0 ?
-                Math.max(0, Math.round((r.q - stock) * 1e6) / 1e6) : null;
-            return {...r, price, old, date:o.date, stock, shortage, source:o.source, review:o.review, note:o.note,
-                total:price == null ? null : money(price * r.q),
+                Math.max(0, Math.round((orderQty - stock) * 1e6) / 1e6) : null;
+            return {...r, orderQty, price, old, date:o.date, stock, shortage, source:o.source, review:o.review, note:o.note,
+                total:price == null ? null : money(price * orderQty),
                 missingCost:price == null || shortage == null ? null : money(price * shortage)};
         });
         const missing = lines.filter(r => r.shortage > 0);
@@ -254,12 +255,13 @@
     function requestText(rows, region, pickup = false) {
         return 'Прошу подтвердить цену, наличие и срок поставки. Регион — ' + (region || 'уточняется') +
             (pickup ? '. Самовывоз. Укажите адрес и время выдачи.' : '. Доставку укажите отдельно.') + '\r\n\r\n' + rows.map(r =>
-                [r.sku, r.name, quantity(r)].filter(Boolean).join(' · ').replace(/[\r\n]+/g,' ')).join('\r\n');
+                [r.sku, r.name, quantity({...r,q:r.orderQty || r.q})].filter(Boolean).join(' · ').replace(/[\r\n]+/g,' ')).join('\r\n');
     }
     function quantity(r) {
         return fmt(r.q) + ' ' + r.unit + (r.factor > 1 ? ' (' + fmt(r.q / r.factor) + ' × ' + r.factor + ' м)' : '');
     }
 
+    const TEREM = 'www.teremonline.ru'; 
     const onlineHosts = ['akvalink.ru','www.proteplo-spb.ru','100sistem.ru','santehmaster.ru','teplo3000.spb.ru',
         'domsistems.ru','santehprofi.spb.ru','termonline.ru','bigms.ru','santehmarket.ru','fabrikatepla.online'];
     function onlineHost(site) {
@@ -272,12 +274,18 @@
         } catch {   }
         return '';
     }
-    function siteQuote(item, unit, host) {
-        if (!item || !host || onlineHost(item.url) !== host || !item.url.startsWith('https://') ||
+    function siteQuote(item, unit, host, qty) {
+        if (!item || !host || typeof item.url !== 'string' || !item.url.startsWith('https://') ||
+            (host === TEREM ? !item.url.startsWith('https://' + TEREM + '/product/') : onlineHost(item.url) !== host) ||
             !(Number.isFinite(item.price) && item.price > 0) || !fresh(item.date)) return;
         const source = item.url;
         if (!item.unit || norm(unit).replace(/\.$/,'') !== norm(item.unit))
             return {source,review:item.price,note:'Сверьте единицу продажи',date:item.date};
+        if (host === TEREM && item.multiple > 1 && qty > 0) {
+            const orderQty = Math.ceil(qty/item.multiple - 1e-9)*item.multiple;
+            if (orderQty > qty + 1e-6) return {...item,source,orderQty,
+                note:item.note + ' · к покупке ' + fmt(orderQty) + ' ' + unit + ' с учётом кратности'};
+        }
         return {...item,source};
     }
     function onlineShops(directory, existing, brand, region) {
@@ -416,9 +424,11 @@
             const saved = savedSellers();
             return saved.concat(onlineShops(directory,saved,brand,region));
         };
-        const live = new Map(), units = new Map(rows.map(r => [r.sku,r.unit]));
+        const live = new Map(), byCode = new Map(rows.map(r => [r.sku,r]));
+        const priority = sku => !fresh(index.get(sku)?.date) ? 0 : index.get(sku)?.stock == null ? 1 : 2;
         const codes = rows.filter(r => !r.ambiguous && (index.has(r.sku) || /^[SR][A-Z]{2}-\d{4,5}-\d{5,8}$/.test(r.sku)) &&
-            /^(?=[A-Z0-9-]{5,32}$)(?=.*[0-9])[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(r.sku)).map(r => r.sku);
+            /^(?=[A-Z0-9-]{5,32}$)(?=.*[0-9])[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(r.sku)).map(r => r.sku)
+            .sort((a,b) => priority(a)-priority(b));
         let run = null, progress = '';
         function updateProgress(text) {
             progress = text;
@@ -443,11 +453,7 @@
                     .map(d => onlineHost(d.site)).filter(Boolean))].sort((a,b) =>
                         Number(['santehprofi.spb.ru','santehmaster.ru','termonline.ru'].includes(a)) -
                         Number(['santehprofi.spb.ru','santehmaster.ru','termonline.ru'].includes(b)));
-                if (!hosts.length) {
-                    updateProgress(errors.length ? 'Справочник недоступен. Проверьте подключение серверной функции.' :
-                        'Для этого региона нет подключённых сайтов. Можно добавить поставщика по адресу сайта.');
-                    return;
-                }
+                hosts.unshift(TEREM);
                 const report = () => updateProgress(`Проверено ${done} из ${hosts.length * codes.length} · найдено цен ${hits}`);
                 report();
                 if (page === 'compare') compare();
@@ -455,16 +461,27 @@
                     if (!current()) return;
                     const dataBySku = Object.create(null);
                     live.set(host,dataBySku);
-                    let offset = 0;
+                    let offset = 0, failures = 0;
                     try {
                         while (current() && offset < codes.length) {
                             const batch = codes.slice(offset,offset+150);
                             const {data,error} = await supplierRequest({action:'prices',host,codes:batch});
                             if (!current()) return;
                             if (error || !Number.isInteger(data?.processed) || data.processed <= 0 ||
-                                data.processed > batch.length || !data.items) throw Error();
+                                data.processed > batch.length || !data.items) {
+                                if (++failures === 1) {
+                                    await new Promise(resolve => setTimeout(resolve,1500));
+                                    continue;
+                                }
+                                if (!errors.includes(host)) errors.push(host);
+                                if (failures >= 4) return;
+                                offset++;
+                                continue;
+                            }
+                            failures = 0;
                             for (const sku of batch.slice(0,data.processed)) {
-                                const result = siteQuote(data.items[sku],units.get(sku),host);
+                                const row = byCode.get(sku);
+                                const result = siteQuote(data.items[sku],row.unit,host,row.q);
                                 if (result) {dataBySku[sku] = result; hits++;}
                             }
                             done += data.processed;
@@ -473,7 +490,7 @@
                             if (page === 'compare' && !body.querySelector('details[open]') &&
                                 !body.contains(document.activeElement)) compare();
                         }
-                    } catch { errors.push(host); }
+                    } catch { if (!errors.includes(host)) errors.push(host); }
                 }
                 
                 const queue = hosts.slice();
@@ -504,7 +521,7 @@
 
         function offer(d) {
             const ref = d.id === 'terem';
-            const host = onlineHost(d.site);
+            const host = ref ? TEREM : onlineHost(d.site);
             const key = d.priceKey && keys.includes(d.priceKey) && d.priceKey;
             const list = key && app.distPriceData(key), overrides = list && app.distOverrides(key);
             const q = quote(rows, sku => {
@@ -525,8 +542,8 @@
                 'Не хватает ' + fmt(r.shortage) + ' ' + r.unit + ' · ' + rub(r.missingCost);
             return `<div class="buy-line">${rowLabel(r)}
                 <div>${r.review ? 'На сайте ' + rub(r.review) + ' · вне суммы' :
-                    r.price == null ? 'Нет цены' : rub(r.price) + ' × ' + fmt(r.q) + ' = <b>' + rub(r.total) + '</b>'}
-                ${r.source ? '<small>' + (Number.isFinite(r.stock) ? 'Остаток ' + fmt(r.stock) + ' ' + esc(r.unit) + ' · ' : '') +
+                    r.price == null ? 'Нет цены' : rub(r.price) + ' × ' + fmt(r.orderQty) + ' = <b>' + rub(r.total) + '</b>'}
+                ${r.source ? '<small>' + (Number.isFinite(r.stock) && r.stock > 0 ? 'Остаток ' + fmt(r.stock) + ' ' + esc(r.unit) + ' · ' : '') +
                     esc(r.note || 'Данные сайта') + '</small>' : ''}
                 <small>В смете ${rub(r.calc)} · ${esc(status)}${r.date ? ' · ' + esc(r.date) : ''}</small></div>
                 ${r.source ? external(r.source,'Карточка') : ref && r.sku ? search('Терем', r.sku) : ''}</div>`;
@@ -544,10 +561,10 @@
             return `<article class="buy-card ${ref ? 'buy-ref' : ''}" data-shop="${esc(d.id)}">
                 <div class="buy-flex"><div><strong>${esc(d.name)}</strong>
                     ${[badge,stockBadge].filter(Boolean).map(b => '<em>' + b + '</em>').join('')}
-                    <small>${ref ? 'Ориентир по каталогу калькулятора' : esc(d.city || d.regions.join(', '))}
+                    <small>${ref ? 'Ориентир по артикулам' : esc(d.city || d.regions.join(', '))}
                     ${Object.keys(d.items || {}).length ? ' · с ручным прайсом' : ''}
                     ${d.host ? ' · с сайта ' + d.lines.filter(r => r.source && !r.review).length + ' из ' + count : ''}
-                    ${date ? ' · данные от ' + esc(date) : ''}${d.stale ? ' · цены требуют проверки' : ''}</small></div>
+                    ${date ? ' · самая ранняя цена от ' + esc(date) : ''}${d.stale ? ' · цены требуют проверки' : ''}</small></div>
                     <div class="buy-total">${d.priced ? rub(d.total) : 'По запросу'}
                     <small>${d.complete ? 'Вся смета' : 'Часть сметы · цены ' + d.priced + ' из ' + count}
                     ${delta == null ? '' : ' · ' + (delta > 0 ? '+' : '') + rub(delta) + ' к Терему'}</small>
@@ -558,6 +575,7 @@
                 ${breakdown('Нет / не хватает · ' + d.missing.length + (d.missingCost == null ? ' · стоимость неизвестна' : ' на ' + rub(d.missingCost)), d.missing)}
                 ${breakdown('Уточнить наличие · ' + d.unknown, d.lines.filter(r => r.shortage == null))}
                 ${breakdown('Сверить единицы продажи', d.lines.filter(r => r.review))}
+                ${ref ? breakdown('Без прямой проверки на сайте · каталог или ручной прайс', d.lines.filter(r => !r.source && r.price != null)) : ''}
                 ${breakdown('Все позиции и цены', d.lines)}
                 <div class="buy-actions">${action('request','Запросить счёт',d.id,'qr-primary')}
                 ${action('edit',ref ? 'Обновить прайс' : 'Изменить',d.id)}${link(d)}
@@ -702,7 +720,7 @@
                     region && codes.length ? action('refresh','Найти цены на сайтах','','qr-primary') : ''}
                     <small role="status" id="buy-progress">${esc(progress)}</small></div>
                 <p>${!codes.length ? 'В смете нет поддерживаемых артикулов.' :
-                    'Автопоиск по артикулу. Показаны цены и наличие на сайте сети, остаток в выбранном филиале уточняйте. Свежие ручные цены имеют приоритет.'}</p>
+                    'Автопоиск по артикулу, кэш до 30 минут. Сайты сетей могут не указывать количество. Перед самовывозом уточните остаток в филиале. Свежие ручные цены имеют приоритет.'}</p>
                 ${warning ? '<p class="buy-note">' + esc(warning) + '</p>' : ''}
                 ${card(baseline, true, {})}
                 ${planCard(all)}
@@ -760,7 +778,7 @@
                 [sku, o.price ?? '', o.stock === true ? 'да' : o.stock ?? ''].join(';')).join('\n');
             const input = (name,title,value,type = 'text') => `<label>${title}<input type="${type}" name="${name}" value="${esc(value)}"></label>`;
             body.innerHTML = `<h3>${esc(d.name || 'Новый поставщик')}</h3><form class="buy-form">
-                ${ref ? '<p>Введённые строки заменят ориентир Терема по этим артикулам. Для остальных останется каталог калькулятора.</p>' :
+                ${ref ? '<p>Свежие ручные цены заменят ориентир Терема. Для остальных позиций проверим сайт, при отсутствии ответа используем каталог с исходной датой.</p>' :
                 `${input('company','Название',d.name)}${input('regions','Регионы через запятую',d.regions.join(', '))}
                 <label>Показывать в режиме<select name="brand">${['stout','rommer','both'].map(v => choose(v,label(v),d.brand)).join('')}</select></label>
                 ${input('site','Сайт', d.site)}
@@ -892,7 +910,7 @@
                     if (root.confirm('Убрать локальные настройки и прайс «' + d.name + '»?') && save(key,null)) manage();
                     return;
                 case 'hide': if (save(key,{...d, hidden:true})) page === 'compare' ? compare() : manage(); return;
-                case 'request': request(d); break;
+                case 'request': request(d,offer(d).lines); break;
                 case 'transport': transportForm(); break;
                 case 'scenario':
                     chosen = key==='auto' ? null : key;
