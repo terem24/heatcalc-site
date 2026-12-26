@@ -112,6 +112,12 @@
             missingCost:missing.every(r => r.price != null) ? sum(missing,'missingCost') : null};
     }
 
+    function eligible(r, base, isRef, estimate) {
+        return !!r?.sku && r.sku === base.sku && r.unit === base.unit && r.q === base.q &&
+            !base.ambiguous && !r.ambiguous && !r.review && r.total != null &&
+            (!r.old || (estimate && isRef)) && (r.shortage === 0 || (estimate && r.shortage == null));
+    }
+
     
     
     function splitPurchase(reference, sellers, estimate = false) {
@@ -121,9 +127,7 @@
             let best, shop;
             for (const d of ordered) {
                 const r = d.lines[i];
-                if (!r?.sku || r.sku !== base.sku || r.unit !== base.unit || r.q !== base.q ||
-                    r.ambiguous || r.review || r.total == null || (r.old && !(estimate && d === reference)) ||
-                    (r.shortage !== 0 && !(estimate && r.shortage == null))) continue;
+                if (!eligible(r,base,d === reference,estimate)) continue;
                 if (!best || r.total < best.total ||
                     (r.total === best.total && best.shortage == null && r.shortage === 0)) {
                     shop = d;
@@ -149,6 +153,86 @@
             outdated:compared.filter(r => r.refOld).length};
     }
 
+    
+    
+    
+    function purchaseOptions(reference, sellers, estimate = false, fees = new Map(), delivery = false) {
+        const charge = d => {
+            const fee = fees.get(d.id) ?? (delivery ? null : 0);
+            return Number.isFinite(fee) && fee >= 0 ? money(fee) : null;
+        };
+        const shops = [reference, ...sellers.slice().sort((a,b) => a.name.localeCompare(b.name,'ru'))];
+        const rows = reference.lines, indexes = [], pending = [];
+        for (const [i,r] of rows.entries()) {
+            if (r.total != null && (!r.old || estimate) &&
+                shops.some(d => eligible(d.lines[i],r,d === reference,estimate))) indexes.push(i);
+            else pending.push(r);
+        }
+        const goods = sum(indexes.map(i => rows[i]),'total'), refFee = charge(reference);
+        const refTotal = refFee == null || !indexes.length ? null : money(goods + refFee);
+        const options = [null,null,null];
+        const result = {options,refTotal,refFee,goods,pending,count:indexes.length,
+            outdated:indexes.filter(i=>rows[i].old).length,unknownFees:0};
+        if (!indexes.length) return result;
+        const candidates = shops.map(d => ({shop:d,fee:charge(d), lines:indexes.map(i =>
+            eligible(d.lines[i],rows[i],d === reference,estimate) ? d.lines[i] : null)}))
+            .filter(d => d.lines.some(Boolean));
+        result.unknownFees = candidates.filter(d => d.fee == null).length;
+        const available = candidates.filter(d => d.fee != null);
+        const better = (a,b) => !b || a.cost < b.cost ||
+            (a.cost === b.cost && (a.unknown < b.unknown || (a.unknown === b.unknown && a.other < b.other)));
+        function trySet(set) {
+            const n = set.length, mask = (1 << n) - 1;
+            const fee = sum(set,'fee'), slot = n-1;
+            let states = [{cost:Math.round(fee*100),unknown:0,other:0}];
+            for (let k=0;k<indexes.length;k++) {
+                const next = [];
+                for (let j=0;j<n;j++) {
+                    const r = set[j].lines[k];
+                    if (!r) continue;
+                    const cents = Math.round(r.total*100);
+                    for (let m=0;m<states.length;m++) {
+                        const prev = states[m];
+                        if (!prev) continue;
+                        const key = m | (1 << j);
+                        const entry = {prev,j,cost:prev.cost+cents, unknown:prev.unknown+Number(r.shortage == null),
+                            other:prev.other+Number(set[j].shop !== reference)};
+                        if (better(entry,next[key])) next[key]=entry;
+                    }
+                }
+                if (!next.length) return;
+                states=next;
+            }
+            const last=states[mask];
+            if (!last || !better(last,options[slot])) return;
+            const groups=set.map(d=>({shop:d.shop, fee:d.fee, lines:[]}));
+            let cursor=last;
+            for (let k=indexes.length-1;k>=0;k--,cursor=cursor.prev) {
+                const r=set[cursor.j].lines[k], base=rows[indexes[k]];
+                groups[cursor.j].lines.push({...r,refTotal:base.total,refOld:base.old,saving:money(base.total-r.total)});
+            }
+            for (const g of groups) {
+                g.lines.reverse();
+                g.total=sum(g.lines,'total');
+                g.saving=sum(g.lines,'saving');
+            }
+            const total=last.cost/100;
+            options[slot]={groups,fee,total,goods:money(total-fee),saving:refTotal==null?null:money(refTotal-total),
+                cost:last.cost,unknown:last.unknown,other:last.other};
+        }
+        function combine(set,start) {
+            for (let i=start;i<available.length;i++) {
+                const d=available[i];
+                if (set.some(a=>a.shop.id===d.shop.id || (a.shop.host && a.shop.host===d.shop.host))) continue;
+                const next=[...set,d];
+                trySet(next);
+                if (next.length<3 && next.length<indexes.length) combine(next,i+1);
+            }
+        }
+        combine([],0);
+        return result;
+    }
+
     function rank(list, sort) {
         const byPrice = (a,b) => Number(b.comparable) - Number(a.comparable) ||
             Number(b.complete) - Number(a.complete) || b.priced - a.priced ||
@@ -167,9 +251,9 @@
             !!regionKey(region) && d.regions.some(r => regionKey(r) === regionKey(region));
     }
 
-    function requestText(rows, region) {
+    function requestText(rows, region, pickup = false) {
         return 'Прошу подтвердить цену, наличие и срок поставки. Регион — ' + (region || 'уточняется') +
-            '. Доставку укажите отдельно.\r\n\r\n' + rows.map(r =>
+            (pickup ? '. Самовывоз. Укажите адрес и время выдачи.' : '. Доставку укажите отдельно.') + '\r\n\r\n' + rows.map(r =>
                 [r.sku, r.name, quantity(r)].filter(Boolean).join(' · ').replace(/[\r\n]+/g,' ')).join('\r\n');
     }
     function quantity(r) {
@@ -213,7 +297,7 @@
 
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = {basket, catalogIndex, parsePrices, quote, rank, matches, requestText, isAdmin,
-            onlineHost,siteQuote,onlineShops,splitPurchase};
+            onlineHost,siteQuote,onlineShops,splitPurchase,purchaseOptions};
         return;
     }
 
@@ -480,37 +564,93 @@
                 ${d.network && !edits[d.id] ? action('hide','Скрыть',d.id) : ''}</div></article>`;
         }
 
-        let plan, estimate = false;
+        let plan, estimate = false, chosen = null, delivery = false;
+        const transport = new Map();
+        const feeKey = () => JSON.stringify([regionKey(region),delivery]);
+        const charges = () => transport.get(feeKey()) || new Map();
+        function transportForm() {
+            page = 'transport';
+            const shops = [baseline,...sellers().filter(d=>matches(d,brand,region))];
+            body.innerHTML = `${back()}<h3>${delivery ? 'Доставка' : 'Расходы на самовывоз'} · ${esc(region)}</h3>
+                <p>${delivery ? 'Введите полную стоимость доставки от каждого магазина. Укажите 0 для бесплатной доставки. Магазины без тарифа не участвуют.' :
+                    'Укажите расходы на одну поездку к каждому поставщику, включая обратный путь. Для бесплатного самовывоза оставьте поле пустым.'}</p>
+                <p>Одна сумма на магазин за весь заказ, в рублях. Расходы действуют в этом окне для выбранного региона.</p>
+                <form class="buy-form">
+                ${shops.map((s,i)=>`<label>${esc(s.name)}
+                    <input type="number" step="0.01" min="0" max="10000000" name="fee${i}" placeholder="${delivery ? 'Нет тарифа' : '0'}"
+                        value="${charges().get(s.id) ?? ''}"></label>`).join('')}
+                <button type="submit" class="qr-primary buy-wide">Пересчитать закупку</button></form>`;
+            body.querySelector('form').onsubmit = e => {
+                e.preventDefault();
+                if (!ready()) return;
+                const rates = new Map();
+                shops.forEach((s,i)=>{
+                    const field=e.target.elements.namedItem('fee'+i);
+                    if (field.value !== '') rates.set(s.id,field.valueAsNumber);
+                });
+                transport.set(feeKey(),rates);
+                chosen=null;
+                compare();
+                body.querySelector('.buy-plan').scrollIntoView({block:'start'});
+            };
+        }
         function difference(value) {
             if (value == null) return 'Нет сопоставимой цены';
-            if (!value) return 'По цене Терема';
+            if (!value) return 'Как у Терема';
             return (value > 0 ? 'Экономия ' : 'Дороже на ') + rub(Math.abs(value));
         }
         function planCard(all) {
-            plan = splitPurchase(baseline, all, estimate);
-            const p = plan;
-            const rate = p.refTotal ? Math.abs(p.saving) / p.refTotal * 100 : 0;
+            const result=purchaseOptions(baseline,all,estimate,charges(),delivery);
+            const {options,refTotal,refFee,count,pending} = result;
+            const best=options.reduce((win,p)=>p && (!win || p.total<win.total) ? p : win,null);
+            const selected=options[chosen] || best;
+            const unlimited=chosen==='all' || !selected;
+            const mode=delivery ? 'Доставка' : 'Самовывоз';
+            const expense=delivery ? 'Доставка' : 'Поездки';
+            plan=unlimited ? splitPurchase(baseline,all,estimate) : {groups:selected.groups,pending};
+            const saving=unlimited ? plan.saving : selected.saving;
+            const base=unlimited ? plan.refTotal : refTotal;
+            const rate = base ? Math.abs(saving) / base * 100 : 0;
             const percent = rate ? ' · ' + (rate < 0.001 ? 'менее 0,001' : fmt(rate)) + '%' : '';
+            const unknown=unlimited ? plan.checkStock : selected.unknown;
+            const outdated=unlimited ? plan.outdated : result.outdated;
             return `<article class="buy-card buy-plan" data-shop="split">
                 <div class="buy-flex"><strong>Сборная закупка</strong>
-                    <div class="buy-total">${rub(p.purchase)}
-                    <small>Подобрано ${p.count} из ${rows.length} · магазинов ${p.groups.length}</small></div></div>
-                <div class="buy-balance ${p.saving > 0 ? 'buy-positive' : ''}">
-                    <b>${difference(p.saving)}${percent}</b>
-                    ${p.compared ? '<small>Сравнили ' + p.compared + ' из ' + rows.length +
-                        ' поз. · Терем Онлайн ' + rub(p.refTotal) + ' → сборная закупка ' + rub(p.total) + '</small>' : ''}
-                    ${p.count > p.compared ? '<small>Без свежей цены Терема · ' + (p.count - p.compared) + ' поз. вне сравнения</small>' : ''}
-                </div>
-                <label><input id="buy-estimate" type="checkbox" ${estimate ? 'checked' : ''}>
+                    <select id="buy-mode" aria-label="Получение заказа">
+                    ${choose('pickup','Самовывоз',delivery?'':'pickup')+choose('delivery','Доставка',delivery?'delivery':'')}</select>
+                    ${action('transport',delivery ? 'Тарифы доставки' : 'Расходы на поездки')}</div>
+                <label class="buy-estimate"><input id="buy-estimate" type="checkbox" ${estimate ? 'checked' : ''}>
                     Предварительно учесть неизвестное наличие и старые цены Терема</label>
-                <p>${run ? 'Поиск продолжается. ' : ''}По каждой позиции берём минимальную цену за всё количество среди магазинов региона и Терема. Без доставки. При равной цене и наличии оставляем у Терема.</p>
-                ${p.checkStock || p.outdated ? '<p class="buy-note">Предварительная оценка. Уточнить наличие · ' +
-                    p.checkStock + ' поз. Устаревшие цены Терема · ' + p.outdated + ' поз.</p>' : ''}
-                ${p.groups.map(({shop,lines,total,saving},i) =>
-                    `<details data-part="${i}"><summary>${esc(shop.name)} · ${lines.length} поз. · ${rub(total)}
-                        <small>${difference(saving)}</small></summary></details>`).join('')}
-                ${p.pending.length ? '<details data-part="pending"><summary>Осталось подобрать · ' + p.pending.length +
-                    '</summary><p>Нет подходящего предложения на всё количество. Ниже данные Терема для сверки.</p></details>' : ''}
+                <p>${run ? 'Поиск продолжается. ' : ''}Сравниваем ${count} из ${rows.length} поз. на одинаковое количество. ${pending.length ?
+                    'Вне сравнения · ' + pending.length + ' поз. без подходящих предложений или цены Терема.' : 'Вся смета.'}</p>
+                ${count ? `<div class="buy-reference">Терем Онлайн · ${refTotal == null ? 'укажите доставку' : rub(refTotal)}
+                    <small>Товары ${rub(result.goods)} · ${expense} ${rub(refFee)}</small></div>` : ''}
+                ${result.unknownFees ? '<p class="buy-note">Без тарифа доставки · '+result.unknownFees+' магазинов. Укажите стоимость, чтобы включить их в расчёт.</p>' : ''}
+                <div class="buy-choices">${options.map((p,i)=>{
+                    const title=(i+1)+(i ? ' поставщика' : ' поставщик');
+                    return p ? `<button type="button" class="buy-choice" aria-pressed="${!unlimited && selected===p}" data-do="scenario" data-key="${i}">
+                        <span>${title}</span><b>${rub(p.total)}</b>
+                        <small class="${p.saving>0?'buy-saving':''}">${difference(p.saving)}</small>
+                        <small>${expense} ${rub(p.fee)}</small>
+                        ${p===best && refTotal!=null ? '<span class="buy-cheapest">Лучший итог</span>' : ''}
+                        </button>` : `<button class="buy-choice" type="button" disabled><span>${title}</span><small>Нет варианта на этот набор</small></button>`;
+                }).join('')}</div>
+                <p>${delivery ? 'Тариф начисляется один раз на магазин. Проверьте сумму для выбранного состава заказа.' :
+                    'Доставка 0 ₽. Расходы на поездки учитываются один раз на магазин, по умолчанию 0 ₽.'}
+                    Терем входит в число поставщиков. Каждый артикул берём целиком в одном месте.</p>
+                <div class="buy-actions">${action('scenario','Лучший итог','auto')}${action('scenario','Без лимита · только товары','all')}</div>
+                <div class="buy-balance ${saving>0?'buy-positive':''}">
+                    <div class="buy-flex"><b>${unlimited ? 'Только товары' : mode} · ${rub(unlimited ? plan.purchase : selected.total)}</b>
+                        <b>${difference(saving)}${percent}</b></div>
+                    ${unlimited ? '<small>Без расходов на получение. Подобрано '+plan.count+' из '+rows.length+' поз. Сравнили '+plan.compared+' поз. · Терем '+rub(plan.refTotal)+' → '+rub(plan.total)+'</small>' :
+                        '<small>Товары '+rub(selected.goods)+' · '+expense+' '+rub(selected.fee)+' · '+count+' из '+rows.length+' поз.</small>'}
+                </div>
+                ${unknown || outdated ? '<p class="buy-note">Предварительная оценка. Уточнить наличие · '+unknown+' поз. Устаревшие цены Терема · '+outdated+' поз.</p>' : ''}
+                ${plan.groups.map(({shop,lines,total,saving,fee},i) =>
+                    `<details data-part="${i}"><summary>${esc(shop.name)} · ${lines.length} поз. · ${rub(money(total+(fee||0)))}
+                        <small>${unlimited?'':'Товары '+rub(total)+' · '+expense+' '+rub(fee)+' · '}По товарам — ${difference(saving)}</small></summary></details>`).join('')}
+                ${plan.pending.length ? '<details data-part="pending"><summary>Вне расчёта · '+plan.pending.length+
+                    '</summary><p>Проверьте цены и наличие. Ниже данные Терема для сверки.</p></details>' : ''}
             </article>`;
         }
 
@@ -574,12 +714,18 @@
                     (!region ? 'Укажите регион монтажника.' : full ? 'Ни один поставщик не подтвердил все позиции.' :
                         'Добавьте поставщика вручную или выберите точку из справочника в разделе «Поставщики».') + '</p>'}`;
             body.querySelector('#buy-region').onchange = e => {
-                run = null; progress = ''; region = e.target.value.trim(); compare();
+                run = null; progress = ''; region = e.target.value.trim(); chosen=null; compare();
                 if (region) refresh(true);
             };
             body.querySelector('#buy-sort').onchange = e => {sort = e.target.value; compare();};
             body.querySelector('#buy-full').onchange = e => {full = e.target.checked; compare();};
-            body.querySelector('#buy-estimate').onchange = e => {estimate = e.target.checked; compare();};
+            body.querySelector('#buy-estimate').onchange = e => {estimate = e.target.checked; chosen=null; compare();};
+            body.querySelector('#buy-mode').onchange = e => {
+                delivery=e.target.value==='delivery';
+                chosen=null;
+                if (delivery && !transport.has(feeKey())) {transportForm();body.scrollTop=0;}
+                else compare();
+            };
             for (const el of body.querySelectorAll('details')) {
                 if (open.some(([key,title]) => key === el.closest('article').dataset.shop &&
                     el.querySelector('summary').textContent.split(' · ')[0] === title)) el.open = true;
@@ -694,7 +840,7 @@
 
         function request(d, subset = rows) {
             page = 'request';
-            const text = requestText(subset, region);
+            const text = requestText(subset, region, !delivery);
             const email = emailOk(d.email) ? d.email : '';
             const mail = 'mailto:' + email + '?subject=' + encodeURIComponent('Запрос счёта на оборудование') + '&body=';
             const inline = mail.length + encodeURIComponent(text).length <= 1800;
@@ -747,6 +893,11 @@
                     return;
                 case 'hide': if (save(key,{...d, hidden:true})) page === 'compare' ? compare() : manage(); return;
                 case 'request': request(d); break;
+                case 'transport': transportForm(); break;
+                case 'scenario':
+                    chosen = key==='auto' ? null : key;
+                    compare();
+                    return;
                 case 'part-request': {
                     const group = plan.groups[key];
                     request(group.shop,group.lines);

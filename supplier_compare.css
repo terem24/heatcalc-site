@@ -14,6 +14,19 @@ dialog.buy {width:min(820px,96vw); overflow-wrap:anywhere; font-variant-numeric:
 .buy-card {padding:16px; margin:12px 0; border-radius:14px; border:1px solid var(--line); background:var(--paper)}
 .buy-ref {border-color:#a6c8f4; margin-bottom:22px}
 .buy-plan {border-color:#78bba8}
+.buy .buy-estimate {margin:14px 0 6px}
+.buy-reference {margin:12px 0; font-weight:650}
+.buy-choices {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px}
+dialog.buy button.buy-choice {
+    display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-start;
+    gap:5px; padding:12px; background:var(--paper); color:var(--ink); text-align:left;
+    white-space:normal; line-height:1.35; min-height:110px; height:auto; border:1px solid var(--line);
+}
+dialog.buy button.buy-choice[aria-pressed=true] {border-color:#16866e; box-shadow:inset 0 0 0 1px #16866e}
+.buy-choice b {font-size:17px}
+.buy .buy-saving {color:#087456; font-weight:650}
+.buy-cheapest {font-size:12px; color:#066247; background:#daf6ed; border-radius:5px; padding:3px 6px}
+body.dark-mode .buy .buy-saving, body.dark-mode .buy-positive b {color:#60d7b6}
 .buy-balance {margin:12px 0; padding:12px; background:var(--soft); border-radius:9px}
 .buy-balance b {font-size:18px}
 .buy-positive b {color:#087456}
@@ -39,6 +52,11 @@ dialog.buy {width:min(820px,96vw); overflow-wrap:anywhere; font-variant-numeric:
 .buy .buy-flex select {width:auto}
 .buy input[type=checkbox] {width:17px; height:17px; vertical-align:middle; accent-color:#165ab6; cursor:pointer}
 @media (max-width:620px) {
+    .buy-choices {grid-template-columns:1fr}
+    dialog.buy button.buy-choice {display:grid; grid-template-columns:1fr auto; min-height:0; gap:4px 8px; padding:10px}
+    .buy-choice b {font-size:15px}
+    .buy-choice b,.buy-choice small:last-of-type {text-align:right}
+    .buy-cheapest {justify-self:start}
     .buy-form {grid-template-columns:1fr}
     .buy-card {padding:12px}
     .buy-total {text-align:left}
