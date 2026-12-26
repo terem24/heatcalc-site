@@ -1492,7 +1492,7 @@ function applyPlanCanvas(c, later) {
   f.imgFile = null;
   delete f.boilerDeferred;
   f.w = c.width; f.h = c.height; f.pxPerM = 0; f.zones = []; delete f.roomMask; delete f.scaleSrc; delete f.scaleEstimate; delete f.reviewContours; delete f.skippedContours;
-  delete f.glazing; delete f.heatWindows;
+  delete f.glazing; delete f.heatWindows; delete f.planMask; delete f.geom;
   if (UFH) { f.autoHeatPending=true; f.rads = []; delete f.coll; wzFresh[cur] = 1; }   // новый план — разметка с нуля
   delete imgFailed[cur];
   delete maskCache[cur];
@@ -1525,13 +1525,34 @@ function finishPlanLoad() {
 // ─── Карта стен: тёмные пиксели подложки как преграды ──────────────────
 // Общая основа «зоны по клику» и прилипания прямоугольника к стенам.
 var maskCache = {};
+// Для трасс важна исходная карта препятствий. JPEG подложки при
+// повторном открытии даёт другие пиксели на пороге бинаризации.
+function packPlanMask(m) {
+  var bytes=new Uint8Array(Math.ceil(m.bar.length/8)),s='';
+  for(var i=0;i<m.bar.length;i++) if(m.bar[i])bytes[i>>3]|=1<<(i&7);
+  for(var j=0;j<bytes.length;j+=8192)s+=String.fromCharCode.apply(null,bytes.subarray(j,j+8192));
+  return {w:m.w,h:m.h,bits:btoa(s)};
+}
+function unpackPlanMask(saved,w,h,k) {
+  if(!saved||saved.w!==w||saved.h!==h||typeof saved.bits!=='string'||saved.bits.length!==4*Math.ceil(w*h/24))return null;
+  try {
+    var bytes=atob(saved.bits);
+    if(bytes.length!==Math.ceil(w*h/8))return null;
+    var bar=new Uint8Array(w*h);
+    for(var i=0;i<bar.length;i++)bar[i]=(bytes.charCodeAt(i>>3)>>(i&7))&1;
+    return {w:w,h:h,k:k,bar:bar};
+  } catch(e){return null;}
+}
 function getMask(fi) {
   var idx = (fi == null) ? cur : fi;
   var f = DATA.floors[idx];
-  if (!f || !f.img || !imgCache[idx]) return null;
+  if (!f || !f.img) return null;
   if (maskCache[idx]) return maskCache[idx];
   var k = Math.min(1, 900 / f.w);
   var w = Math.round(f.w * k), h = Math.round(f.h * k);
+  var saved=!f.blank && !VEC_WALL[idx] && unpackPlanMask(f.planMask,w,h,k);
+  if(saved)return maskCache[idx]=saved;
+  if(!imgCache[idx])return null;
   var c = document.createElement('canvas'); c.width = w; c.height = h;
   var g = c.getContext('2d');
   var source = imgCache[idx];
@@ -4339,6 +4360,7 @@ function autoRooms() {
       p.room.pname = p.label.name;
     });
     var traced = dottedGridRooms(labs);
+    if(traced.length)alignScheduleWindows(imgCache[cur],traced,F().pxPerM);
     if (traced.length > new Set(rooms.filter(function (r) { return r.numberLabel; })
       .map(function (r) { return r.numberLabel.no; })).size) rooms = traced;
   } else if (labs.length && !numbered) {
@@ -5063,6 +5085,54 @@ function readRoomLabelsWithOcr(c, fi, tok, scaleRead, progress) {
 }
 
 /** Обводит области номерных марок, отделяя сплошные стены от размерных линий. */
+// Размерная линия иногда замыкает часть комнаты, а её контур уходит в
+// толщу стены. Исправляем только по четырём линиям и площади из ведомости.
+function alignScheduleWindows(canvas,rooms,ppm) {
+  if(!canvas||!rooms.length||ppm<12)return;
+  var W=canvas.width,H=canvas.height,data=canvas.getContext('2d').getImageData(0,0,W,H).data;
+  var wins=scanGlazing(data,W,H,ppm).filter(w=>!w.colored && w.ow>.6*ppm);
+  var bound=bindGlazing({pxPerM:ppm,zones:rooms.filter(q=>!q.exterior)},wins);
+  wins.forEach(function(w){
+    if(bound.some(b=>b.ox===w.ox&&b.oy===w.oy))return;
+    rooms.forEach(function(q){
+      var l=q.numberLabel,P=q.pts;
+      if(!l||q.exterior||!l.m2||P.length<6)return;
+      var X=P.map(p=>p[0]),Y=P.map(p=>p[1]),box=[Math.min(...X),Math.max(...X),Math.min(...Y),Math.max(...Y)];
+      var axis=w.ang===90?0:2, cx=axis?w.ox:w.oy, cy=axis?w.oy:w.ox;
+      var side=axis+(cy>(axis?l.y:l.x)?1:0);
+      if(Math.abs(box[side]-cy)>.55*ppm || cx<box[2-axis]||cx>box[3-axis])return;
+      var target=l.m2*ppm*ppm;
+      if((box[1]-box[0])*(box[3]-box[2])<target*1.17)return;
+      function lines(i) {
+        var vert=i<2,dir=i%2?-1:1,base=vert?2:0,arr=[];
+        var lo=Math.max(0,Math.round(box[base])),hi=Math.min((vert?H:W)-1,Math.round(box[base+1]));
+        for(var t=-Math.round(.1*ppm);t<=ppm;t++){
+          var pos=Math.round(box[i])+dir*t;
+          if(pos<0||pos>=(vert?W:H))continue;
+          if(i===side && ((pos-cy)*dir<.095*ppm||(pos-cy)*dir>.42*ppm))continue;
+          var n=0;
+          for(var u=lo;u<=hi;u++)if(data[(vert?u*W+pos:pos*W+u)*4+1]<130)n++;
+          if(n>.38*(hi-lo))arr.push({pos,n:n/(hi-lo+1)});
+        }
+        return arr.sort((a,b)=>b.n-a.n).slice(0,10);
+      }
+      var sets=box.map((_,i)=>lines(i)),best=null,score=Infinity;
+      for(var a of sets[0])for(var b of sets[1])for(var c of sets[2])for(var d of sets[3]){
+        if(l.x<=a.pos||l.x>=b.pos||l.y<=c.pos||l.y>=d.pos)continue;
+        if(cx-w.ow*.49 < (axis?a.pos:c.pos)||cx+w.ow*.49 > (axis?b.pos:d.pos))continue;
+        var err=Math.abs((b.pos-a.pos)*(d.pos-c.pos)/target-1);
+        var cost=err+.015*(4-a.n-b.n-c.n-d.n);
+        if(err>.055||cost>=score)continue;
+        var rect=[[a.pos,c.pos],[b.pos,c.pos],[b.pos,d.pos],[a.pos,d.pos]];
+        if(rooms.some(o=>o!==q && o.numberLabel && pip([o.numberLabel.x,o.numberLabel.y],rect)))continue;
+        if(!bindGlazing({pxPerM:ppm,zones:[{pts:rect}]},[w]).length)continue;
+        best=rect;score=cost;
+      }
+      if(best){q.pts=best;q.m2=area(best);}
+    });
+  });
+}
+
 function dottedGridRooms(labs) {
   var reader = window.PlanExplicationOcr, canvas = imgCache[cur];
   if (!canvas || !reader || !reader.numberedContours) return [];
@@ -8163,6 +8233,7 @@ function pushUndo(t) {
   var rec = { t: t, floor: cur, prev: snapFloor(cur) };
   if (t === 'wroute') rec.prev.wroutes = wwRoutesCopy();
   if (t === 'plan') {
+    rec.prev.planMask = f.planMask; rec.prev.geom = f.geom;
     rec.prev.img = f.img; rec.prev.imgFile = f.imgFile || null;
     rec.prev.w = f.w; rec.prev.h = f.h;
     rec.prev.blank = !!f.blank; rec.prev.scaleSrc = f.scaleSrc || null;
@@ -8203,6 +8274,7 @@ function stepHist(from, to, empty) {
     cur = Math.min(rec.floor, DATA.floors.length - 1);
     var f = DATA.floors[cur];
     if (rec.t === 'plan') {
+      f.planMask = rec.prev.planMask; f.geom = rec.prev.geom;
       f.img = rec.prev.img; f.imgFile = rec.prev.imgFile || null;
       f.w = rec.prev.w; f.h = rec.prev.h;
       if (rec.prev.blank) f.blank = true; else delete f.blank;
@@ -9554,6 +9626,11 @@ function writeLocal(keepImages) {
 }
 
 function saveAll() {
+  DATA.floors.forEach(function(f,i){
+    if(f.blank||!f.img||!f.pxPerM||VEC_WALL[i]||!Array.isArray(f.heatWindows))return;
+    var m=getMask(i);
+    if(m && m.bar.length<=2400000)f.planMask=packPlanMask(m);
+  });
   ensureRadIds();
   refreshAutoFixtures();   // приборы санузлов из расчёта — на случай правок зон
   computeLeads();   // маршруты подводок к коллектору — свежие на момент сохранения
