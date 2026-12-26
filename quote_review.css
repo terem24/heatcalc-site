@@ -1,0 +1,104 @@
+#quote_review:not([hidden]) {
+    display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; justify-content:flex-end;
+}
+#quote_review[hidden], #quote_review [hidden], body.html2pdf-printing #quote_review {display:none!important}
+#quote_review button, dialog.qr-dialog button {
+    display:inline-flex; align-items:center; justify-content:center; gap:7px; cursor:pointer;
+    font:600 13px/1.3 system-ui,sans-serif; padding:9px 13px; border-radius:9px; width:auto;
+    color:#16549e; background:#eff6ff; border:1px solid #d2e3fa; box-shadow:none;
+}
+#quote_review button:before {content:""; display:block; box-sizing:border-box}
+#quote_review #qr_audit:before {width:7px; height:12px; border:solid currentColor; border-width:0 2px 2px 0; transform:translateY(-2px) rotate(45deg)}
+#quote_review #qr_compare:before {width:15px; height:13px; border:1.6px solid; border-radius:3px; background:linear-gradient(to right,transparent 45%,currentColor 45% 55%,transparent 55%)}
+#quote_review button:hover, dialog.qr-dialog button:hover {filter:brightness(.94)}
+dialog.qr-dialog {
+    --ink:#142944; --muted:#52647b; --paper:#fff; --soft:#f4f7fb; --line:#dce4ef;
+    position:fixed; inset:0; margin:auto; padding:0; width:min(940px,96vw); max-width:96vw;
+    max-height:92vh; max-height:92dvh; height:fit-content; overflow:hidden; border:0;
+    background:var(--paper); color:var(--ink); border-radius:18px; box-shadow:0 16px 70px #0e234650;
+    font:14px/1.5 system-ui,sans-serif; text-align:left;
+}
+dialog.qr-dialog[open] {display:flex; flex-direction:column}
+dialog.qr-dialog::backdrop {background:#0b1c36a1}
+dialog.qr-dialog *, .qr-sheet * {box-sizing:border-box}
+dialog.qr-dialog header, dialog.qr-dialog .qr-actions, .qr-options, .qr-lead, .qr-brand {
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+}
+dialog.qr-dialog header, dialog.qr-dialog .qr-actions {
+    flex:none; position:static; background:var(--paper); color:var(--ink); padding:16px 22px;
+    box-shadow:none; border:0; border-bottom:1px solid var(--line); overflow-wrap:anywhere;
+}
+dialog.qr-dialog .qr-actions {border:0; border-top:1px solid var(--line); justify-content:flex-end; padding-block:12px}
+dialog.qr-dialog header small {display:block; font-size:12px; color:var(--muted)}
+dialog.qr-dialog h2 {margin:2px 0 0; color:inherit; font:700 21px/1.25 system-ui,sans-serif}
+dialog.qr-dialog .qr-x {flex:none; padding:0; font-size:22px; width:36px; height:36px; border-radius:50%}
+dialog.qr-dialog .qr-x, dialog.qr-dialog .qr-back {background:var(--soft); border-color:var(--line); color:var(--ink)}
+dialog.qr-dialog .qr-primary {background:#165ab6; color:white; border-color:transparent}
+dialog.qr-dialog button:disabled {opacity:.5; cursor:default}
+.qr-body {overflow:auto; overscroll-behavior:contain; padding:18px 22px; color:var(--ink)}
+.qr-lead, .qr-options {flex-wrap:wrap}
+.qr-lead {padding:14px; background:var(--soft); border-radius:11px; margin-bottom:16px}
+.qr-lead strong {font-size:16px}
+.qr-lead span, .qr-caption, .qr-check p, .qr-names label {font-size:13px; color:var(--muted); line-height:1.45; margin:8px 0}
+.qr-check {border:1px solid var(--line); border-radius:10px; padding:0 14px; margin:8px 0; overflow-wrap:anywhere}
+.qr-check summary {padding:13px 0; font-weight:650; cursor:pointer}
+.qr-check summary span {float:right; margin-left:6px; font-size:12px; padding:2px 8px; border-radius:6px; background:var(--soft); color:var(--muted)}
+.qr-fix summary span, .qr-alert {background:#ffeae7; color:#a32515}
+.qr-warn summary span {background:#fff1ce; color:#8a4904}
+.qr-point {padding:10px 0; border-top:1px solid var(--line)}
+.qr-point b {color:#b63627; margin-right:4px}
+.qr-options label {display:flex; align-items:center; gap:7px; cursor:pointer; font-weight:600}
+.qr-options input {width:17px; height:17px; margin:0; accent-color:#165ab6}
+.qr-alert {padding:10px 12px; border-radius:8px}
+.qr-names {display:flex; flex-wrap:wrap; gap:10px; margin:6px 0 10px}
+.qr-names label {flex:1 1 155px; min-width:0}
+.qr-names input {display:block; margin-top:4px; background:var(--soft); color:var(--ink); width:100%; min-width:0; padding:9px; font:500 15px system-ui; border:1px solid var(--line); border-radius:8px}
+.qr-scroll {overflow:auto; border:1px solid var(--line); border-radius:10px}
+.qr-scroll .qr-sheet {padding:22px; min-width:625px}
+body.dark-mode dialog.qr-dialog {--paper:#162235; --ink:#edf5ff; --muted:#b3c5dc; --soft:#24344b; --line:#334861}
+body.dark-mode .qr-point b {color:#ffb6a8}
+body.dark-mode #quote_review button, body.dark-mode dialog.qr-dialog .qr-pin {background:#193961; color:#c6e2ff; border-color:#335686}
+.qr-hint {display:none}
+.qr-sheet p.qr-draft {font-weight:bold; padding:6px 10px; background:#fff3dc; color:#714111}
+body.qr-print {margin:0; padding:0; background:#fff; page:quoteComparison}
+.qr-sheet {background:white; color:#19324f; font:14px/1.4 Arial,sans-serif; text-align:left; overflow-wrap:anywhere; color-scheme:light}
+.qr-sheet .qr-brand {padding-bottom:8px; border-bottom:2px solid #1e63b4; font-weight:800; letter-spacing:1.5px; color:#17559f}
+.qr-brand span {font-weight:400; letter-spacing:0; color:#485f77}
+.qr-sheet h1 {font:700 24px/1.2 Arial,sans-serif; color:#17324e; margin:16px 0 4px; text-align:left}
+.qr-sheet p {margin:0 0 14px; color:#435976}
+.qr-sheet .qr-caption {font:12px/1.4 Arial,sans-serif; margin:12px 0 0}
+.qr-sheet .qr-table {width:100%; table-layout:fixed; border-collapse:collapse; margin:0; font:inherit; font-variant-numeric:tabular-nums}
+.qr-table tr {break-inside:avoid}
+.qr-sheet .qr-table :is(td, th) {background:transparent; color:inherit; padding:7px 9px; border:0; border-bottom:1px solid #dce5ef; vertical-align:top; text-align:right; font-size:inherit; line-height:inherit; white-space:normal}
+.qr-sheet .qr-table th:first-child {text-align:left; width:30%}
+.qr-table thead, .qr-table tr.qr-subtotal {background:#e8f1fc; color:#153d70; font-weight:bold}
+.qr-table tr.qr-text {font-size:.91em; color:#3e5268}
+.qr-table tr.qr-total {background:#183c66; color:white; font-weight:bold}
+.qr-table tr.qr-diff {font-size:.94em; color:#174f8d; font-weight:600}
+@media (max-width:620px) {
+    #quote_review button {flex:1 1 auto; padding:9px 6px; font-size:12px}
+    dialog.qr-dialog header, dialog.qr-dialog .qr-actions, .qr-body {padding:12px}
+    .qr-lead {gap:0}
+    .qr-check {padding:0 9px; font-size:13px}
+    .qr-names {display:grid; grid-template-columns:1fr; gap:6px}
+    .qr-names label {display:grid; grid-template-columns:100px 1fr; align-items:center; margin:0; font-size:12px}
+    .qr-names input {font-size:16px}
+    .qr-options {gap:7px}
+    .qr-hint {display:block; font-size:12px; color:var(--muted); margin:6px 0}
+    .qr-scroll .qr-sheet {padding:12px; min-width:565px; font-size:13px}
+    .qr-scroll .qr-table th:first-child {position:sticky; left:0; background:#f4f7fc; color:#153d70}
+}
+@page quoteComparison {size:A4 portrait; margin:13mm 12mm}
+@media print {
+    #quote_review, dialog.qr-dialog {display:none!important}
+    .qr-print .qr-sheet {font-size:9.5pt; print-color-adjust:exact; -webkit-print-color-adjust:exact}
+    .qr-print .qr-table :is(th,td) {padding:4pt 5pt}
+    .qr-print .qr-table thead {display:table-header-group}
+    .qr-print .qr-caption {font-size:8.5pt}
+    .qr-print .qr-table :is(.qr-subtotal,.qr-total) {break-after:avoid}
+}
+
+@media print {
+    .qr-print .qr-table tr.qr-guarantee {font-size:8pt; line-height:1.3}
+    .qr-print .qr-table tr.qr-text td {text-align:left}
+}

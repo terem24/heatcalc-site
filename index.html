@@ -232,6 +232,7 @@
     <link rel="stylesheet" href="style.css?v=5.194">
     <link rel="stylesheet" href="verification.css?v=1">
     <link rel="stylesheet" href="project_tools.css?v=2">
+    <link rel="stylesheet" href="quote_review.css?v=1">
     <link rel="stylesheet" href="hydro_check.css?v=1.22">
 
     <script src="supabase-js.js" defer></script>
@@ -271,9 +272,11 @@
     <script src="installer.js?v=1" defer></script>
     <script src="verification.js?v=1" defer></script>
     <script src="client_links.js?v=1" defer></script>
-    <script src="app.min.js?v=20.20" defer></script>
+    <script src="app.min.js?v=20.21" defer></script>
     <script src="heat_reference.js?v=2" defer></script>
     <script src="project_tools.js?v=2" defer></script>
+    <script src="completeness_check.js?v=1" defer></script>
+    <script src="quote_review.js?v=1" defer></script>
     <script src="antifraud.js?v=1.5" defer></script>
     <!-- Общий вид котельной по смете (кадры спереди, трубы по смете, подписи): видит только владелец, см. app.renderRoomView -->
     <script src="boiler_room_list.js?v=1.1" defer></script>
@@ -2723,6 +2726,10 @@
             <!-- Чёрная черта, которой раньше заканчивался .doc-header. Осталась на прежнем
                  месте — под вкладками, а на печати (вкладки скрыты) сразу под параметрами. -->
             <div class="doc-header-rule"></div>
+            <div id="quote_review" class="no-print" data-html2canvas-ignore="true" hidden>
+                <button type="button" id="qr_audit" aria-haspopup="dialog">Проверить смету</button>
+                <button type="button" id="qr_compare" aria-haspopup="dialog">Сравнить КП</button>
+            </div>
             <section id="project_tools" class="no-print" data-html2canvas-ignore="true" aria-label="Инструменты проекта" hidden>
                 <details id="heat_compare" hidden>
                     <summary><span>Сравнить теплопотери с похожими домами</span><span id="heat_compare_hint"></span></summary>
